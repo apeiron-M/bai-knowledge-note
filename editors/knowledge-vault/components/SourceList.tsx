@@ -3,7 +3,7 @@ import {
   setSelectedNode,
   useSelectedDriveId,
 } from "@powerhousedao/reactor-browser";
-import { CreateDocumentDialog } from "./CreateDocumentDialog.js";
+import { PasteTextDialog } from "./PasteTextDialog.js";
 import type { useConvertHealth } from "../hooks/use-convert-health.js";
 import type { IntakeBatch } from "../hooks/use-intake-batch.js";
 import { IntakeLanding } from "./intake/IntakeLanding.js";
@@ -901,12 +901,7 @@ export function SourceList({
         </>
       )}
 
-      <CreateDocumentDialog
-        open={createOpen}
-        documentType="bai/source"
-        documentTypeLabel="Source"
-        onClose={() => setCreateOpen(false)}
-      />
+      <PasteTextDialog open={createOpen} onClose={() => setCreateOpen(false)} />
       <DeleteModal
         target={deleteTarget}
         driveId={driveId}

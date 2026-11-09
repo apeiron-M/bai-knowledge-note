@@ -55,6 +55,7 @@ import type { VaultPlace, VaultPlaceId } from "./VaultPlaces.js";
 import { DebugErrorBoundary } from "./DebugErrorBoundary.js";
 import { VaultLoader } from "../../shared/vault-loader.js";
 import { CreateDocumentDialog } from "./CreateDocumentDialog.js";
+import { PasteTextDialog } from "./PasteTextDialog.js";
 import GraphView, { type GraphFocus } from "./GraphView.js";
 import { EMPTY_GRAPH_FILTER, type GraphFilter } from "./graph/model.js";
 import type { OverTime } from "./GraphView.js";
@@ -352,6 +353,7 @@ export function DriveExplorer({ children }: EditorProps) {
   const [sidebarWidth, setSidebarWidth] = useState<number | undefined>();
   // `useSelectedNode` can hand back a folder, which carries no documentType.
   const selectedNode = useSelectedNode();
+
   const selectedDocumentType =
     selectedNode && isFileNodeKind(selectedNode)
       ? selectedNode.documentType
@@ -1135,8 +1137,9 @@ export function DriveExplorer({ children }: EditorProps) {
           onClose={() => setGuideOpen(false)}
         />
       )}
+      <PasteTextDialog open={creating?.key === "paste"} onClose={() => setCreating(null)} />
       <CreateDocumentDialog
-        open={creating !== null}
+        open={creating !== null && creating.key !== "paste"}
         documentType={creating?.type ?? ""}
         documentTypeLabel={creating?.dialogLabel ?? ""}
         onClose={() => setCreating(null)}

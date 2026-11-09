@@ -15,6 +15,7 @@ import type {
   SectionPlanSummary,
 } from "./intake-model.js";
 import { VaultApiFailure, type VaultApi } from "./vault-api.js";
+import { announceDocumentMutation } from "./remote-reactor.js";
 
 /**
  * The conversion half of the flow: one file in, its sections out.
@@ -503,7 +504,22 @@ type SourcesBatchAnswer = {
   queueError?: string;
 };
 
+/**
+ * Creates the sources, then tells the page once that the drive changed (`MutateDocument`):
+ * the REST routes write on the server, and a host whose cache follows no sync (the desktop)
+ * learns of the new sources only from this. Once, not per source — a book is hundreds.
+ */
 async function createSources(
+  ...args: Parameters<typeof createSourcesNow>
+): ReturnType<typeof createSourcesNow> {
+  try {
+    return await createSourcesNow(...args);
+  } finally {
+    if (typeof window !== "undefined") announceDocumentMutation(args[2].driveId);
+  }
+}
+
+async function createSourcesNow(
   items: readonly JournalItem[],
   from: number,
   ctx: {
