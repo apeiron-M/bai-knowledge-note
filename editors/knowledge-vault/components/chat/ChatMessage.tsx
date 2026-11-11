@@ -270,24 +270,46 @@ function AssistantTurn({
               From the vault
             </p>
           )}
-          {used && (
-          <div className="flex flex-wrap gap-1.5">
-          {(citations ?? []).map((c, i) => (
-            <ChatCitation
-              key={c.documentId}
-              index={i + 1}
-              citation={c}
-              currency={currency?.(c.documentId)}
-            />
-          ))}
-          {(message.consulted ?? []).map((c) => (
-            <ChatCitation
-              key={c.documentId}
-              citation={c}
-              currency={currency?.(c.documentId)}
-            />
-          ))}
-          </div>
+          {(citations?.length ?? 0) > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {(citations ?? []).map((c, i) => (
+                <ChatCitation
+                  key={c.documentId}
+                  index={i + 1}
+                  citation={c}
+                  currency={currency?.(c.documentId)}
+                />
+              ))}
+            </div>
+          )}
+          {/* Read in full but not cited: no [n] in the text, so no number —
+              and a group of their own with a label, never an unnumbered chip
+              trailing the numbered ones as if it were part of the list. */}
+          {(message.consulted?.length ?? 0) > 0 && (
+            <div
+              role="group"
+              aria-label="Also read, not cited"
+              style={{ marginTop: (citations?.length ?? 0) > 0 ? 12 : 0 }}
+            >
+              <p
+                style={{
+                  margin: "0 0 6px",
+                  fontSize: 11.5,
+                  color: "var(--bai-text-muted)",
+                }}
+              >
+                Also read, not cited
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {(message.consulted ?? []).map((c) => (
+                  <ChatCitation
+                    key={c.documentId}
+                    citation={c}
+                    currency={currency?.(c.documentId)}
+                  />
+                ))}
+              </div>
+            </div>
           )}
           {found && (
             <p
