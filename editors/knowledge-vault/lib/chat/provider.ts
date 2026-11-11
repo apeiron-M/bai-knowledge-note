@@ -72,6 +72,11 @@ export interface ChatEndpoint {
   pinnedModel: string | null;
   /** Server-specific request fields (see `CustomProvider.extraBody`). */
   extraBody: Record<string, unknown> | null;
+  /**
+   * The desktop app's gateway route that names the model it runs and its
+   * context size (`GET …/active`); only the `host` provider has one.
+   */
+  gatewayActiveUrl?: string;
 }
 
 /**
@@ -234,6 +239,7 @@ export function endpointFor(p: ChatProvider): ChatEndpoint | null {
         label: p.label,
         pinnedModel: p.model,
         extraBody: null,
+        gatewayActiveUrl: `${base}/active`,
       };
     }
   }

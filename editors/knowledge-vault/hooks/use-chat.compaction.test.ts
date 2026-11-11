@@ -70,7 +70,7 @@ describe("context compaction in the agent loop", () => {
     expect(sent.messages.slice(2)).toEqual(longConversation.slice(5));
     expect(r.compaction).toMatchObject({ compacted: 4, model: "cheap" });
     expect(r.trail[0].summary).toBe(
-      "the conversation was nearing the size any answer is allowed — summarised 4 earlier messages with cheap",
+      "the conversation was nearing this model's limit (96k tokens) — summarised 4 earlier messages with cheap",
     );
     // Once per answer: later rounds send the compacted conversation without summarising again.
     expect(streamChat.mock.calls.slice(1).some(isSummaryRequest)).toBe(false);

@@ -217,6 +217,8 @@ describe("the host's model", () => {
       label: "gpt-oss-20b on this computer",
       pinnedModel: "gpt-oss-20b",
       extraBody: null,
+      // Where the chat reads the size of the model the app runs (context-window.ts).
+      gatewayActiveUrl: "http://127.0.0.1:4202/llm/v1/active",
     });
   });
   it("a host model with no usable address is not an endpoint", () => {

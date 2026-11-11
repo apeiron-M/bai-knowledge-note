@@ -35,6 +35,7 @@ import {
   readSummaryModel,
   summaryMessage,
 } from "../lib/chat/compaction.js";
+import { contextLimitFor } from "../lib/chat/context-window.js";
 import { outcomeNote } from "../lib/chat/proposal-outcomes.js";
 import type { WorkProposal } from "../lib/chat/work-changes.js";
 import {
@@ -425,9 +426,9 @@ export function isContextOverflow(err: unknown): boolean {
 }
 
 /**
- * A ceiling no answer is allowed past, whatever the model: beyond it the
- * request is slow and expensive everywhere and fails outright on most
- * windows. Tokens are estimated, conservatively, at 3.5 characters each.
+ * The ceiling a request is held to when the model's own is not known (see
+ * context-window.ts, which sizes it per model from the provider). Tokens are
+ * estimated, conservatively, at 3.5 characters each.
  */
 export const CONTEXT_CEILING_TOKENS = 96_000;
 const CHARS_PER_TOKEN = 3.5;
@@ -554,6 +555,8 @@ export interface LoopOptions {
    * own model when absent or when this one fails.
    */
   summaryModel?: string | null;
+  /** The most one request may carry for this model (context-window.ts); `CONTEXT_CEILING_TOKENS` when absent. */
+  contextCeilingTokens?: number;
   /** Display names for the router trail entry; defaults to the raw id. */
   modelName?: (id: string) => string;
   driveId: string;
@@ -702,6 +705,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
     trail.push(entry);
     o.onTrail?.(entry);
   };
+  const ceiling = o.contextCeilingTokens ?? CONTEXT_CEILING_TOKENS;
   const sizeAt = (level: 0 | 1 | 2) => estimateTokens(fitTranscript(messages, results, level), tools);
   /**
    * The next shortening level that actually makes the request smaller; null
@@ -772,12 +776,12 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
       if (
         !compactionTried &&
         estimateTokens(fitTranscript(messages, results, shortening), tools) >
-          CONTEXT_CEILING_TOKENS * COMPACTION_THRESHOLD_RATIO
+          ceiling * COMPACTION_THRESHOLD_RATIO
       ) {
-        await compact("the conversation was nearing the size any answer is allowed");
+        await compact(`the conversation was nearing this model's limit (${Math.round(ceiling / 1000)}k tokens)`);
       }
       for (;;) {
-        if (sizeAt(shortening) <= CONTEXT_CEILING_TOKENS) break;
+        if (sizeAt(shortening) <= ceiling) break;
         const level = nextShortening();
         if (level === null) break;
         shorten("the conversation passed the size any answer is allowed", level);
@@ -1753,6 +1757,9 @@ function newId(): string {
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** How long a question waits for its model's context size before using the default. */
+const CONTEXT_LOOKUP_WAIT_MS = 1_500;
+
 export function useChat(o: UseChatOptions): UseChat {
   const { driveId, endpoint, model, fallbackModels, summaryModel, modelName, systemPrompt, vaultName } = o;
   const [threads, setThreads] = useState<Thread[]>([]);
@@ -1782,6 +1789,12 @@ export function useChat(o: UseChatOptions): UseChat {
   // from an effect: an effect's closure can lag one render behind, and under
   // React StrictMode's mount/unmount/mount it would clear the pointer the
   // restore above has just read.
+
+  // Look the model's context size up as soon as it is chosen, so the first
+  // question finds it cached.
+  useEffect(() => {
+    if (endpoint && model) void contextLimitFor(endpoint, model);
+  }, [endpoint, model]);
 
   const persist = useCallback(
     (t: Thread) => {
@@ -1829,6 +1842,9 @@ export function useChat(o: UseChatOptions): UseChat {
           .map<ChatMessage>((m) => ({ role: m.role, content: sentContent(m) })),
       ];
       let compaction: ThreadCompaction | undefined = carried ?? undefined;
+      // This model's limit, looked up once per endpoint and model; a slow
+      // lookup answers with the default rather than hold up the question.
+      const contextLimit = await contextLimitFor(endpoint, model, { waitMs: CONTEXT_LOOKUP_WAIT_MS });
 
       let finalText = "";
       let turnWindow: ChangesWindow | null = null;
@@ -1843,6 +1859,7 @@ export function useChat(o: UseChatOptions): UseChat {
           model,
           fallbackModels,
           summaryModel: summaryModel ?? readSummaryModel(),
+          contextCeilingTokens: contextLimit.ceilingTokens,
           modelName,
           driveId,
           messages: history,
