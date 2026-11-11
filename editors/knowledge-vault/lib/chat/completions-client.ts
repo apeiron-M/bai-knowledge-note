@@ -33,6 +33,18 @@ import type { ChatEndpoint } from "./provider.js";
  */
 export const MAX_MODELS_IN_REQUEST = 3;
 
+/**
+ * How long a reply may go without progress — no answer text, reasoning or
+ * tool-call fragment — before it is given up. Keep-alive comments do not
+ * count: a stuck upstream can send them forever, and the reader would watch
+ * "Reading…" with nothing ever arriving.
+ */
+export const STREAM_IDLE_TIMEOUT_MS = 90_000;
+/** The longest one request may take, start to finish. */
+export const STREAM_TOTAL_TIMEOUT_MS = 300_000;
+/** The status a stalled reply is reported with: a request timeout, retried like one. */
+export const STALLED_STATUS = 408;
+
 export interface ToolCall {
   id: string;
   type: "function";
@@ -295,11 +307,60 @@ export async function streamChat(opts: {
   fallbackModels?: string[];
   signal?: AbortSignal;
   onText?: (delta: string) => void;
+  /** Overrides `STREAM_IDLE_TIMEOUT_MS` (tests). */
+  idleTimeoutMs?: number;
+  /** Overrides `STREAM_TOTAL_TIMEOUT_MS` (tests). */
+  totalTimeoutMs?: number;
 }): Promise<StreamResult> {
+  const { endpoint } = opts;
+  // The request ends when the person stops it, or when it stalls.
+  const ctrl = new AbortController();
+  // An object, not a `let`: the timers set it, which narrowing would hide.
+  const stall: { why: string | null } = { why: null };
+  const giveUp = (why: string) => {
+    stall.why = why;
+    ctrl.abort();
+  };
+  const onAbort = () => ctrl.abort();
+  if (opts.signal?.aborted) ctrl.abort();
+  opts.signal?.addEventListener("abort", onAbort, { once: true });
+  const idleMs = opts.idleTimeoutMs ?? STREAM_IDLE_TIMEOUT_MS;
+  let idle = setTimeout(() => giveUp(`no reply for ${Math.round(idleMs / 1000)} s`), idleMs);
+  const progress = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => giveUp(`no progress for ${Math.round(idleMs / 1000)} s`), idleMs);
+  };
+  const totalMs = opts.totalTimeoutMs ?? STREAM_TOTAL_TIMEOUT_MS;
+  const total = setTimeout(() => giveUp(`no complete reply within ${Math.round(totalMs / 1000)} s`), totalMs);
+  try {
+    return await streamOnce(opts, ctrl.signal, progress);
+  } catch (err) {
+    if (stall.why !== null && !opts.signal?.aborted) {
+      throw new ProviderError(
+        STALLED_STATUS,
+        `${opts.model} stopped responding (${stall.why})`,
+        "",
+        endpoint.label,
+        endpoint.openRouter,
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(idle);
+    clearTimeout(total);
+    opts.signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+async function streamOnce(
+  opts: Parameters<typeof streamChat>[0],
+  signal: AbortSignal,
+  progress: () => void,
+): Promise<StreamResult> {
   const { endpoint } = opts;
   const res = await fetch(endpoint.completionsUrl, {
     method: "POST",
-    signal: opts.signal,
+    signal,
     headers: {
       ...endpoint.headers,
       "Content-Type": "application/json",
@@ -394,6 +455,7 @@ export async function streamChat(opts: {
       if (choice.finish_reason) finishReason = choice.finish_reason;
 
       const delta = choice.delta;
+      if (delta?.content || delta?.reasoning_content || delta?.tool_calls?.length || choice.finish_reason) progress();
       if (delta?.content) emit(think.push(delta.content));
       for (const tc of delta?.tool_calls ?? []) calls.add(tc);
     }

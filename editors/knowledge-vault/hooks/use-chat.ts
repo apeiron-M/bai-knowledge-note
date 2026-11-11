@@ -77,6 +77,15 @@ const ANSWER_NOW_RETRY =
   "That reply contained tool calls written as text; they were not run and were removed. " +
   "Answer in prose now, from the results above, with [[documentId]] citations.";
 
+/** The one nudge an empty final reply gets: answer from what was read, no more tools. */
+export const EMPTY_ANSWER_RETRY =
+  "Your last reply was empty, so the person saw no answer. " +
+  "Answer the question now in prose, from the results above, citing each document as [[documentId]]. Do not call tools.";
+
+/** What the person sees when the model still answers nothing. */
+export const EMPTY_ANSWER_NOTE =
+  "The model returned an empty answer. The documents it read are listed below — try asking again, or pick another model.";
+
 /**
  * The one nudge a final answer gets when it was built on documents the tools
  * surfaced yet cites none of them. A model that reads three notes and then
@@ -666,6 +675,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
   let repairedCitations = false;
   let toolsOffNextRound = false;
   let retriedToolMarkup = false;
+  let retriedEmptyAnswer = false;
   let retriedStaleAnswer = false;
   let retriedFalseOutage = false;
   // A part of the vault asked of the whole: sent to choose its areas, once (Addendum E7).
@@ -692,8 +702,20 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
     trail.push(entry);
     o.onTrail?.(entry);
   };
-  const shorten = (reason: string) => {
-    shortening = (shortening + 1) as 1 | 2;
+  const sizeAt = (level: 0 | 1 | 2) => estimateTokens(fitTranscript(messages, results, level), tools);
+  /**
+   * The next shortening level that actually makes the request smaller; null
+   * when none does (no earlier tool result to shorten — the system prompt
+   * and tool schemas alone are what is large). Shortening that changes
+   * nothing only repeats the same request.
+   */
+  const nextShortening = (): 1 | 2 | null => {
+    const now = sizeAt(shortening);
+    for (const level of [1, 2] as const) if (level > shortening && sizeAt(level) < now) return level;
+    return null;
+  };
+  const shorten = (reason: string, level: 1 | 2) => {
+    shortening = level;
     const before = messages.filter((m) => m.role === "tool").length;
     const sent = fitTranscript(messages, results, shortening);
     const kept = sent.filter((m, i) => m.role === "tool" && m.content === messages[i].content).length;
@@ -754,8 +776,11 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
       ) {
         await compact("the conversation was nearing the size any answer is allowed");
       }
-      while (shortening < 2 && estimateTokens(fitTranscript(messages, results, shortening), tools) > CONTEXT_CEILING_TOKENS) {
-        shorten("the conversation passed the size any answer is allowed");
+      for (;;) {
+        if (sizeAt(shortening) <= CONTEXT_CEILING_TOKENS) break;
+        const level = nextShortening();
+        if (level === null) break;
+        shorten("the conversation passed the size any answer is allowed", level);
       }
       // An object, not a `let`: the stream's callback sets it, which a
       // narrowed boolean would hide from the check below.
@@ -779,9 +804,14 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
         if (isContextOverflow(err) && !compactionTried && (await compact("the model's context window was full"))) {
           continue;
         }
-        if (isContextOverflow(err) && shortening < 2) {
-          shorten("the model's context window was full");
-          continue;
+        if (isContextOverflow(err)) {
+          // Ask again only when something was made smaller; otherwise the
+          // same request would fail the same way.
+          const level = nextShortening();
+          if (level !== null) {
+            shorten("the model's context window was full", level);
+            continue;
+          }
         }
         const slow = err instanceof ProviderError && SLOW_STATUSES.has(err.status);
         if (isTransientFailure(err) && !reply.streamed && transientLeft > 0 && (!slow || slowLeft > 0)) {
@@ -949,6 +979,9 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
         messages.push({ role: "system", content: ANSWER_FROM_VAULT({ ...thin, draft: text, readForYou: toRead.length > 0 }) });
         continue;
       }
+      // In a round without tools nothing written as a call can run: the
+      // reader gets the prose around it, never the markup.
+      if (hasToolCallMarkup(text)) text = stripToolCallMarkup(text);
       if (pointingDraft !== null && !text.trim()) text = pointingDraft;
       // A repair round that came back empty keeps the uncited draft: an
       // answer without markers beats no answer.
@@ -973,6 +1006,21 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
         o.onTrail?.(entry);
         text =
           "The model kept trying to read more instead of answering. The documents it read are listed below — try asking again, or pick another model.";
+      }
+      // Any other empty final reply (a model short of room, or one whose
+      // whole reply was markup) is asked once more, without tools; after
+      // that the person gets an honest note, never an empty bubble.
+      if (!text.trim()) {
+        if (!retriedEmptyAnswer) {
+          retriedEmptyAnswer = true;
+          record({ tool: "compat", summary: "model returned an empty answer — asked once more for one", ok: true });
+          if (result.text.trim()) messages.push({ role: "assistant", content: result.text });
+          messages.push({ role: "system", content: EMPTY_ANSWER_RETRY });
+          toolsOffNextRound = true;
+          continue;
+        }
+        record({ tool: "compat", summary: "model returned an empty answer twice", ok: false, error: "empty answer" });
+        text = EMPTY_ANSWER_NOTE;
       }
       // An answer that used the tools but cites nothing goes back once, with
       // the ids it could have cited — see `CITE_NOW`.
@@ -1832,7 +1880,7 @@ export function useChat(o: UseChatOptions): UseChat {
       } catch (err) {
         if (ctrl.signal.aborted) {
           // Keep whatever streamed; the user asked for it to stop.
-          finalText = streamed;
+          finalText = hasToolCallMarkup(streamed) ? stripToolCallMarkup(streamed) : streamed;
         } else {
           update({ failure: { ...classifyFailure(err, endpoint), model } });
         }

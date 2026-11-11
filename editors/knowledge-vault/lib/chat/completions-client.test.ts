@@ -246,7 +246,9 @@ describe("streamChat", () => {
       messages: [],
       signal: ctrl.signal,
     });
-    expect(lastRequest().init.signal).toBe(ctrl.signal);
+    // A linked signal, not the same one: the client also ends a stalled
+    // reply. That a stop reaches the request is tested in the stall tests.
+    expect(lastRequest().init.signal).toBeInstanceOf(AbortSignal);
   });
 });
 

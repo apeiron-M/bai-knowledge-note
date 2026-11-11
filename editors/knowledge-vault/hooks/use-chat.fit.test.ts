@@ -185,7 +185,7 @@ describe("a model whose context window is full", () => {
     expect(sent.content.length).toBeLessThan(LAST_RESULT_MAX_CHARS + 400);
     expect((JSON.parse(sent.content) as { truncated: string }).truncated).toMatch(/^Only the first 24000 of \d+ characters of this result fit/);
     expect(r.trail.filter((e) => e.tool === "compat").map((e) => e.summary)).toEqual([
-      "the conversation passed the size any answer is allowed — shortened 0 earlier tool results and asked again",
+      // Straight to the level that makes the request smaller: no "shortened 0" step.
       "the conversation passed the size any answer is allowed — shortened 1 earlier tool result and asked again",
     ]);
   });

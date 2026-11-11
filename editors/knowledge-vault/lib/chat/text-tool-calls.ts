@@ -18,6 +18,12 @@
  *   Mistral      [TOOL_CALLS][{"name":"read_note","arguments":{"documentId":"…"}}]
  *   Anthropic    <function_calls><invoke name="read_note"><parameter name="documentId">…</parameter></invoke></function_calls>
  *
+ * and the broken mix small models write when short of room — the tool name
+ * as its own tag, Anthropic-style parameters, mismatched closers. Seen
+ * verbatim from LFM 1.7B:
+ *
+ *   <search_vault><parameter name="query">…</parameter><parameter name="limit">6</parameter></search></invoke>
+ *
  * The loop turns these into real tool calls and strips them from the text,
  * so the user sees the tools run — not the template. Markup that looks like
  * a call but fits no template is left in place (`hasToolCallMarkup`) so the
@@ -127,6 +133,21 @@ function fromFunctionBlocks(body: string): RawCall[] {
   return out;
 }
 
+/** `<parameter name="k">v</parameter>` and Qwen's `<parameter=k>v</parameter>`, mixed, → args. */
+function fromParameters(body: string): Record<string, unknown> {
+  const args: Record<string, unknown> = {};
+  const re = /<parameter(?:\s+name\s*=\s*["']([^"']+)["']|=([\w.-]+))\s*>([\s\S]*?)<\/parameter>/g;
+  for (const m of body.matchAll(re)) {
+    // Group 1 for name="k", group 2 for =k: exactly one of them matched.
+    const named = m[1] as string | undefined;
+    args[(named ?? m[2]).trim()] = coerce(m[3]);
+  }
+  return args;
+}
+
+/** Tags that are part of a template, never a tool's name. */
+const TEMPLATE_TAGS = new Set(["parameter", "invoke", "tool_call", "function_calls", "function_call", "arg_key", "arg_value", "think"]);
+
 /** `<invoke name="f"><parameter name="k">v</parameter>…</invoke>` → calls. */
 function fromInvokes(body: string): RawCall[] {
   const out: RawCall[] = [];
@@ -184,6 +205,12 @@ const TEMPLATES: Template[] = [
     re: /<function=([\w.-]+)>([\s\S]*?)<\/function>/g,
     extract: (m) => fromFunctionBlocks(m[0]),
   },
+  // The tool's name as its own tag, then parameters, then any closers —
+  // matched or not: <search_vault><parameter name="query">…</parameter></search></invoke>
+  {
+    re: /<([A-Za-z_][\w.-]*)>\s*((?:<parameter(?:\s+name\s*=\s*["'][^"']+["']|=[\w.-]+)\s*>[\s\S]*?<\/parameter>\s*)+)(?:<\/[\w.-]+>\s*)*/g,
+    extract: (m) => (TEMPLATE_TAGS.has(m[1].toLowerCase()) ? [] : [{ name: m[1], args: fromParameters(m[2]) }]),
+  },
   // Mistral: [TOOL_CALLS][{…},{…}]
   {
     re: /\[TOOL_CALLS\]\s*(\[[\s\S]*?\])(?=\s*(?:\n|$))/g,
@@ -200,7 +227,7 @@ const TEMPLATES: Template[] = [
   },
 ];
 
-const MARKUP_RE = /<tool_call>|<invoke\s|<function=|\[TOOL_CALLS\]|function_calls?>/;
+const MARKUP_RE = /<tool_call>|<\/tool_call>|<invoke\s|<\/invoke>|<function=|\[TOOL_CALLS\]|function_calls?>|<parameter[\s=]|<\/parameter>/;
 
 /** True when the text carries something shaped like a tool call. */
 export function hasToolCallMarkup(text: string): boolean {
@@ -219,6 +246,11 @@ export function stripToolCallMarkup(text: string): string {
     .replace(/<invoke\s[\s\S]*?<\/invoke>/g, "")
     .replace(/<function=[\s\S]*?<\/function>/g, "")
     .replace(/\[TOOL_CALLS\][^\n]*/g, "")
+    // What is left of broken templates: parameters (closed, or cut off by
+    // the end of a stream), stray closers, and lines that are only a tag.
+    .replace(/<parameter(?:\s+name\s*=\s*["'][^"']*["']|=[\w.-]+)\s*>[\s\S]*?(?:<\/parameter>|$)/g, "")
+    .replace(/<\/?(?:invoke|parameter|tool_call|function_calls?|function)\b[^>]*>/g, "")
+    .replace(/^[ \t]*<\/?[A-Za-z_][\w.-]*>[ \t]*$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

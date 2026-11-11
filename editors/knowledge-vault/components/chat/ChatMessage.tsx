@@ -16,6 +16,7 @@ import {
   staleness,
 } from "./ChatCitation.js";
 import { ChatToolTrail } from "./ChatToolTrail.js";
+import { hasToolCallMarkup, stripToolCallMarkup } from "../../lib/chat/text-tool-calls.js";
 import { WaitingNote } from "./WaitingNote.js";
 import { WorkProposalCard } from "./WorkProposalCard.js";
 
@@ -104,7 +105,13 @@ function AssistantTurn({
   const citations = message.citations;
   const evidence = message.evidence;
   const body = useMemo(
-    () => numberCitations(message.content, citations ?? []),
+    // Tool-call markup a model wrote as text is never shown — not while it
+    // streams, and not in a turn stored before the loop removed it.
+    () =>
+      numberCitations(
+        hasToolCallMarkup(message.content) ? stripToolCallMarkup(message.content) : message.content,
+        citations ?? [],
+      ),
     [message.content, citations],
   );
   // What each inline chip points at, by marker position: the stored evidence
