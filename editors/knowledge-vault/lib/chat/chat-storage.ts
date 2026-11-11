@@ -68,11 +68,27 @@ export interface StoredMessage {
   changesWindow?: { since: string; until: string | null };
 }
 
+/**
+ * A summary standing in for the thread's oldest messages when it is sent to
+ * the model (compaction.ts). The messages themselves stay stored and shown;
+ * only what is sent shrinks.
+ */
+export interface ThreadCompaction {
+  summary: string;
+  /** How many of the thread's first messages the summary replaces. */
+  covers: number;
+  /** The model that wrote it. */
+  model: string;
+  at: string;
+}
+
 export interface Thread {
   id: string;
   title: string;
   updatedAt: string;
   messages: StoredMessage[];
+  /** Absent until a conversation grew long enough to be condensed. */
+  compaction?: ThreadCompaction;
 }
 
 const key = (driveId: string) => `bai-chat:v1:${driveId}`;

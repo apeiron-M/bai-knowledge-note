@@ -28,6 +28,13 @@ import {
   type ChangesWindow,
 } from "../lib/chat/vault-tools.js";
 import { classifyFailure, type Failure } from "../lib/chat/failure.js";
+import {
+  COMPACTION_THRESHOLD_RATIO,
+  carriedCompaction,
+  compactTranscript,
+  readSummaryModel,
+  summaryMessage,
+} from "../lib/chat/compaction.js";
 import { outcomeNote } from "../lib/chat/proposal-outcomes.js";
 import type { WorkProposal } from "../lib/chat/work-changes.js";
 import {
@@ -45,6 +52,7 @@ import {
   type Citation,
   type StoredMessage,
   type Thread,
+  type ThreadCompaction,
 } from "../lib/chat/chat-storage.js";
 
 /**
@@ -532,6 +540,11 @@ export interface LoopOptions {
   model: string;
   /** Free models OpenRouter may fail over to inside each request. */
   fallbackModels?: string[];
+  /**
+   * A cheaper model for condensing older turns (compaction.ts); the chat's
+   * own model when absent or when this one fails.
+   */
+  summaryModel?: string | null;
   /** Display names for the router trail entry; defaults to the raw id. */
   modelName?: (id: string) => string;
   driveId: string;
@@ -564,6 +577,8 @@ export interface LoopResult {
   answeredBy: string | null;
   /** The what_changed period the conversation stands on after this turn (Addendum D3); absent when none was ever named. */
   changesWindow?: ChangesWindow | null;
+  /** Set when older turns were condensed this answer: the summary and how many messages it replaced. */
+  compaction?: { summary: string; compacted: number; model: string };
 }
 
 /** The period the conversation stands on (Addendum D3): the latest turn's what_changed period, else null. */
@@ -668,6 +683,11 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
   let shortening: 0 | 1 | 2 = 0;
   let transientLeft = TRANSIENT_RETRIES;
   let slowLeft = SLOW_RETRIES;
+  // Older turns condensed into one summary: tried once per answer, before
+  // any tool result is shortened (compaction.ts).
+  let compactionTried = false;
+  // An object, not a `let`: `compact` sets it from a closure, which narrowing would hide.
+  const compacted: { value: { summary: string; compacted: number; model: string } | null } = { value: null };
   const record = (entry: TrailEntry) => {
     trail.push(entry);
     o.onTrail?.(entry);
@@ -684,6 +704,42 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
     });
   };
   /**
+   * Condense the turns before the recent ones into a summary. False when
+   * there was nothing to condense or the summary could not be written —
+   * the caller then shortens tool results as before.
+   */
+  const compact = async (reason: string): Promise<boolean> => {
+    compactionTried = true;
+    const r = await compactTranscript({
+      messages,
+      endpoint: o.endpoint,
+      model: o.model,
+      summaryModel: o.summaryModel,
+      streamChat: deps.streamChat,
+      signal: o.signal,
+    });
+    if (r.ok) {
+      messages.splice(0, messages.length, ...r.messages);
+      compacted.value = { summary: r.summary, compacted: r.compacted, model: r.model };
+      record({
+        tool: "compat",
+        summary: `${reason} — summarised ${r.compacted} earlier message${r.compacted === 1 ? "" : "s"} with ${r.model}`,
+        ok: true,
+        data: { compacted: r.compacted, model: r.model },
+      });
+      return true;
+    }
+    if (r.reason === "failed") {
+      record({
+        tool: "compat",
+        summary: `${reason} — could not summarise earlier messages, shortening instead`,
+        ok: false,
+        error: r.error,
+      });
+    }
+    return false;
+  };
+  /**
    * One request to the model, fitted to it: shortened first when the
    * conversation is past the ceiling, shortened further when the model says
    * its window is full, and asked again after a brief failure of its service
@@ -691,6 +747,13 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
    */
   const ask = async (toolsOff: boolean): Promise<Awaited<ReturnType<typeof deps.streamChat>>> => {
     for (;;) {
+      if (
+        !compactionTried &&
+        estimateTokens(fitTranscript(messages, results, shortening), tools) >
+          CONTEXT_CEILING_TOKENS * COMPACTION_THRESHOLD_RATIO
+      ) {
+        await compact("the conversation was nearing the size any answer is allowed");
+      }
       while (shortening < 2 && estimateTokens(fitTranscript(messages, results, shortening), tools) > CONTEXT_CEILING_TOKENS) {
         shorten("the conversation passed the size any answer is allowed");
       }
@@ -713,6 +776,9 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
         });
       } catch (err) {
         if (o.signal?.aborted) throw err;
+        if (isContextOverflow(err) && !compactionTried && (await compact("the model's context window was full"))) {
+          continue;
+        }
         if (isContextOverflow(err) && shortening < 2) {
           shorten("the model's context window was full");
           continue;
@@ -934,7 +1000,14 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
         toolsOffNextRound = true;
         continue;
       }
-      return { text, trail, iterations, answeredBy, changesWindow };
+      return {
+        text,
+        trail,
+        iterations,
+        answeredBy,
+        changesWindow,
+        ...(compacted.value ? { compaction: compacted.value } : {}),
+      };
     }
 
     // The assistant turn that requested the tools must precede the results,
@@ -1596,6 +1669,8 @@ export interface UseChatOptions {
   endpoint: ChatEndpoint | null;
   model: string;
   fallbackModels?: string[];
+  /** A cheaper model for condensing older turns; else this browser's saved choice, else `model`. */
+  summaryModel?: string | null;
   modelName?: (id: string) => string;
   systemPrompt: string;
   /** The vault's name, for the loop's part-of-the-vault check (Addendum E7). */
@@ -1631,7 +1706,7 @@ function newId(): string {
 }
 
 export function useChat(o: UseChatOptions): UseChat {
-  const { driveId, endpoint, model, fallbackModels, modelName, systemPrompt, vaultName } = o;
+  const { driveId, endpoint, model, fallbackModels, summaryModel, modelName, systemPrompt, vaultName } = o;
   const [threads, setThreads] = useState<Thread[]>([]);
   const [thread, setThread] = useState<Thread | null>(null);
   // The answer in progress lives outside this hook (chat-runs.ts): leaving the chat for another
@@ -1695,10 +1770,17 @@ export function useChat(o: UseChatOptions): UseChat {
       // The partial answer, read synchronously when the user stops it.
       let streamed = "";
 
+      // A summary written by an earlier answer stands in for the turns it
+      // covers; they stay stored and shown, only what is sent shrinks.
+      const carried = carriedCompaction(withUser);
       const history: ChatMessage[] = [
         { role: "system", content: systemPrompt },
-        ...withUser.messages.map<ChatMessage>((m) => ({ role: m.role, content: sentContent(m) })),
+        ...(carried ? [summaryMessage(carried.summary)] : []),
+        ...withUser.messages
+          .slice(carried?.covers ?? 0)
+          .map<ChatMessage>((m) => ({ role: m.role, content: sentContent(m) })),
       ];
+      let compaction: ThreadCompaction | undefined = carried ?? undefined;
 
       let finalText = "";
       let turnWindow: ChangesWindow | null = null;
@@ -1712,6 +1794,7 @@ export function useChat(o: UseChatOptions): UseChat {
           endpoint,
           model,
           fallbackModels,
+          summaryModel: summaryModel ?? readSummaryModel(),
           modelName,
           driveId,
           messages: history,
@@ -1737,6 +1820,14 @@ export function useChat(o: UseChatOptions): UseChat {
         });
         finalText = r.text;
         turnWindow = r.changesWindow ?? null;
+        if (r.compaction) {
+          compaction = {
+            summary: r.compaction.summary,
+            covers: (carried?.covers ?? 0) + r.compaction.compacted,
+            model: r.compaction.model,
+            at: new Date().toISOString(),
+          };
+        }
         if (r.answeredBy && r.answeredBy !== model) update({ routedFrom: model });
       } catch (err) {
         if (ctrl.signal.aborted) {
@@ -1784,6 +1875,7 @@ export function useChat(o: UseChatOptions): UseChat {
           ...withUser,
           updatedAt: new Date().toISOString(),
           messages: [...withUser.messages, assistant],
+          compaction,
         };
         setThread(done);
         persist(done);
@@ -1798,6 +1890,7 @@ export function useChat(o: UseChatOptions): UseChat {
       endpoint,
       model,
       fallbackModels,
+      summaryModel,
       modelName,
       systemPrompt,
       shown,
