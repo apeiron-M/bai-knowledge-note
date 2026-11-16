@@ -1,8 +1,22 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Reducer, StateReducer } from "document-model";
 import { createReducer, isDocumentAction } from "document-model";
 import type { MocPHState } from "document-models/moc/v1";
+import type {
+  AddChildMocAction,
+  AddCoreIdeaAction,
+  AddOpenQuestionAction,
+  AddTensionAction,
+  CreateMocAction,
+  RemoveChildMocAction,
+  RemoveCoreIdeaAction,
+  RemoveOpenQuestionAction,
+  RemoveTensionAction,
+  ReorderCoreIdeasAction,
+  SetMetadataFieldAction,
+  UpdateCoreIdeaAction,
+  UpdateDescriptionAction,
+  UpdateOrientationAction,
+} from "./moc-management/actions.js";
 
 import { mocMocManagementOperations } from "../src/reducers/moc-management.js";
 
@@ -43,8 +57,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(CreateMocInputSchema).parse(action.input);
 
       mocMocManagementOperations.createMocOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as CreateMocAction,
         dispatch,
       );
 
@@ -55,8 +69,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(UpdateOrientationInputSchema).parse(action.input);
 
       mocMocManagementOperations.updateOrientationOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdateOrientationAction,
         dispatch,
       );
 
@@ -67,8 +81,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(UpdateDescriptionInputSchema).parse(action.input);
 
       mocMocManagementOperations.updateDescriptionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdateDescriptionAction,
         dispatch,
       );
 
@@ -79,8 +93,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(AddCoreIdeaInputSchema).parse(action.input);
 
       mocMocManagementOperations.addCoreIdeaOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddCoreIdeaAction,
         dispatch,
       );
 
@@ -91,8 +105,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(UpdateCoreIdeaInputSchema).parse(action.input);
 
       mocMocManagementOperations.updateCoreIdeaOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdateCoreIdeaAction,
         dispatch,
       );
 
@@ -103,8 +117,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(RemoveCoreIdeaInputSchema).parse(action.input);
 
       mocMocManagementOperations.removeCoreIdeaOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveCoreIdeaAction,
         dispatch,
       );
 
@@ -115,8 +129,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(ReorderCoreIdeasInputSchema).parse(action.input);
 
       mocMocManagementOperations.reorderCoreIdeasOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as ReorderCoreIdeasAction,
         dispatch,
       );
 
@@ -127,8 +141,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(AddTensionInputSchema).parse(action.input);
 
       mocMocManagementOperations.addTensionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddTensionAction,
         dispatch,
       );
 
@@ -139,8 +153,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(RemoveTensionInputSchema).parse(action.input);
 
       mocMocManagementOperations.removeTensionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveTensionAction,
         dispatch,
       );
 
@@ -151,8 +165,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(AddOpenQuestionInputSchema).parse(action.input);
 
       mocMocManagementOperations.addOpenQuestionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddOpenQuestionAction,
         dispatch,
       );
 
@@ -163,8 +177,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(RemoveOpenQuestionInputSchema).parse(action.input);
 
       mocMocManagementOperations.removeOpenQuestionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveOpenQuestionAction,
         dispatch,
       );
 
@@ -175,8 +189,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(AddChildMocInputSchema).parse(action.input);
 
       mocMocManagementOperations.addChildMocOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddChildMocAction,
         dispatch,
       );
 
@@ -187,8 +201,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(RemoveChildMocInputSchema).parse(action.input);
 
       mocMocManagementOperations.removeChildMocOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveChildMocAction,
         dispatch,
       );
 
@@ -199,8 +213,8 @@ const stateReducer: StateReducer<MocPHState> = (state, action, dispatch) => {
       memoizedSchema(SetMetadataFieldInputSchema).parse(action.input);
 
       mocMocManagementOperations.setMetadataFieldOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetMetadataFieldAction,
         dispatch,
       );
 

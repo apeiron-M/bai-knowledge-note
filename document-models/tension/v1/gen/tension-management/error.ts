@@ -1,11 +1,11 @@
-export type ErrorCode = "TensionAlreadyResolvedError";
+export type ErrorCode = "TENSION_ALREADY_RESOLVED";
 
 export interface ReducerError {
   errorCode: ErrorCode;
 }
 
 export class TensionAlreadyResolvedError extends Error implements ReducerError {
-  errorCode = "TensionAlreadyResolvedError" as ErrorCode;
+  errorCode = "TENSION_ALREADY_RESOLVED" as ErrorCode;
   constructor(message = "TensionAlreadyResolvedError") {
     super(message);
   }

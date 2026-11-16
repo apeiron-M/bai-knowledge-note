@@ -20,44 +20,44 @@ scalar Amount
 scalar Upload
 
 type ResearchConnection {
-    id: OID!
-    targetRef: String!
-    contextPhrase: String!
+  id: OID!
+  targetRef: String!
+  contextPhrase: String!
 }
 
 type ResearchClaimState {
-    title: String
-    description: String
-    content: String
-    kind: String
-    methodology: [String!]!
-    sources: [String!]!
-    topics: [String!]!
-    connections: [ResearchConnection!]!
+  title: String
+  description: String
+  content: String
+  kind: String
+  methodology: [String!]!
+  sources: [String!]!
+  topics: [String!]!
+  connections: [ResearchConnection!]!
 }
 
 # claim-management
 
 input CreateClaimInput {
-    title: String!
-    description: String!
-    content: String!
-    kind: String!
-    methodology: [String!]!
-    sources: [String!]!
-    topics: [String!]!
+  title: String!
+  description: String!
+  content: String!
+  kind: String!
+  methodology: [String!]!
+  sources: [String!]!
+  topics: [String!]!
 }
 
 input AddResearchConnectionInput {
-    id: OID!
-    targetRef: String!
-    contextPhrase: String!
+  id: OID!
+  targetRef: String!
+  contextPhrase: String!
 }
 
 input RemoveResearchConnectionInput {
-    id: OID!
+  id: OID!
 }
 
 input UpdateClaimContentInput {
-    content: String!
+  content: String!
 }

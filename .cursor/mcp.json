@@ -1,8 +1,14 @@
 {
   "mcpServers": {
     "reactor-mcp": {
-      "type": "http",
-      "url": "http://localhost:4001/mcp"
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/node_modules/@powerhousedao/ph-cli/dist/cli.mjs",
+        "mcp",
+        "--project-dir",
+        "${workspaceFolder}"
+      ]
     }
   }
 }

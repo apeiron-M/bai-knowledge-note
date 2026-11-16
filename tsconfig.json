@@ -9,7 +9,15 @@
       "editors/*": ["./editors/*/index.ts"],
       "processors/*": ["./processors/*/index.ts"],
       "subgraphs": ["./subgraphs/index.ts"],
-      "subgraphs/*": ["./subgraphs/*/index.ts"]
+      "subgraphs/*": ["./subgraphs/*/index.ts"],
+      "pieces": ["./pieces/index.ts"],
+      "pieces/*": ["./pieces/*/index.ts"],
+      "scalars": ["./scalars/index.ts"],
+      "scalars/*": ["./scalars/*/index.ts"],
+      // Connect's routes plus hosts/connect/routes/, once Vetra, a build or npm run tsc
+      // generates the tree; until then the imports fall back to core's own tree.
+      "@powerhousedao/connect-core/route-tree": ["./.ph/connect-routes.gen.ts"],
+      "@powerhousedao/connect/route-tree": ["./.ph/connect-routes.gen.ts"]
     },
     "module": "nodenext",
     "moduleDetection": "force",
@@ -28,13 +36,17 @@
     "noUncheckedSideEffectImports": true,
     "skipLibCheck": true
   },
-  "include": ["**/*", "./powerhouse.manifest.json"],
+  "include": [
+    "**/*",
+    "./powerhouse.manifest.json",
+    ".ph/connect-routes.gen.ts"
+  ],
   "exclude": [
     "dist",
     "node_modules",
-    ".ph",
     "vitest.config.ts",
     "main.tsx",
-    "vault-fix-scripts"
+    "vault-fix-scripts",
+    "hosts/desktop/tauri-shell"
   ]
 }

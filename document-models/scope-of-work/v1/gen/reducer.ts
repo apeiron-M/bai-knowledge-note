@@ -1,8 +1,57 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Reducer, StateReducer } from "document-model";
 import { createReducer, isDocumentAction } from "document-model";
 import type { ScopeOfWorkPHState } from "document-models/scope-of-work/v1";
+import type {
+  AddAgentAction,
+  EditAgentAction,
+  RemoveAgentAction,
+} from "./contributors/actions.js";
+import type {
+  AddDeliverableInSetAction,
+  EditDeliverablesSetAction,
+  RemoveDeliverableInSetAction,
+} from "./deliverables-set/actions.js";
+import type {
+  AddDeliverableAction,
+  AddKeyResultAction,
+  EditDeliverableAction,
+  EditKeyResultAction,
+  LinkDeliverableGoalAction,
+  RemoveDeliverableAction,
+  RemoveKeyResultAction,
+  SetDeliverableBudgetAnchorProjectAction,
+  SetDeliverableProgressAction,
+} from "./deliverables/actions.js";
+import type {
+  AddCoordinatorAction,
+  AddMilestoneAction,
+  AddMilestoneDeliverableAction,
+  EditMilestoneAction,
+  RemoveCoordinatorAction,
+  RemoveMilestoneAction,
+  RemoveMilestoneDeliverableAction,
+} from "./milestones/actions.js";
+import type {
+  AddProjectAction,
+  AddProjectDeliverableAction,
+  AddProjectKnowledgeRefAction,
+  LinkProjectWbsAction,
+  RemoveProjectAction,
+  RemoveProjectDeliverableAction,
+  RemoveProjectKnowledgeRefAction,
+  SetProjectExpenditureAction,
+  SetProjectMarginAction,
+  SetProjectReferencesAction,
+  SetProjectTotalBudgetAction,
+  UpdateProjectAction,
+  UpdateProjectOwnerAction,
+} from "./projects/actions.js";
+import type {
+  AddRoadmapAction,
+  EditRoadmapAction,
+  RemoveRoadmapAction,
+} from "./roadmaps/actions.js";
+import type { EditScopeOfWorkAction } from "./scope-of-work/actions.js";
 
 import { scopeOfWorkContributorsOperations } from "../src/reducers/contributors.js";
 import { scopeOfWorkDeliverablesSetOperations } from "../src/reducers/deliverables-set.js";
@@ -78,8 +127,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(EditScopeOfWorkInputSchema).parse(action.input);
 
       scopeOfWorkScopeOfWorkOperations.editScopeOfWorkOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as EditScopeOfWorkAction,
         dispatch,
       );
 
@@ -90,8 +139,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(AddDeliverableInputSchema).parse(action.input);
 
       scopeOfWorkDeliverablesOperations.addDeliverableOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddDeliverableAction,
         dispatch,
       );
 
@@ -102,8 +151,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(RemoveDeliverableInputSchema).parse(action.input);
 
       scopeOfWorkDeliverablesOperations.removeDeliverableOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveDeliverableAction,
         dispatch,
       );
 
@@ -114,8 +163,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(EditDeliverableInputSchema).parse(action.input);
 
       scopeOfWorkDeliverablesOperations.editDeliverableOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as EditDeliverableAction,
         dispatch,
       );
 
@@ -126,8 +175,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(SetDeliverableProgressInputSchema).parse(action.input);
 
       scopeOfWorkDeliverablesOperations.setDeliverableProgressOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetDeliverableProgressAction,
         dispatch,
       );
 
@@ -138,8 +187,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(AddKeyResultInputSchema).parse(action.input);
 
       scopeOfWorkDeliverablesOperations.addKeyResultOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddKeyResultAction,
         dispatch,
       );
 
@@ -150,8 +199,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(RemoveKeyResultInputSchema).parse(action.input);
 
       scopeOfWorkDeliverablesOperations.removeKeyResultOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveKeyResultAction,
         dispatch,
       );
 
@@ -162,8 +211,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(EditKeyResultInputSchema).parse(action.input);
 
       scopeOfWorkDeliverablesOperations.editKeyResultOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as EditKeyResultAction,
         dispatch,
       );
 
@@ -176,8 +225,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       );
 
       scopeOfWorkDeliverablesOperations.setDeliverableBudgetAnchorProjectOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetDeliverableBudgetAnchorProjectAction,
         dispatch,
       );
 
@@ -188,8 +237,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(LinkDeliverableGoalInputSchema).parse(action.input);
 
       scopeOfWorkDeliverablesOperations.linkDeliverableGoalOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as LinkDeliverableGoalAction,
         dispatch,
       );
 
@@ -200,8 +249,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(AddRoadmapInputSchema).parse(action.input);
 
       scopeOfWorkRoadmapsOperations.addRoadmapOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddRoadmapAction,
         dispatch,
       );
 
@@ -212,8 +261,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(RemoveRoadmapInputSchema).parse(action.input);
 
       scopeOfWorkRoadmapsOperations.removeRoadmapOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveRoadmapAction,
         dispatch,
       );
 
@@ -224,8 +273,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(EditRoadmapInputSchema).parse(action.input);
 
       scopeOfWorkRoadmapsOperations.editRoadmapOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as EditRoadmapAction,
         dispatch,
       );
 
@@ -236,8 +285,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(AddMilestoneInputSchema).parse(action.input);
 
       scopeOfWorkMilestonesOperations.addMilestoneOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddMilestoneAction,
         dispatch,
       );
 
@@ -248,8 +297,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(RemoveMilestoneInputSchema).parse(action.input);
 
       scopeOfWorkMilestonesOperations.removeMilestoneOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveMilestoneAction,
         dispatch,
       );
 
@@ -260,8 +309,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(EditMilestoneInputSchema).parse(action.input);
 
       scopeOfWorkMilestonesOperations.editMilestoneOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as EditMilestoneAction,
         dispatch,
       );
 
@@ -272,8 +321,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(AddCoordinatorInputSchema).parse(action.input);
 
       scopeOfWorkMilestonesOperations.addCoordinatorOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddCoordinatorAction,
         dispatch,
       );
 
@@ -284,8 +333,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(RemoveCoordinatorInputSchema).parse(action.input);
 
       scopeOfWorkMilestonesOperations.removeCoordinatorOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveCoordinatorAction,
         dispatch,
       );
 
@@ -296,8 +345,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(AddMilestoneDeliverableInputSchema).parse(action.input);
 
       scopeOfWorkMilestonesOperations.addMilestoneDeliverableOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddMilestoneDeliverableAction,
         dispatch,
       );
 
@@ -308,8 +357,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(RemoveMilestoneDeliverableInputSchema).parse(action.input);
 
       scopeOfWorkMilestonesOperations.removeMilestoneDeliverableOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveMilestoneDeliverableAction,
         dispatch,
       );
 
@@ -320,8 +369,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(EditDeliverablesSetInputSchema).parse(action.input);
 
       scopeOfWorkDeliverablesSetOperations.editDeliverablesSetOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as EditDeliverablesSetAction,
         dispatch,
       );
 
@@ -332,8 +381,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(AddDeliverableInSetInputSchema).parse(action.input);
 
       scopeOfWorkDeliverablesSetOperations.addDeliverableInSetOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddDeliverableInSetAction,
         dispatch,
       );
 
@@ -344,8 +393,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(RemoveDeliverableInSetInputSchema).parse(action.input);
 
       scopeOfWorkDeliverablesSetOperations.removeDeliverableInSetOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveDeliverableInSetAction,
         dispatch,
       );
 
@@ -356,8 +405,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(AddAgentInputSchema).parse(action.input);
 
       scopeOfWorkContributorsOperations.addAgentOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddAgentAction,
         dispatch,
       );
 
@@ -368,8 +417,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(RemoveAgentInputSchema).parse(action.input);
 
       scopeOfWorkContributorsOperations.removeAgentOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveAgentAction,
         dispatch,
       );
 
@@ -380,8 +429,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(EditAgentInputSchema).parse(action.input);
 
       scopeOfWorkContributorsOperations.editAgentOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as EditAgentAction,
         dispatch,
       );
 
@@ -392,8 +441,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(AddProjectInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.addProjectOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddProjectAction,
         dispatch,
       );
 
@@ -404,8 +453,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(UpdateProjectInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.updateProjectOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdateProjectAction,
         dispatch,
       );
 
@@ -416,8 +465,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(UpdateProjectOwnerInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.updateProjectOwnerOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdateProjectOwnerAction,
         dispatch,
       );
 
@@ -428,8 +477,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(RemoveProjectInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.removeProjectOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveProjectAction,
         dispatch,
       );
 
@@ -440,8 +489,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(SetProjectMarginInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.setProjectMarginOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetProjectMarginAction,
         dispatch,
       );
 
@@ -452,8 +501,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(SetProjectTotalBudgetInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.setProjectTotalBudgetOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetProjectTotalBudgetAction,
         dispatch,
       );
 
@@ -464,8 +513,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(AddProjectDeliverableInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.addProjectDeliverableOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddProjectDeliverableAction,
         dispatch,
       );
 
@@ -476,8 +525,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(RemoveProjectDeliverableInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.removeProjectDeliverableOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveProjectDeliverableAction,
         dispatch,
       );
 
@@ -488,8 +537,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(SetProjectExpenditureInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.setProjectExpenditureOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetProjectExpenditureAction,
         dispatch,
       );
 
@@ -500,8 +549,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(LinkProjectWbsInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.linkProjectWbsOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as LinkProjectWbsAction,
         dispatch,
       );
 
@@ -512,8 +561,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(AddProjectKnowledgeRefInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.addProjectKnowledgeRefOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddProjectKnowledgeRefAction,
         dispatch,
       );
 
@@ -524,8 +573,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(RemoveProjectKnowledgeRefInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.removeProjectKnowledgeRefOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveProjectKnowledgeRefAction,
         dispatch,
       );
 
@@ -536,8 +585,8 @@ const stateReducer: StateReducer<ScopeOfWorkPHState> = (
       memoizedSchema(SetProjectReferencesInputSchema).parse(action.input);
 
       scopeOfWorkProjectsOperations.setProjectReferencesOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetProjectReferencesAction,
         dispatch,
       );
 

@@ -1,8 +1,16 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Reducer, StateReducer } from "document-model";
 import { createReducer, isDocumentAction } from "document-model";
 import type { VaultConfigPHState } from "document-models/vault-config/v2";
+import type {
+  AddExtractionCategoryAction,
+  InitializeConfigAction,
+  ToggleExtractionCategoryAction,
+  ToggleFeatureAction,
+  UpdateDimensionAction,
+  UpdateMaintenanceThresholdAction,
+  UpdatePipelineConfigAction,
+  UpdateVocabularyAction,
+} from "./config-management/actions.js";
 
 import { vaultConfigConfigManagementOperations } from "../src/reducers/config-management.js";
 
@@ -41,8 +49,8 @@ const stateReducer: StateReducer<VaultConfigPHState> = (
       memoizedSchema(InitializeConfigInputSchema).parse(action.input);
 
       vaultConfigConfigManagementOperations.initializeConfigOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as InitializeConfigAction,
         dispatch,
       );
 
@@ -53,8 +61,8 @@ const stateReducer: StateReducer<VaultConfigPHState> = (
       memoizedSchema(UpdateDimensionInputSchema).parse(action.input);
 
       vaultConfigConfigManagementOperations.updateDimensionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdateDimensionAction,
         dispatch,
       );
 
@@ -65,8 +73,8 @@ const stateReducer: StateReducer<VaultConfigPHState> = (
       memoizedSchema(UpdateVocabularyInputSchema).parse(action.input);
 
       vaultConfigConfigManagementOperations.updateVocabularyOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdateVocabularyAction,
         dispatch,
       );
 
@@ -77,8 +85,8 @@ const stateReducer: StateReducer<VaultConfigPHState> = (
       memoizedSchema(UpdatePipelineConfigInputSchema).parse(action.input);
 
       vaultConfigConfigManagementOperations.updatePipelineConfigOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdatePipelineConfigAction,
         dispatch,
       );
 
@@ -89,8 +97,8 @@ const stateReducer: StateReducer<VaultConfigPHState> = (
       memoizedSchema(UpdateMaintenanceThresholdInputSchema).parse(action.input);
 
       vaultConfigConfigManagementOperations.updateMaintenanceThresholdOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdateMaintenanceThresholdAction,
         dispatch,
       );
 
@@ -101,8 +109,8 @@ const stateReducer: StateReducer<VaultConfigPHState> = (
       memoizedSchema(AddExtractionCategoryInputSchema).parse(action.input);
 
       vaultConfigConfigManagementOperations.addExtractionCategoryOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddExtractionCategoryAction,
         dispatch,
       );
 
@@ -113,8 +121,8 @@ const stateReducer: StateReducer<VaultConfigPHState> = (
       memoizedSchema(ToggleExtractionCategoryInputSchema).parse(action.input);
 
       vaultConfigConfigManagementOperations.toggleExtractionCategoryOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as ToggleExtractionCategoryAction,
         dispatch,
       );
 
@@ -125,8 +133,8 @@ const stateReducer: StateReducer<VaultConfigPHState> = (
       memoizedSchema(ToggleFeatureInputSchema).parse(action.input);
 
       vaultConfigConfigManagementOperations.toggleFeatureOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as ToggleFeatureAction,
         dispatch,
       );
 

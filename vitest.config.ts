@@ -1,13 +1,15 @@
 import { defineConfig } from "vitest/config";
-import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
+  // The tsconfig's paths, e.g. document-models/*, which tests import.
+  resolve: { tsconfigPaths: true },
   test: {
     globals: true,
     coverage: {
       provider: "v8",
       include: [
         "document-models/**/src/reducers/**",
+        "document-models/**/v*/modules/**",
         "document-models/**/src/tree-utils.ts",
         "subgraphs/convert/lib/**",
         "subgraphs/http/lib/**",
@@ -26,5 +28,4 @@ export default defineConfig({
       },
     },
   },
-  plugins: [tsconfigPaths()],
 });

@@ -1,8 +1,12 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Reducer, StateReducer } from "document-model";
 import { createReducer, isDocumentAction } from "document-model";
 import type { TensionPHState } from "document-models/tension/v1";
+import type {
+  AddInvolvedRefAction,
+  CreateTensionAction,
+  DissolveTensionAction,
+  ResolveTensionAction,
+} from "./tension-management/actions.js";
 
 import { tensionTensionManagementOperations } from "../src/reducers/tension-management.js";
 
@@ -37,8 +41,8 @@ const stateReducer: StateReducer<TensionPHState> = (
       memoizedSchema(CreateTensionInputSchema).parse(action.input);
 
       tensionTensionManagementOperations.createTensionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as CreateTensionAction,
         dispatch,
       );
 
@@ -49,8 +53,8 @@ const stateReducer: StateReducer<TensionPHState> = (
       memoizedSchema(ResolveTensionInputSchema).parse(action.input);
 
       tensionTensionManagementOperations.resolveTensionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as ResolveTensionAction,
         dispatch,
       );
 
@@ -61,8 +65,8 @@ const stateReducer: StateReducer<TensionPHState> = (
       memoizedSchema(DissolveTensionInputSchema).parse(action.input);
 
       tensionTensionManagementOperations.dissolveTensionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as DissolveTensionAction,
         dispatch,
       );
 
@@ -73,8 +77,8 @@ const stateReducer: StateReducer<TensionPHState> = (
       memoizedSchema(AddInvolvedRefInputSchema).parse(action.input);
 
       tensionTensionManagementOperations.addInvolvedRefOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddInvolvedRefAction,
         dispatch,
       );
 

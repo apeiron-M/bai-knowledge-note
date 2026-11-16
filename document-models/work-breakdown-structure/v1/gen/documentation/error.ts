@@ -1,28 +1,28 @@
 export type ErrorCode =
-  | "GoalNotFoundError"
-  | "DuplicateNoteIdError"
-  | "NoteNotFoundError";
+  | "GOAL_NOT_FOUND"
+  | "DUPLICATE_NOTE_ID"
+  | "NOTE_NOT_FOUND";
 
 export interface ReducerError {
   errorCode: ErrorCode;
 }
 
 export class GoalNotFoundError extends Error implements ReducerError {
-  errorCode = "GoalNotFoundError" as ErrorCode;
+  errorCode = "GOAL_NOT_FOUND" as ErrorCode;
   constructor(message = "GoalNotFoundError") {
     super(message);
   }
 }
 
 export class DuplicateNoteIdError extends Error implements ReducerError {
-  errorCode = "DuplicateNoteIdError" as ErrorCode;
+  errorCode = "DUPLICATE_NOTE_ID" as ErrorCode;
   constructor(message = "DuplicateNoteIdError") {
     super(message);
   }
 }
 
 export class NoteNotFoundError extends Error implements ReducerError {
-  errorCode = "NoteNotFoundError" as ErrorCode;
+  errorCode = "NOTE_NOT_FOUND" as ErrorCode;
   constructor(message = "NoteNotFoundError") {
     super(message);
   }

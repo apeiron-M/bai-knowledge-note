@@ -1,8 +1,15 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Reducer, StateReducer } from "document-model";
 import { createReducer, isDocumentAction } from "document-model";
 import type { PipelineQueuePHState } from "document-models/pipeline-queue/v1";
+import type {
+  AddTaskAction,
+  AdvancePhaseAction,
+  AssignTaskAction,
+  BlockTaskAction,
+  CompleteTaskAction,
+  FailTaskAction,
+  UnblockTaskAction,
+} from "./queue-management/actions.js";
 
 import { pipelineQueueQueueManagementOperations } from "../src/reducers/queue-management.js";
 
@@ -40,8 +47,8 @@ const stateReducer: StateReducer<PipelineQueuePHState> = (
       memoizedSchema(AddTaskInputSchema).parse(action.input);
 
       pipelineQueueQueueManagementOperations.addTaskOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddTaskAction,
         dispatch,
       );
 
@@ -52,8 +59,8 @@ const stateReducer: StateReducer<PipelineQueuePHState> = (
       memoizedSchema(AssignTaskInputSchema).parse(action.input);
 
       pipelineQueueQueueManagementOperations.assignTaskOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AssignTaskAction,
         dispatch,
       );
 
@@ -64,8 +71,8 @@ const stateReducer: StateReducer<PipelineQueuePHState> = (
       memoizedSchema(AdvancePhaseInputSchema).parse(action.input);
 
       pipelineQueueQueueManagementOperations.advancePhaseOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AdvancePhaseAction,
         dispatch,
       );
 
@@ -76,8 +83,8 @@ const stateReducer: StateReducer<PipelineQueuePHState> = (
       memoizedSchema(CompleteTaskInputSchema).parse(action.input);
 
       pipelineQueueQueueManagementOperations.completeTaskOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as CompleteTaskAction,
         dispatch,
       );
 
@@ -88,8 +95,8 @@ const stateReducer: StateReducer<PipelineQueuePHState> = (
       memoizedSchema(FailTaskInputSchema).parse(action.input);
 
       pipelineQueueQueueManagementOperations.failTaskOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as FailTaskAction,
         dispatch,
       );
 
@@ -100,8 +107,8 @@ const stateReducer: StateReducer<PipelineQueuePHState> = (
       memoizedSchema(BlockTaskInputSchema).parse(action.input);
 
       pipelineQueueQueueManagementOperations.blockTaskOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as BlockTaskAction,
         dispatch,
       );
 
@@ -112,8 +119,8 @@ const stateReducer: StateReducer<PipelineQueuePHState> = (
       memoizedSchema(UnblockTaskInputSchema).parse(action.input);
 
       pipelineQueueQueueManagementOperations.unblockTaskOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UnblockTaskAction,
         dispatch,
       );
 

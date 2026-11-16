@@ -1,11 +1,11 @@
-export type ErrorCode = "SetDeliverableNotFoundError";
+export type ErrorCode = "SET_DELIVERABLE_NOT_FOUND";
 
 export interface ReducerError {
   errorCode: ErrorCode;
 }
 
 export class SetDeliverableNotFoundError extends Error implements ReducerError {
-  errorCode = "SetDeliverableNotFoundError" as ErrorCode;
+  errorCode = "SET_DELIVERABLE_NOT_FOUND" as ErrorCode;
   constructor(message = "SetDeliverableNotFoundError") {
     super(message);
   }

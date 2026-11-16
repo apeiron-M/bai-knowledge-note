@@ -1,8 +1,12 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Reducer, StateReducer } from "document-model";
 import { createReducer, isDocumentAction } from "document-model";
 import type { ObservationPHState } from "document-models/observation/v1";
+import type {
+  ArchiveObservationAction,
+  CreateObservationAction,
+  ImplementObservationAction,
+  PromoteObservationAction,
+} from "./observation-management/actions.js";
 
 import { observationObservationManagementOperations } from "../src/reducers/observation-management.js";
 
@@ -37,8 +41,8 @@ const stateReducer: StateReducer<ObservationPHState> = (
       memoizedSchema(CreateObservationInputSchema).parse(action.input);
 
       observationObservationManagementOperations.createObservationOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as CreateObservationAction,
         dispatch,
       );
 
@@ -49,8 +53,8 @@ const stateReducer: StateReducer<ObservationPHState> = (
       memoizedSchema(PromoteObservationInputSchema).parse(action.input);
 
       observationObservationManagementOperations.promoteObservationOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as PromoteObservationAction,
         dispatch,
       );
 
@@ -61,8 +65,8 @@ const stateReducer: StateReducer<ObservationPHState> = (
       memoizedSchema(ImplementObservationInputSchema).parse(action.input);
 
       observationObservationManagementOperations.implementObservationOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as ImplementObservationAction,
         dispatch,
       );
 
@@ -73,8 +77,8 @@ const stateReducer: StateReducer<ObservationPHState> = (
       memoizedSchema(ArchiveObservationInputSchema).parse(action.input);
 
       observationObservationManagementOperations.archiveObservationOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as ArchiveObservationAction,
         dispatch,
       );
 

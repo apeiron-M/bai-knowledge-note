@@ -1,36 +1,36 @@
 export type ErrorCode =
-  | "DuplicateLinkIdError"
-  | "LinkNotFoundError"
-  | "DuplicateTopicError"
-  | "TopicNotFoundError";
+  | "DUPLICATE_LINK_ID"
+  | "LINK_NOT_FOUND"
+  | "DUPLICATE_TOPIC"
+  | "TOPIC_NOT_FOUND";
 
 export interface ReducerError {
   errorCode: ErrorCode;
 }
 
 export class DuplicateLinkIdError extends Error implements ReducerError {
-  errorCode = "DuplicateLinkIdError" as ErrorCode;
+  errorCode = "DUPLICATE_LINK_ID" as ErrorCode;
   constructor(message = "DuplicateLinkIdError") {
     super(message);
   }
 }
 
 export class LinkNotFoundError extends Error implements ReducerError {
-  errorCode = "LinkNotFoundError" as ErrorCode;
+  errorCode = "LINK_NOT_FOUND" as ErrorCode;
   constructor(message = "LinkNotFoundError") {
     super(message);
   }
 }
 
 export class DuplicateTopicError extends Error implements ReducerError {
-  errorCode = "DuplicateTopicError" as ErrorCode;
+  errorCode = "DUPLICATE_TOPIC" as ErrorCode;
   constructor(message = "DuplicateTopicError") {
     super(message);
   }
 }
 
 export class TopicNotFoundError extends Error implements ReducerError {
-  errorCode = "TopicNotFoundError" as ErrorCode;
+  errorCode = "TOPIC_NOT_FOUND" as ErrorCode;
   constructor(message = "TopicNotFoundError") {
     super(message);
   }

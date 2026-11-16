@@ -1,36 +1,36 @@
 export type ErrorCode =
-  | "DuplicateTaskIdError"
-  | "TaskNotFoundError"
-  | "TaskAlreadyAssignedError"
-  | "InvalidTaskStatusError";
+  | "DUPLICATE_TASK_ID"
+  | "TASK_NOT_FOUND"
+  | "TASK_ALREADY_ASSIGNED"
+  | "INVALID_TASK_STATUS";
 
 export interface ReducerError {
   errorCode: ErrorCode;
 }
 
 export class DuplicateTaskIdError extends Error implements ReducerError {
-  errorCode = "DuplicateTaskIdError" as ErrorCode;
+  errorCode = "DUPLICATE_TASK_ID" as ErrorCode;
   constructor(message = "DuplicateTaskIdError") {
     super(message);
   }
 }
 
 export class TaskNotFoundError extends Error implements ReducerError {
-  errorCode = "TaskNotFoundError" as ErrorCode;
+  errorCode = "TASK_NOT_FOUND" as ErrorCode;
   constructor(message = "TaskNotFoundError") {
     super(message);
   }
 }
 
 export class TaskAlreadyAssignedError extends Error implements ReducerError {
-  errorCode = "TaskAlreadyAssignedError" as ErrorCode;
+  errorCode = "TASK_ALREADY_ASSIGNED" as ErrorCode;
   constructor(message = "TaskAlreadyAssignedError") {
     super(message);
   }
 }
 
 export class InvalidTaskStatusError extends Error implements ReducerError {
-  errorCode = "InvalidTaskStatusError" as ErrorCode;
+  errorCode = "INVALID_TASK_STATUS" as ErrorCode;
   constructor(message = "InvalidTaskStatusError") {
     super(message);
   }
