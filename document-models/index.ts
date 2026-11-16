@@ -1,3 +1,7 @@
+/**
+ * WARNING: DO NOT EDIT
+ * This file is auto-generated and updated by codegen
+ */
 export { Derivation as DerivationV1 } from "./derivation/v1/module.js";
 export { HealthReport as HealthReportV1 } from "./health-report/v1/module.js";
 export { KnowledgeNote as KnowledgeNoteV1 } from "./knowledge-note/v1/module.js";

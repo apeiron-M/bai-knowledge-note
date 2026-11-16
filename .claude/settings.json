@@ -453,7 +453,9 @@
       "Bash(bun install)",
       "Bash(bun install --frozen-lockfile)",
       "Bash(bun run:*)",
-      "Bash(bun test:*)"
+      "Bash(bun test:*)",
+      "Bash(npm run tsc:*)",
+      "Bash(npm run lint:*)"
     ],
     "deny": [
       "Bash(npm install:*)",
@@ -471,10 +473,13 @@
       "Bash(yarn install:*)",
       "Bash(yarn add:*)",
       "Bash(yarn run:*)",
-      "Bash(yarn test:*)"
+      "Bash(yarn test:*)",
+      "Edit(/document-models/**/gen/**)",
+      "Edit(/.ph/**)"
     ]
   },
   "enabledPlugins": {
     "superpowers@claude-plugins-official": true
-  }
+  },
+  "$schema": "https://json.schemastore.org/claude-code-settings.json"
 }

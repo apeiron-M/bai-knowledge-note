@@ -1,28 +1,28 @@
 export type ErrorCode =
-  | "DuplicateGoalIdError"
-  | "GoalNotFoundError"
-  | "InvalidParentError";
+  | "DUPLICATE_GOAL_ID"
+  | "GOAL_NOT_FOUND"
+  | "INVALID_PARENT";
 
 export interface ReducerError {
   errorCode: ErrorCode;
 }
 
 export class DuplicateGoalIdError extends Error implements ReducerError {
-  errorCode = "DuplicateGoalIdError" as ErrorCode;
+  errorCode = "DUPLICATE_GOAL_ID" as ErrorCode;
   constructor(message = "DuplicateGoalIdError") {
     super(message);
   }
 }
 
 export class GoalNotFoundError extends Error implements ReducerError {
-  errorCode = "GoalNotFoundError" as ErrorCode;
+  errorCode = "GOAL_NOT_FOUND" as ErrorCode;
   constructor(message = "GoalNotFoundError") {
     super(message);
   }
 }
 
 export class InvalidParentError extends Error implements ReducerError {
-  errorCode = "InvalidParentError" as ErrorCode;
+  errorCode = "INVALID_PARENT" as ErrorCode;
   constructor(message = "InvalidParentError") {
     super(message);
   }

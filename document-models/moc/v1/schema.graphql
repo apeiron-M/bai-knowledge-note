@@ -20,117 +20,117 @@ scalar Amount
 scalar Upload
 
 enum MocTier {
-    HUB
-    DOMAIN
-    TOPIC
+  HUB
+  DOMAIN
+  TOPIC
 }
 
 type MocEntry {
-    id: OID!
-    noteRef: String!
-    contextPhrase: String!
-    sortOrder: Int!
-    addedAt: DateTime
-    addedBy: String
+  id: OID!
+  noteRef: String!
+  contextPhrase: String!
+  sortOrder: Int!
+  addedAt: DateTime
+  addedBy: String
 }
 
 type MocTensionEntry {
-    id: OID!
-    description: String!
-    involvedRefs: [String!]!
-    addedAt: DateTime
+  id: OID!
+  description: String!
+  involvedRefs: [String!]!
+  addedAt: DateTime
 }
 
 type MocState {
-    title: String
-    description: String
-    orientation: String
-    tier: MocTier
-    coreIdeas: [MocEntry!]!
-    tensions: [MocTensionEntry!]!
-    openQuestions: [String!]!
-    agentNotes: [String!]!
-    parentRef: String
-    childRefs: [String!]!
-    noteCount: Int
-    createdAt: DateTime
-    updatedAt: DateTime
-    version: String
+  title: String
+  description: String
+  orientation: String
+  tier: MocTier
+  coreIdeas: [MocEntry!]!
+  tensions: [MocTensionEntry!]!
+  openQuestions: [String!]!
+  agentNotes: [String!]!
+  parentRef: String
+  childRefs: [String!]!
+  noteCount: Int
+  createdAt: DateTime
+  updatedAt: DateTime
+  version: String
 }
 
 # moc-management
 
 input CreateMocInput {
-    title: String!
-    description: String!
-    orientation: String!
-    tier: MocTier!
-    parentRef: String
-    createdAt: DateTime!
+  title: String!
+  description: String!
+  orientation: String!
+  tier: MocTier!
+  parentRef: String
+  createdAt: DateTime!
 }
 
 input UpdateOrientationInput {
-    orientation: String!
-    updatedAt: DateTime!
+  orientation: String!
+  updatedAt: DateTime!
 }
 
 input UpdateDescriptionInput {
-    description: String!
-    updatedAt: DateTime!
+  description: String!
+  updatedAt: DateTime!
 }
 
 input AddCoreIdeaInput {
-    id: OID!
-    noteRef: String!
-    contextPhrase: String!
-    sortOrder: Int!
-    addedAt: DateTime!
-    addedBy: String
+  id: OID!
+  noteRef: String!
+  contextPhrase: String!
+  sortOrder: Int!
+  addedAt: DateTime!
+  addedBy: String
 }
 
 input UpdateCoreIdeaInput {
-    id: OID!
-    contextPhrase: String
-    sortOrder: Int
+  id: OID!
+  contextPhrase: String
+  sortOrder: Int
 }
 
 input RemoveCoreIdeaInput {
-    id: OID!
+  id: OID!
 }
 
 input ReorderCoreIdeasInput {
-    ids: [OID!]!
+  ids: [OID!]!
 }
 
 input AddTensionInput {
-    id: OID!
-    description: String!
-    involvedRefs: [String!]!
-    addedAt: DateTime!
+  id: OID!
+  description: String!
+  involvedRefs: [String!]!
+  addedAt: DateTime!
 }
 
 input RemoveTensionInput {
-    id: OID!
+  id: OID!
 }
 
 input AddOpenQuestionInput {
-    question: String!
+  question: String!
 }
 
 input RemoveOpenQuestionInput {
-    question: String!
+  question: String!
 }
 
 input AddChildMocInput {
-    childRef: String!
+  childRef: String!
 }
 
 input RemoveChildMocInput {
-    childRef: String!
+  childRef: String!
 }
 
 input SetMetadataFieldInput {
-    field: String!
-    value: String
-    updatedAt: DateTime!
+  field: String!
+  value: String
+  updatedAt: DateTime!
 }

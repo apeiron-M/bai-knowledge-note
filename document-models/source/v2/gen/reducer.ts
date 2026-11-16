@@ -1,8 +1,16 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Reducer, StateReducer } from "document-model";
 import { createReducer, isDocumentAction } from "document-model";
 import type { SourcePHState } from "document-models/source/v2";
+import type {
+  AddAttachmentAction,
+  AddExtractedClaimAction,
+  AttachOriginalFileAction,
+  IngestSourceAction,
+  RecordExtractionStatsAction,
+  RemoveAttachmentAction,
+  RemoveExtractedClaimAction,
+  SetSourceStatusAction,
+} from "./source-management/actions.js";
 
 import { sourceSourceManagementOperations } from "../src/reducers/source-management.js";
 
@@ -37,8 +45,8 @@ const stateReducer: StateReducer<SourcePHState> = (state, action, dispatch) => {
       memoizedSchema(IngestSourceInputSchema).parse(action.input);
 
       sourceSourceManagementOperations.ingestSourceOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as IngestSourceAction,
         dispatch,
       );
 
@@ -49,8 +57,8 @@ const stateReducer: StateReducer<SourcePHState> = (state, action, dispatch) => {
       memoizedSchema(SetSourceStatusInputSchema).parse(action.input);
 
       sourceSourceManagementOperations.setSourceStatusOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetSourceStatusAction,
         dispatch,
       );
 
@@ -61,8 +69,8 @@ const stateReducer: StateReducer<SourcePHState> = (state, action, dispatch) => {
       memoizedSchema(AddExtractedClaimInputSchema).parse(action.input);
 
       sourceSourceManagementOperations.addExtractedClaimOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddExtractedClaimAction,
         dispatch,
       );
 
@@ -73,8 +81,8 @@ const stateReducer: StateReducer<SourcePHState> = (state, action, dispatch) => {
       memoizedSchema(RecordExtractionStatsInputSchema).parse(action.input);
 
       sourceSourceManagementOperations.recordExtractionStatsOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RecordExtractionStatsAction,
         dispatch,
       );
 
@@ -85,8 +93,8 @@ const stateReducer: StateReducer<SourcePHState> = (state, action, dispatch) => {
       memoizedSchema(RemoveExtractedClaimInputSchema).parse(action.input);
 
       sourceSourceManagementOperations.removeExtractedClaimOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveExtractedClaimAction,
         dispatch,
       );
 
@@ -97,8 +105,8 @@ const stateReducer: StateReducer<SourcePHState> = (state, action, dispatch) => {
       memoizedSchema(AttachOriginalFileInputSchema).parse(action.input);
 
       sourceSourceManagementOperations.attachOriginalFileOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AttachOriginalFileAction,
         dispatch,
       );
 
@@ -109,8 +117,8 @@ const stateReducer: StateReducer<SourcePHState> = (state, action, dispatch) => {
       memoizedSchema(AddAttachmentInputSchema).parse(action.input);
 
       sourceSourceManagementOperations.addAttachmentOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddAttachmentAction,
         dispatch,
       );
 
@@ -121,8 +129,8 @@ const stateReducer: StateReducer<SourcePHState> = (state, action, dispatch) => {
       memoizedSchema(RemoveAttachmentInputSchema).parse(action.input);
 
       sourceSourceManagementOperations.removeAttachmentOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveAttachmentAction,
         dispatch,
       );
 

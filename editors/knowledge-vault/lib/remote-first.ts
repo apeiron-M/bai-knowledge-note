@@ -726,6 +726,12 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
  * identifier as its first argument — the routing contract this hybrid
  * depends on. The drive document is rerouted too: its local copy is a
  * stub (nothing syncs), while the server copy is always current.
+ *
+ * Undo and redo are here since 6.2.3-dev.91, where a new document is
+ * base-reducer 3: the document toolbar no longer dispatches UNDO for one (that
+ * went through `execute`), it calls `undoRedoAvailability`, `undo` and `redo`
+ * on the client. Left on the worker they ask a replica that does not hold the
+ * document, and both buttons stay disabled.
  */
 const REROUTED_METHODS = [
   "get",
@@ -733,10 +739,14 @@ const REROUTED_METHODS = [
   "getOperations",
   "deleteDocument",
   "create",
+  "undo",
+  "redo",
+  "undoRedoAvailability",
+  "undoRedoTargets",
 ] as const;
 
 /** Write-shaped methods that must announce the mutation to the cache. */
-const ANNOUNCING_METHODS = new Set(["execute", "deleteDocument"]);
+const ANNOUNCING_METHODS = new Set(["execute", "deleteDocument", "undo", "redo"]);
 
 /**
  * The same reroute on the client's read and write halves (6.2.3-dev.85), which
@@ -746,7 +756,10 @@ const ANNOUNCING_METHODS = new Set(["execute", "deleteDocument"]);
  * a dispatch lands in the local replica this mode never syncs, and no vault
  * document opens at all: the router finds no node there and drops it from the
  * URL. Whatever is not listed (the model registry, `find`, drive writes) stays
- * on the worker, as at the top level.
+ * on the worker, as at the top level. Undo and redo are not here: the
+ * Switchboard client answers them on the client itself only (6.3.0-dev.1; its
+ * write half is `create`, `deleteDocument` and `execute`), which is where the
+ * toolbar calls them.
  */
 const READ_REROUTED = ["get", "getOperations"] as const;
 const WRITE_REROUTED = ["execute", "create", "deleteDocument"] as const;

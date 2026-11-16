@@ -41,9 +41,21 @@ type Goal {
   outcome: String
   notes: [Note!]!
 }
-enum GoalStatus { TODO IN_PROGRESS BLOCKED IN_REVIEW COMPLETED WONT_DO }
+enum GoalStatus {
+  TODO
+  IN_PROGRESS
+  BLOCKED
+  IN_REVIEW
+  COMPLETED
+  WONT_DO
+}
 
-type Note { id: OID!  note: String!  author: String  timestamp: DateTime }
+type Note {
+  id: OID!
+  note: String!
+  author: String
+  timestamp: DateTime
+}
 
 # goals
 

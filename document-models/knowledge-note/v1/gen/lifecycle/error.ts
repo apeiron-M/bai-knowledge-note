@@ -1,4 +1,4 @@
-export type ErrorCode = "InvalidStatusTransitionError" | "SelfApprovalError";
+export type ErrorCode = "INVALID_STATUS_TRANSITION" | "SELF_APPROVAL";
 
 export interface ReducerError {
   errorCode: ErrorCode;
@@ -8,14 +8,14 @@ export class InvalidStatusTransitionError
   extends Error
   implements ReducerError
 {
-  errorCode = "InvalidStatusTransitionError" as ErrorCode;
+  errorCode = "INVALID_STATUS_TRANSITION" as ErrorCode;
   constructor(message = "InvalidStatusTransitionError") {
     super(message);
   }
 }
 
 export class SelfApprovalError extends Error implements ReducerError {
-  errorCode = "SelfApprovalError" as ErrorCode;
+  errorCode = "SELF_APPROVAL" as ErrorCode;
   constructor(message = "SelfApprovalError") {
     super(message);
   }

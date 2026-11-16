@@ -1,8 +1,12 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Reducer, StateReducer } from "document-model";
 import { createReducer, isDocumentAction } from "document-model";
 import type { DerivationPHState } from "document-models/derivation/v1";
+import type {
+  AddReseedEntryAction,
+  AddSignalAction,
+  InitializeDerivationAction,
+  UpdateDimensionRationaleAction,
+} from "./derivation-management/actions.js";
 
 import { derivationDerivationManagementOperations } from "../src/reducers/derivation-management.js";
 
@@ -37,8 +41,8 @@ const stateReducer: StateReducer<DerivationPHState> = (
       memoizedSchema(InitializeDerivationInputSchema).parse(action.input);
 
       derivationDerivationManagementOperations.initializeDerivationOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as InitializeDerivationAction,
         dispatch,
       );
 
@@ -49,8 +53,8 @@ const stateReducer: StateReducer<DerivationPHState> = (
       memoizedSchema(AddSignalInputSchema).parse(action.input);
 
       derivationDerivationManagementOperations.addSignalOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddSignalAction,
         dispatch,
       );
 
@@ -61,8 +65,8 @@ const stateReducer: StateReducer<DerivationPHState> = (
       memoizedSchema(AddReseedEntryInputSchema).parse(action.input);
 
       derivationDerivationManagementOperations.addReseedEntryOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddReseedEntryAction,
         dispatch,
       );
 
@@ -73,8 +77,8 @@ const stateReducer: StateReducer<DerivationPHState> = (
       memoizedSchema(UpdateDimensionRationaleInputSchema).parse(action.input);
 
       derivationDerivationManagementOperations.updateDimensionRationaleOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdateDimensionRationaleAction,
         dispatch,
       );
 

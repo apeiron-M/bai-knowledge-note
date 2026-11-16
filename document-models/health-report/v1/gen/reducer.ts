@@ -1,8 +1,10 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Reducer, StateReducer } from "document-model";
 import { createReducer, isDocumentAction } from "document-model";
 import type { HealthReportPHState } from "document-models/health-report/v1";
+import type {
+  AddCheckAction,
+  GenerateReportAction,
+} from "./report-management/actions.js";
 
 import { healthReportReportManagementOperations } from "../src/reducers/report-management.js";
 
@@ -35,8 +37,8 @@ const stateReducer: StateReducer<HealthReportPHState> = (
       memoizedSchema(GenerateReportInputSchema).parse(action.input);
 
       healthReportReportManagementOperations.generateReportOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as GenerateReportAction,
         dispatch,
       );
 
@@ -47,8 +49,8 @@ const stateReducer: StateReducer<HealthReportPHState> = (
       memoizedSchema(AddCheckInputSchema).parse(action.input);
 
       healthReportReportManagementOperations.addCheckOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddCheckAction,
         dispatch,
       );
 

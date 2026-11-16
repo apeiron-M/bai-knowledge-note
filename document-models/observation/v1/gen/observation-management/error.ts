@@ -1,4 +1,4 @@
-export type ErrorCode = "InvalidObservationTransitionError";
+export type ErrorCode = "INVALID_OBSERVATION_TRANSITION";
 
 export interface ReducerError {
   errorCode: ErrorCode;
@@ -8,7 +8,7 @@ export class InvalidObservationTransitionError
   extends Error
   implements ReducerError
 {
-  errorCode = "InvalidObservationTransitionError" as ErrorCode;
+  errorCode = "INVALID_OBSERVATION_TRANSITION" as ErrorCode;
   constructor(message = "InvalidObservationTransitionError") {
     super(message);
   }

@@ -20,52 +20,52 @@ scalar Amount
 scalar Upload
 
 enum ObservationCategory {
-    METHODOLOGY
-    PROCESS
-    FRICTION
-    SURPRISE
-    QUALITY
+  METHODOLOGY
+  PROCESS
+  FRICTION
+  SURPRISE
+  QUALITY
 }
 
 enum ObservationStatus {
-    PENDING
-    PROMOTED
-    IMPLEMENTED
-    ARCHIVED
+  PENDING
+  PROMOTED
+  IMPLEMENTED
+  ARCHIVED
 }
 
 type ObservationState {
-    title: String
-    description: String
-    content: String
-    category: ObservationCategory
-    status: ObservationStatus
-    observedAt: DateTime
-    observedBy: String
-    promotedTo: String
-    promotedAt: DateTime
+  title: String
+  description: String
+  content: String
+  category: ObservationCategory
+  status: ObservationStatus
+  observedAt: DateTime
+  observedBy: String
+  promotedTo: String
+  promotedAt: DateTime
 }
 
 # observation-management
 
 input CreateObservationInput {
-    title: String!
-    description: String!
-    content: String
-    category: ObservationCategory!
-    observedAt: DateTime!
-    observedBy: String
+  title: String!
+  description: String!
+  content: String
+  category: ObservationCategory!
+  observedAt: DateTime!
+  observedBy: String
 }
 
 input PromoteObservationInput {
-    promotedTo: String!
-    promotedAt: DateTime!
+  promotedTo: String!
+  promotedAt: DateTime!
 }
 
 input ImplementObservationInput {
-    updatedAt: DateTime!
+  updatedAt: DateTime!
 }
 
 input ArchiveObservationInput {
-    updatedAt: DateTime!
+  updatedAt: DateTime!
 }

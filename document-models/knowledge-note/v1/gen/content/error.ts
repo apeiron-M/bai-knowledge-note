@@ -1,29 +1,29 @@
 export type ErrorCode =
-  | "DescriptionTooLongError"
-  | "PatchOutOfBoundsError"
-  | "InvalidMetadataFieldError"
-  | "InvalidMetadataListFieldError";
+  | "DESCRIPTION_TOO_LONG"
+  | "PATCH_OUT_OF_BOUNDS"
+  | "INVALID_METADATA_FIELD"
+  | "INVALID_METADATA_LIST_FIELD";
 
 export interface ReducerError {
   errorCode: ErrorCode;
 }
 
 export class DescriptionTooLongError extends Error implements ReducerError {
-  errorCode = "DescriptionTooLongError" as ErrorCode;
+  errorCode = "DESCRIPTION_TOO_LONG" as ErrorCode;
   constructor(message = "DescriptionTooLongError") {
     super(message);
   }
 }
 
 export class PatchOutOfBoundsError extends Error implements ReducerError {
-  errorCode = "PatchOutOfBoundsError" as ErrorCode;
+  errorCode = "PATCH_OUT_OF_BOUNDS" as ErrorCode;
   constructor(message = "PatchOutOfBoundsError") {
     super(message);
   }
 }
 
 export class InvalidMetadataFieldError extends Error implements ReducerError {
-  errorCode = "InvalidMetadataFieldError" as ErrorCode;
+  errorCode = "INVALID_METADATA_FIELD" as ErrorCode;
   constructor(message = "InvalidMetadataFieldError") {
     super(message);
   }
@@ -33,7 +33,7 @@ export class InvalidMetadataListFieldError
   extends Error
   implements ReducerError
 {
-  errorCode = "InvalidMetadataListFieldError" as ErrorCode;
+  errorCode = "INVALID_METADATA_LIST_FIELD" as ErrorCode;
   constructor(message = "InvalidMetadataListFieldError") {
     super(message);
   }

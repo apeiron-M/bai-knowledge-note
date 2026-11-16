@@ -1,3 +1,7 @@
+/**
+ * WARNING: DO NOT EDIT
+ * This file is auto-generated and updated by codegen
+ */
 export { HealthReportEditor } from "./health-report-editor/module.js";
 export { KnowledgeNoteEditor } from "./knowledge-note-editor/module.js";
 export { KnowledgeVault } from "./knowledge-vault/module.js";

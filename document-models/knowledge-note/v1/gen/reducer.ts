@@ -1,8 +1,31 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Reducer, StateReducer } from "document-model";
 import { createReducer, isDocumentAction } from "document-model";
 import type { KnowledgeNotePHState } from "document-models/knowledge-note/v1";
+import type {
+  PatchContentAction,
+  SetContentAction,
+  SetDescriptionAction,
+  SetMetadataFieldAction,
+  SetMetadataListFieldAction,
+  SetNoteTypeAction,
+  SetTitleAction,
+} from "./content/actions.js";
+import type {
+  ApproveNoteAction,
+  ArchiveNoteAction,
+  RejectNoteAction,
+  RestoreNoteAction,
+  SubmitForReviewAction,
+} from "./lifecycle/actions.js";
+import type {
+  AddLinkAction,
+  AddTopicAction,
+  RemoveLinkAction,
+  RemoveTopicAction,
+  UpdateLinkTypeAction,
+} from "./linking/actions.js";
+import type { SetLastViewedAction } from "./local/actions.js";
+import type { SetProvenanceAction } from "./provenance/actions.js";
 
 import { knowledgeNoteContentOperations } from "../src/reducers/content.js";
 import { knowledgeNoteLifecycleOperations } from "../src/reducers/lifecycle.js";
@@ -56,8 +79,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(SetTitleInputSchema).parse(action.input);
 
       knowledgeNoteContentOperations.setTitleOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetTitleAction,
         dispatch,
       );
 
@@ -68,8 +91,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(SetDescriptionInputSchema).parse(action.input);
 
       knowledgeNoteContentOperations.setDescriptionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetDescriptionAction,
         dispatch,
       );
 
@@ -80,8 +103,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(SetNoteTypeInputSchema).parse(action.input);
 
       knowledgeNoteContentOperations.setNoteTypeOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetNoteTypeAction,
         dispatch,
       );
 
@@ -92,8 +115,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(SetContentInputSchema).parse(action.input);
 
       knowledgeNoteContentOperations.setContentOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetContentAction,
         dispatch,
       );
 
@@ -104,8 +127,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(PatchContentInputSchema).parse(action.input);
 
       knowledgeNoteContentOperations.patchContentOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as PatchContentAction,
         dispatch,
       );
 
@@ -116,8 +139,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(SetMetadataFieldInputSchema).parse(action.input);
 
       knowledgeNoteContentOperations.setMetadataFieldOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetMetadataFieldAction,
         dispatch,
       );
 
@@ -128,8 +151,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(SetMetadataListFieldInputSchema).parse(action.input);
 
       knowledgeNoteContentOperations.setMetadataListFieldOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetMetadataListFieldAction,
         dispatch,
       );
 
@@ -140,8 +163,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(SetProvenanceInputSchema).parse(action.input);
 
       knowledgeNoteProvenanceOperations.setProvenanceOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetProvenanceAction,
         dispatch,
       );
 
@@ -152,8 +175,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(AddLinkInputSchema).parse(action.input);
 
       knowledgeNoteLinkingOperations.addLinkOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddLinkAction,
         dispatch,
       );
 
@@ -164,8 +187,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(RemoveLinkInputSchema).parse(action.input);
 
       knowledgeNoteLinkingOperations.removeLinkOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveLinkAction,
         dispatch,
       );
 
@@ -176,8 +199,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(UpdateLinkTypeInputSchema).parse(action.input);
 
       knowledgeNoteLinkingOperations.updateLinkTypeOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdateLinkTypeAction,
         dispatch,
       );
 
@@ -188,8 +211,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(AddTopicInputSchema).parse(action.input);
 
       knowledgeNoteLinkingOperations.addTopicOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddTopicAction,
         dispatch,
       );
 
@@ -200,8 +223,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(RemoveTopicInputSchema).parse(action.input);
 
       knowledgeNoteLinkingOperations.removeTopicOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveTopicAction,
         dispatch,
       );
 
@@ -212,8 +235,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(SubmitForReviewInputSchema).parse(action.input);
 
       knowledgeNoteLifecycleOperations.submitForReviewOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SubmitForReviewAction,
         dispatch,
       );
 
@@ -224,8 +247,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(ApproveNoteInputSchema).parse(action.input);
 
       knowledgeNoteLifecycleOperations.approveNoteOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as ApproveNoteAction,
         dispatch,
       );
 
@@ -236,8 +259,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(RejectNoteInputSchema).parse(action.input);
 
       knowledgeNoteLifecycleOperations.rejectNoteOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RejectNoteAction,
         dispatch,
       );
 
@@ -248,8 +271,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(ArchiveNoteInputSchema).parse(action.input);
 
       knowledgeNoteLifecycleOperations.archiveNoteOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as ArchiveNoteAction,
         dispatch,
       );
 
@@ -260,8 +283,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(RestoreNoteInputSchema).parse(action.input);
 
       knowledgeNoteLifecycleOperations.restoreNoteOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RestoreNoteAction,
         dispatch,
       );
 
@@ -272,8 +295,8 @@ const stateReducer: StateReducer<KnowledgeNotePHState> = (
       memoizedSchema(SetLastViewedInputSchema).parse(action.input);
 
       knowledgeNoteLocalOperations.setLastViewedOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.local,
+        action as SetLastViewedAction,
         dispatch,
       );
 

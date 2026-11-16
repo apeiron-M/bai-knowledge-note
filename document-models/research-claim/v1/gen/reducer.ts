@@ -1,8 +1,12 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Reducer, StateReducer } from "document-model";
 import { createReducer, isDocumentAction } from "document-model";
 import type { ResearchClaimPHState } from "document-models/research-claim/v1";
+import type {
+  AddResearchConnectionAction,
+  CreateClaimAction,
+  RemoveResearchConnectionAction,
+  UpdateClaimContentAction,
+} from "./claim-management/actions.js";
 
 import { researchClaimClaimManagementOperations } from "../src/reducers/claim-management.js";
 
@@ -37,8 +41,8 @@ const stateReducer: StateReducer<ResearchClaimPHState> = (
       memoizedSchema(CreateClaimInputSchema).parse(action.input);
 
       researchClaimClaimManagementOperations.createClaimOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as CreateClaimAction,
         dispatch,
       );
 
@@ -49,8 +53,8 @@ const stateReducer: StateReducer<ResearchClaimPHState> = (
       memoizedSchema(AddResearchConnectionInputSchema).parse(action.input);
 
       researchClaimClaimManagementOperations.addResearchConnectionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddResearchConnectionAction,
         dispatch,
       );
 
@@ -61,8 +65,8 @@ const stateReducer: StateReducer<ResearchClaimPHState> = (
       memoizedSchema(RemoveResearchConnectionInputSchema).parse(action.input);
 
       researchClaimClaimManagementOperations.removeResearchConnectionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveResearchConnectionAction,
         dispatch,
       );
 
@@ -73,8 +77,8 @@ const stateReducer: StateReducer<ResearchClaimPHState> = (
       memoizedSchema(UpdateClaimContentInputSchema).parse(action.input);
 
       researchClaimClaimManagementOperations.updateClaimContentOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdateClaimContentAction,
         dispatch,
       );
 

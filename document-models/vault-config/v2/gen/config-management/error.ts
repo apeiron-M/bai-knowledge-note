@@ -1,28 +1,28 @@
 export type ErrorCode =
-  | "InvalidDimensionValueError"
-  | "InvalidPipelineConfigError"
-  | "InvalidThresholdError";
+  | "INVALID_DIMENSION_VALUE"
+  | "INVALID_PIPELINE_CONFIG"
+  | "INVALID_THRESHOLD";
 
 export interface ReducerError {
   errorCode: ErrorCode;
 }
 
 export class InvalidDimensionValueError extends Error implements ReducerError {
-  errorCode = "InvalidDimensionValueError" as ErrorCode;
+  errorCode = "INVALID_DIMENSION_VALUE" as ErrorCode;
   constructor(message = "InvalidDimensionValueError") {
     super(message);
   }
 }
 
 export class InvalidPipelineConfigError extends Error implements ReducerError {
-  errorCode = "InvalidPipelineConfigError" as ErrorCode;
+  errorCode = "INVALID_PIPELINE_CONFIG" as ErrorCode;
   constructor(message = "InvalidPipelineConfigError") {
     super(message);
   }
 }
 
 export class InvalidThresholdError extends Error implements ReducerError {
-  errorCode = "InvalidThresholdError" as ErrorCode;
+  errorCode = "INVALID_THRESHOLD" as ErrorCode;
   constructor(message = "InvalidThresholdError") {
     super(message);
   }

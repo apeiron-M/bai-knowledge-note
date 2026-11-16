@@ -1,8 +1,27 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
 import type { Reducer, StateReducer } from "document-model";
 import { createReducer, isDocumentAction } from "document-model";
 import type { WorkBreakdownStructurePHState } from "document-models/work-breakdown-structure/v1";
+import type {
+  AddNoteAction,
+  RemoveNoteAction,
+  SetOwnerAction,
+  SetProjectRefAction,
+  SetReferencesAction,
+  SetSowProjectRefAction,
+} from "./documentation/actions.js";
+import type {
+  CreateGoalAction,
+  DeleteGoalAction,
+  ReorderAction,
+  UpdateGoalDescriptionAction,
+} from "./goals/actions.js";
+import type {
+  AddDependenciesAction,
+  AssignGoalAction,
+  RemoveDependenciesAction,
+  SetGoalStatusAction,
+  SetOutcomeAction,
+} from "./workflow/actions.js";
 
 import { workBreakdownStructureDocumentationOperations } from "../src/reducers/documentation.js";
 import { workBreakdownStructureGoalsOperations } from "../src/reducers/goals.js";
@@ -50,8 +69,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(CreateGoalInputSchema).parse(action.input);
 
       workBreakdownStructureGoalsOperations.createGoalOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as CreateGoalAction,
         dispatch,
       );
 
@@ -62,8 +81,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(UpdateGoalDescriptionInputSchema).parse(action.input);
 
       workBreakdownStructureGoalsOperations.updateGoalDescriptionOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as UpdateGoalDescriptionAction,
         dispatch,
       );
 
@@ -74,8 +93,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(DeleteGoalInputSchema).parse(action.input);
 
       workBreakdownStructureGoalsOperations.deleteGoalOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as DeleteGoalAction,
         dispatch,
       );
 
@@ -86,8 +105,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(ReorderInputSchema).parse(action.input);
 
       workBreakdownStructureGoalsOperations.reorderOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as ReorderAction,
         dispatch,
       );
 
@@ -98,8 +117,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(SetGoalStatusInputSchema).parse(action.input);
 
       workBreakdownStructureWorkflowOperations.setGoalStatusOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetGoalStatusAction,
         dispatch,
       );
 
@@ -110,8 +129,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(AssignGoalInputSchema).parse(action.input);
 
       workBreakdownStructureWorkflowOperations.assignGoalOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AssignGoalAction,
         dispatch,
       );
 
@@ -122,8 +141,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(SetOutcomeInputSchema).parse(action.input);
 
       workBreakdownStructureWorkflowOperations.setOutcomeOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetOutcomeAction,
         dispatch,
       );
 
@@ -134,8 +153,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(AddDependenciesInputSchema).parse(action.input);
 
       workBreakdownStructureWorkflowOperations.addDependenciesOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddDependenciesAction,
         dispatch,
       );
 
@@ -146,8 +165,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(RemoveDependenciesInputSchema).parse(action.input);
 
       workBreakdownStructureWorkflowOperations.removeDependenciesOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveDependenciesAction,
         dispatch,
       );
 
@@ -158,8 +177,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(AddNoteInputSchema).parse(action.input);
 
       workBreakdownStructureDocumentationOperations.addNoteOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as AddNoteAction,
         dispatch,
       );
 
@@ -170,8 +189,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(RemoveNoteInputSchema).parse(action.input);
 
       workBreakdownStructureDocumentationOperations.removeNoteOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as RemoveNoteAction,
         dispatch,
       );
 
@@ -182,8 +201,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(SetOwnerInputSchema).parse(action.input);
 
       workBreakdownStructureDocumentationOperations.setOwnerOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetOwnerAction,
         dispatch,
       );
 
@@ -194,8 +213,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(SetReferencesInputSchema).parse(action.input);
 
       workBreakdownStructureDocumentationOperations.setReferencesOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetReferencesAction,
         dispatch,
       );
 
@@ -206,8 +225,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(SetProjectRefInputSchema).parse(action.input);
 
       workBreakdownStructureDocumentationOperations.setProjectRefOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetProjectRefAction,
         dispatch,
       );
 
@@ -218,8 +237,8 @@ const stateReducer: StateReducer<WorkBreakdownStructurePHState> = (
       memoizedSchema(SetSowProjectRefInputSchema).parse(action.input);
 
       workBreakdownStructureDocumentationOperations.setSowProjectRefOperation(
-        (state as any)[action.scope],
-        action as any,
+        state.global,
+        action as SetSowProjectRefAction,
         dispatch,
       );
 

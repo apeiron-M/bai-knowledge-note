@@ -1,13 +1,13 @@
 export type ErrorCode =
-  | "MilestoneAlreadyExistsError"
-  | "MilestoneDeliverableAlreadyExistsError";
+  | "MILESTONE_ALREADY_EXISTS"
+  | "MILESTONE_DELIVERABLE_ALREADY_EXISTS";
 
 export interface ReducerError {
   errorCode: ErrorCode;
 }
 
 export class MilestoneAlreadyExistsError extends Error implements ReducerError {
-  errorCode = "MilestoneAlreadyExistsError" as ErrorCode;
+  errorCode = "MILESTONE_ALREADY_EXISTS" as ErrorCode;
   constructor(message = "MilestoneAlreadyExistsError") {
     super(message);
   }
@@ -17,7 +17,7 @@ export class MilestoneDeliverableAlreadyExistsError
   extends Error
   implements ReducerError
 {
-  errorCode = "MilestoneDeliverableAlreadyExistsError" as ErrorCode;
+  errorCode = "MILESTONE_DELIVERABLE_ALREADY_EXISTS" as ErrorCode;
   constructor(message = "MilestoneDeliverableAlreadyExistsError") {
     super(message);
   }

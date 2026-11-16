@@ -188,9 +188,9 @@ enum DeliverableSetStatus {
 # scope_of_work
 
 input EditScopeOfWorkInput {
-    title: String
-    description: String
-	status: ScopeOfWorkStatusInput #defaults to DRAFT
+  title: String
+  description: String
+  status: ScopeOfWorkStatusInput #defaults to DRAFT
 }
 
 enum ScopeOfWorkStatusInput {
@@ -238,8 +238,6 @@ input EditDeliverableInput {
   status: PMDeliverableStatusInput
 }
 
-
-
 input SetDeliverableProgressInput {
   id: OID! #deliverable id
   workProgress: ProgressInput
@@ -257,17 +255,16 @@ input StoryPointInput {
   completed: Int!
 }
 
-
 input AddKeyResultInput {
   id: OID!
-  deliverableId:OID!
+  deliverableId: OID!
   title: String!
   link: String
 }
 
 input RemoveKeyResultInput {
   id: OID!
-  deliverableId:OID!
+  deliverableId: OID!
 }
 
 input EditKeyResultInput {
@@ -309,9 +306,9 @@ input RemoveRoadmapInput {
 
 input EditRoadmapInput {
   id: OID!
-  title: String 
+  title: String
   slug: String #computed title: "The Logical Structure of  Atlas"
-              # id: "abcd1234" #=> slug: "the-logical-structure-of-atlas-abcd1234"
+  # id: "abcd1234" #=> slug: "the-logical-structure-of-atlas-abcd1234"
   description: String
 }
 
@@ -319,7 +316,7 @@ input EditRoadmapInput {
 
 input AddMilestoneInput {
   id: OID!
-  roadmapId:OID!
+  roadmapId: OID!
   sequenceCode: String
   title: String
   description: String
@@ -328,7 +325,7 @@ input AddMilestoneInput {
 
 input RemoveMilestoneInput {
   id: OID!
-  roadmapId:OID!
+  roadmapId: OID!
 }
 
 input EditMilestoneInput {
@@ -341,13 +338,13 @@ input EditMilestoneInput {
 }
 
 input AddCoordinatorInput {
-  id: ID! 
+  id: ID!
   milestoneId: OID!
 }
 
 input RemoveCoordinatorInput {
-  id: ID! 
-  milestoneId: OID! # Coordinator can potentially be coordinating multiple milestones/roadmaps. 
+  id: ID!
+  milestoneId: OID! # Coordinator can potentially be coordinating multiple milestones/roadmaps.
 }
 
 input AddMilestoneDeliverableInput {
@@ -444,18 +441,16 @@ enum PMCurrencyInput {
   USD
 }
 
-
-
 input UpdateProjectInput {
-  id: OID! 
-  code: String 
+  id: OID!
+  code: String
   slug: String
-  title: String 
-  abstract: String 
-  imageUrl: URL 
-  budgetType:  PMBudgetTypeInput
-  currency:  PMCurrencyInput
-  budget: Float 
+  title: String
+  abstract: String
+  imageUrl: URL
+  budgetType: PMBudgetTypeInput
+  currency: PMCurrencyInput
+  budget: Float
 }
 
 input UpdateProjectOwnerInput {

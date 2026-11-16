@@ -20,132 +20,136 @@ scalar Amount
 scalar Upload
 
 type DimensionPosition {
-    value: Int!
-    confidence: Float!
-    rationale: String
+  value: Int!
+  confidence: Float!
+  rationale: String
 }
 
 type DimensionConfig {
-    granularity: DimensionPosition!
-    organization: DimensionPosition!
-    linking: DimensionPosition!
-    processing: DimensionPosition!
-    navigation: DimensionPosition!
-    maintenance: DimensionPosition!
-    schema: DimensionPosition!
-    automation: DimensionPosition!
+  granularity: DimensionPosition!
+  organization: DimensionPosition!
+  linking: DimensionPosition!
+  processing: DimensionPosition!
+  navigation: DimensionPosition!
+  maintenance: DimensionPosition!
+  schema: DimensionPosition!
+  automation: DimensionPosition!
 }
 
 type VocabularyMap {
-    notes: String!
-    inbox: String!
-    reduce: String!
-    reflect: String!
-    reweave: String!
-    verify: String!
-    rethink: String!
-    topicMap: String!
-    description: String!
+  notes: String!
+  inbox: String!
+  reduce: String!
+  reflect: String!
+  reweave: String!
+  verify: String!
+  rethink: String!
+  topicMap: String!
+  description: String!
 }
 
 type PipelineConfig {
-    depth: PipelineDepth!
-    autoChain: Boolean!
-    extractionSelectivity: Float!
+  depth: PipelineDepth!
+  autoChain: Boolean!
+  extractionSelectivity: Float!
 }
-enum PipelineDepth { QUICK STANDARD DEEP }
+enum PipelineDepth {
+  QUICK
+  STANDARD
+  DEEP
+}
 
 type MaintenanceConfig {
-    orphanThreshold: Int!
-    danglingThreshold: Int!
-    inboxPressure: Int!
-    observationAccumulation: Int!
-    tensionAccumulation: Int!
-    mocOversize: Int!
-    staleNoteDays: Int!
+  orphanThreshold: Int!
+  danglingThreshold: Int!
+  inboxPressure: Int!
+  observationAccumulation: Int!
+  tensionAccumulation: Int!
+  mocOversize: Int!
+  staleNoteDays: Int!
 }
 
 type ExtractionCategory {
-    id: OID!
-    name: String!
-    description: String!
-    active: Boolean!
+  id: OID!
+  name: String!
+  description: String!
+  active: Boolean!
 }
 
 type NoteSchemaConfig {
-    requiredFields: [String!]!
-    optionalFields: [String!]!
-    kindValues: [String!]!
-    confidenceValues: [String!]!
+  requiredFields: [String!]!
+  optionalFields: [String!]!
+  kindValues: [String!]!
+  confidenceValues: [String!]!
 }
 
 type MocSchemaConfig {
-    requiredFields: [String!]!
-    tierValues: [String!]!
+  requiredFields: [String!]!
+  tierValues: [String!]!
 }
 
 type VaultConfigState {
-    name: String
-    domain: String
-    dimensions: DimensionConfig
-    vocabulary: VocabularyMap
-    features: [String!]!
-    pipeline: PipelineConfig
-    maintenance: MaintenanceConfig
-    extractionCategories: [ExtractionCategory!]!
-    noteSchema: NoteSchemaConfig
-    mocSchema: MocSchemaConfig
-    updatedAt: DateTime
+  name: String
+  domain: String
+  dimensions: DimensionConfig
+  vocabulary: VocabularyMap
+  features: [String!]!
+  pipeline: PipelineConfig
+  maintenance: MaintenanceConfig
+  extractionCategories: [ExtractionCategory!]!
+  noteSchema: NoteSchemaConfig
+  mocSchema: MocSchemaConfig
+  updatedAt: DateTime
 }
 
 # config-management
 
 input InitializeConfigInput {
-    name: String!
-    domain: String!
-    updatedAt: DateTime!
+  name: String!
+  domain: String!
+  updatedAt: DateTime!
 }
 
 input UpdateDimensionInput {
-    dimension: String!
-    value: Int!
-    confidence: Float!
-    rationale: String
-    updatedAt: DateTime!
+  dimension: String!
+  value: Int!
+  confidence: Float!
+  rationale: String
+  updatedAt: DateTime!
 }
 
 input UpdateVocabularyInput {
-    key: String!
-    value: String!
-    updatedAt: DateTime!
+  key: String!
+  value: String!
+  updatedAt: DateTime!
 }
 
 input UpdatePipelineConfigInput {
-    depth: PipelineDepth
-    autoChain: Boolean
-    extractionSelectivity: Float
-    updatedAt: DateTime!
+  depth: PipelineDepth
+  autoChain: Boolean
+  extractionSelectivity: Float
+  updatedAt: DateTime!
 }
 
 input UpdateMaintenanceThresholdInput {
-    condition: String!
-    threshold: Int!
-    updatedAt: DateTime!
+  condition: String!
+  threshold: Int!
+  updatedAt: DateTime!
 }
 
 input AddExtractionCategoryInput {
-    id: OID!
-    name: String!
-    description: String!
-    active: Boolean!
+  id: OID!
+  name: String!
+  description: String!
+  active: Boolean!
 }
 
 input ToggleExtractionCategoryInput {
-    id: OID!
-    active: Boolean!
+  id: OID!
+  active: Boolean!
 }
 
 input ToggleFeatureInput {
-    feature: String!
-    enabled: Boolean!
+  feature: String!
+  enabled: Boolean!
 }

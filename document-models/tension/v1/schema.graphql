@@ -20,44 +20,44 @@ scalar Amount
 scalar Upload
 
 enum TensionStatus {
-    OPEN
-    RESOLVED
-    DISSOLVED
+  OPEN
+  RESOLVED
+  DISSOLVED
 }
 
 type TensionState {
-    title: String
-    description: String
-    content: String
-    involvedRefs: [String!]!
-    status: TensionStatus
-    observedAt: DateTime
-    observedBy: String
-    resolution: String
-    resolvedAt: DateTime
+  title: String
+  description: String
+  content: String
+  involvedRefs: [String!]!
+  status: TensionStatus
+  observedAt: DateTime
+  observedBy: String
+  resolution: String
+  resolvedAt: DateTime
 }
 
 # tension-management
 
 input CreateTensionInput {
-    title: String!
-    description: String!
-    content: String
-    involvedRefs: [String!]!
-    observedAt: DateTime!
-    observedBy: String
+  title: String!
+  description: String!
+  content: String
+  involvedRefs: [String!]!
+  observedAt: DateTime!
+  observedBy: String
 }
 
 input ResolveTensionInput {
-    resolution: String!
-    resolvedAt: DateTime!
+  resolution: String!
+  resolvedAt: DateTime!
 }
 
 input DissolveTensionInput {
-    resolution: String!
-    resolvedAt: DateTime!
+  resolution: String!
+  resolvedAt: DateTime!
 }
 
 input AddInvolvedRefInput {
-    ref: String!
+  ref: String!
 }
