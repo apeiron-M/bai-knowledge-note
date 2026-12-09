@@ -50,6 +50,57 @@ const FONTS_ID = "sow-editor-fonts";
 const FONTS_HREF =
   "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=JetBrains+Mono:wght@400;500&display=swap";
 
+/** The scope history opens on: global when it has operations, else the first scope that has. */
+function openingScope(
+  scopes: readonly string[],
+  // A scope the document has never written to has no entry.
+  revision: Readonly<Partial<Record<string, number>>>,
+): string {
+  if ((revision.global ?? 0) > 0) return "global";
+  return scopes.find((scope) => (revision[scope] ?? 0) > 0) ?? scopes[0] ?? "global";
+}
+
+/**
+ * The document's operations in the component Connect shows for history: one
+ * scope at a time, a page at a time. Mounted only while history is open, so
+ * nothing is fetched before that.
+ */
+function DocumentHistory({
+  document,
+  onClose,
+}: {
+  document: ScopeOfWorkDocument;
+  onClose: () => void;
+}) {
+  const revision = document.header.revision;
+  const scopes = useMemo(() => {
+    const keys = Object.keys(revision);
+    return keys.length > 0 ? keys : ["global"];
+  }, [revision]);
+  const [scope, setScope] = useState(() => openingScope(scopes, revision));
+  const selected = scopes.includes(scope) ? scope : openingScope(scopes, revision);
+  const { operations, isLoading, hasNextPage, fetchNextPage, error } =
+    useDocumentOperations(document.header.id, selected, { limit: 500 });
+  return (
+    <RevisionHistory
+      documentTitle={document.header.name}
+      documentId={document.header.id}
+      operations={operations}
+      isLoading={isLoading}
+      hasNextPage={hasNextPage}
+      onLoadNextPage={fetchNextPage}
+      error={error}
+      scopes={scopes}
+      scope={selected}
+      onScopeChange={setScope}
+      documentState={document.state}
+      onClose={onClose}
+      onCopyState={() => notify("success", "Copied document state to clipboard")}
+      onCopyDocId={() => notify("success", "Copied document ID to clipboard")}
+    />
+  );
+}
+
 export function Shell({
   document,
   dispatch: rawDispatch,
@@ -257,9 +308,6 @@ export function Shell({
     return () => host.removeAttribute("data-sow-rail");
   }, [railOpen]);
 
-  // Operations are fetched only while history is open: a null id keeps the
-  // hook mounted (rules of hooks) without a request.
-  const operations = useDocumentOperations(historyOpen ? document.header.id : null);
   const pendingConfirm = useRef<{
     resolve: (ok: boolean) => void;
   } | null>(null);
@@ -363,24 +411,10 @@ export function Shell({
           // canvas, so the rail stays as the user left it. `sow-embed` keeps
           // the editor's button/input resets off its controls.
           <main className="canvas sow-embed" key="history">
-            {operations.isLoading ? (
-              <p className="muted">Loading operations…</p>
-            ) : (
-              <RevisionHistory
-                documentTitle={document.header.name}
-                documentId={document.header.id}
-                globalOperations={operations.globalOperations}
-                localOperations={operations.localOperations}
-                documentState={document.state}
-                onClose={() => onCloseHistory?.()}
-                onCopyState={() =>
-                  notify("success", "Copied document state to clipboard")
-                }
-                onCopyDocId={() =>
-                  notify("success", "Copied document ID to clipboard")
-                }
-              />
-            )}
+            <DocumentHistory
+              document={document}
+              onClose={() => onCloseHistory?.()}
+            />
           </main>
         ) : (
           <main
