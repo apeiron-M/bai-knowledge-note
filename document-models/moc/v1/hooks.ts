@@ -1,7 +1,3 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
   useDocumentById,
@@ -9,8 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { MocAction, MocDocument } from "document-models/moc/v1";
-import { assertIsMocDocument, isMocDocument } from "./gen/document-schema.js";
+import type { MocAction, MocDocument } from "./names.js";
+import { assertIsMocDocument, isMocDocument } from "./names.js";
 
 /** Hook to get a Moc document by its id */
 export function useMocDocumentById(

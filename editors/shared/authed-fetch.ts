@@ -21,6 +21,7 @@
  */
 import { ambientRenownTokenProvider } from "@powerhousedao/reactor-browser";
 import { getHostConfig } from "./host-config.js";
+import { fetchKnowledgeGraph } from "./knowledge-graph-route.js";
 
 export type TokenProvider = () => Promise<string | undefined>;
 
@@ -82,7 +83,7 @@ export async function authedGraphQLFetch(
     "Content-Type": "application/json",
   };
   if (token) headers.Authorization = `Bearer ${token}`;
-  return fetch(endpoint, {
+  return fetchKnowledgeGraph(endpoint, {
     method: "POST",
     headers,
     body: JSON.stringify(body),

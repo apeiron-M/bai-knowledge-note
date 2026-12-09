@@ -1,7 +1,3 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
   useDocumentById,
@@ -9,14 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type {
-  ScopeOfWorkAction,
-  ScopeOfWorkDocument,
-} from "document-models/scope-of-work/v1";
-import {
-  assertIsScopeOfWorkDocument,
-  isScopeOfWorkDocument,
-} from "./gen/document-schema.js";
+import type { ScopeOfWorkAction, ScopeOfWorkDocument } from "./names.js";
+import { assertIsScopeOfWorkDocument, isScopeOfWorkDocument } from "./names.js";
 
 /** Hook to get a ScopeOfWork document by its id */
 export function useScopeOfWorkDocumentById(

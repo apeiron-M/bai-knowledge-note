@@ -23,8 +23,8 @@
  * log converges with the stored state.
  */
 import type { Action, PHDocument, UpgradeTransition } from "document-model";
-import type { KnowledgeNotePHState as StateV1 } from "document-models/knowledge-note/v1";
-import type { KnowledgeNotePHState as StateV2 } from "document-models/knowledge-note/v2";
+import type { KnowledgeNotePHState as StateV1 } from "../v1/names.js";
+import type { KnowledgeNotePHState as StateV2 } from "../v2/names.js";
 
 const NOTE_TYPES = [
   "ARCHITECTURE",

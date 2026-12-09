@@ -140,59 +140,83 @@ history against a dev.33+ store.
 History: `docs/upstream-bugs-6.2.2-dev.85.md` (#6 and the `dev.4` status
 section); the upstream change is `ae8859131` (read-model contiguous catch-up).
 
-## ⚠️ NEVER hand-edit `<name>.json` or `schema.graphql`
+## ⚠️ Document models and subgraphs: their files are the source
 
-`document-models/<name>/<name>.json` and `document-models/<name>/v<n>/schema.graphql` are **derived
-artifacts**, exactly like `gen/`. The document model **document** in the reactor is the source of
-truth; Vetra's codegen writes these files from it. Editing them by hand appears to work until the
-next regeneration silently overwrites the edit.
+The 12 document models and the 4 subgraphs were converted with `ph migrate` on
+2026-12-09 (stack 6.3.0-dev.19), because 6.4 removes the legacy forms. There is
+no `<name>.json`, no `gen/` folder and no `schema.graphql` any more, and no
+codegen step writes a model's code. **Do not recreate those files, and do not
+dispatch `SET_STATE_SCHEMA` / `SET_OPERATION_SCHEMA` / `SET_OPERATION_REDUCER`
+against a model document: nothing reads it.** `backup-documents/*.phd` and
+`scripts/rebuild-model-from-phd.mjs` are what the models were generated from
+before the conversion; they are history.
 
-**ALL schema changes — state schema, operation input schemas, reducers, model metadata — MUST be
-dispatched via MCP against the document model document.**
+Read the docs installed with ph-cli before changing a model or a subgraph:
+`node_modules/@powerhousedao/ph-cli/dist/docs/02-document-models/` and
+`06-subgraphs/`.
 
-### Getting the document model into the reactor
+Where a model's parts live, under `document-models/<name>/`:
 
-The source documents are committed under `backup-documents/`, one per model:
+| File | Holds |
+| --- | --- |
+| `v<n>/definition.ts` | The state, the metadata and every operation input, declared with `defineDocumentModel` and the `ph` builders. |
+| `v<n>/modules/<module>.ts` | The module's operations: each one's errors and its reducer. |
+| `v<n>/version.ts` | The version and the modules it lists. |
+| `v<n>/schema.ts`, `v<n>/names.ts` | The types, zod schemas, actions, creators and utils the generated code used to export, under the same names. Editors and subgraphs import them. |
+| `v<n>/reducers/`, `v<n>/tree-utils.ts`, `v<n>/custom.ts` | Hand-written helpers that sat under `v<n>/src/`. |
+| `family.ts`, `index.ts`, `upgrades/` | Every version materialized, the exports, and the upgrade manifest. |
 
-- `KnowledgeNote.phd`, `Moc.phd`, `Source.phd`, `Observation.phd`, `Tension.phd`,
-  `ResearchClaim.phd`, `Derivation.phd`, `HealthReport.phd`, `PipelineQueue.phd`,
-  `KnowledgeGraph.phd`, `VaultConfig.phd`
+After a change to a model:
 
-If `getDocuments({ parentId: "vetra-{hash}" })` returns an empty list, the model is not loaded.
-**Ask the user to import the relevant `backup-documents/<Model>.phd` into the `vetra-{hash}` drive**
-(drag & drop in Connect) and to provide its document id. Do **not** work around an empty drive by
-editing `<name>.json` directly.
+- `bunx ph-cli model check`, `bun run tsc`, `bun run test:coverage` (reducers
+  stay at 95%: the coverage paths are `v*/modules/`, `v*/reducers/` and
+  `v*/tree-utils.ts`).
+- A change to a reducer of a version that has documents in a vault also needs
+  the replay check, `node scripts/audit-replay-drift.mjs --drive <id>` after
+  `bun run build`: the reactor replays a document's history through the current
+  reducers when it writes.
+- **A value import may not point back at the model's own entry.** With this
+  project's `verbatimModuleSyntax`, `import { type X } from "../names.js"` keeps
+  a runtime import, and from a module file that closes a load-time cycle
+  (`TypeError: Cannot read properties of undefined (reading 'reducer')`). Write
+  `import type { X }`. This is what stopped scope-of-work's conversion.
 
-### Dispatching the change
+### The knowledge-graph subgraph has two hosts
 
-1. `getDocumentModelSchema({ type: "powerhouse/document-model" })` — confirm the input shape of each
-   operation before dispatching (`SET_STATE_SCHEMA` takes `{ scope, schema }`,
-   `SET_OPERATION_SCHEMA` / `SET_OPERATION_REDUCER` take `{ id, ... }` keyed by **operation id**,
-   which you read from the document's `specifications[0].modules[].operations[].id`).
-2. `getDocument({ id })` and build the new schema string **from the document's current value**, so
-   you only change the intended lines.
-3. Batch all actions into a single `addActions` call, all with `scope: "global"`.
-4. Vetra's codegen then rewrites `<name>.json`, `schema.graphql`, and `gen/` automatically.
+`subgraphs/knowledge-graph/` is served by the Switchboard (`index.ts`, a
+`Subgraph` class at `/graphql/knowledge-graph`) and by the in-page vault
+(`browser/knowledge-graph.ts`), which cannot load that class. Both build the
+subgraph from the same two files:
 
-### ⚠️ ALWAYS diff after regenerating
+- `entries.ts` declares every root field and computed field. It imports
+  `@powerhousedao/reactor-api` as types only.
+- `resolvers.ts` holds the one resolver map, with `withDriveGuards` around
+  every `Query` and `Mutation` field.
 
-A document imported from an older `.phd` can be **behind** the working tree. Regenerating from it
-overwrites the derived files and can silently revert unrelated parts of the model. After any
-regeneration, run `git diff document-models/` and confirm **only** the intended lines changed, then
-`bun run tsc` and `bun run test`.
+**Never write a resolver inside an entry.** Add the function to the map in
+`resolvers.ts` and the entry with `resolve: resolver("Type", "field")`; an entry
+that resolves by itself runs without the drive guard. `schema.test.ts` fails
+when the entries and the map do not cover each other. `ph migrate` copies
+resolver bodies into the class, which is why this subgraph was converted by
+hand around its schema translation.
 
-Regeneration also picks up changes from the **stack**, not just from the model document. Real
-example: after upgrading to 6.2.2-dev.45 and running `ph generate all`, the scalar block in
-`knowledge-note/v1/schema.graphql` changed `scalar Attachment` → `scalar AttachmentRef` and the
-generator moved the `KnowledgeNoteLocalState` / `PersonalTag` block from the bottom of the file to
-the top. Neither edit came from the model JSON (`AttachmentRef` does not appear in it) — both came
-from the current codegen's scalar registry and emit order. A `git diff` that looks alarming can
-therefore be legitimate codegen output; confirm the source before assuming someone hand-edited.
+The route was `/graphql/knowledgeGraph` up to 1.0.54-dev.64. A `Subgraph`
+class's name is its route and must be kebab-case, so the old route is gone
+from the Switchboard. The fields on the supergraph (`/graphql`) did not change.
+
+An editor and a Switchboard do not always run the same package version (the
+desktop app against a cloud vault, a tab open across a deployment), so **every
+request to the subgraph goes through `fetchKnowledgeGraph`**
+(`editors/shared/knowledge-graph-route.ts`): it retries a 404 on the other
+route and remembers which one answered. A plain `fetch` of
+`resolveKnowledgeGraphEndpoint()` works only against a Switchboard on this
+side of the rename. An editor built before the rename has no such fallback and
+loses its graph queries against an upgraded Switchboard until it is updated.
 
 ## ⚠️ Versioning a document model (breaking state changes)
 
 **A state change that existing documents cannot satisfy — a new non-nullable
-field, a narrowed enum — MUST go in a new specification version.** Changing the
+field, a narrowed enum — MUST go in a new version (`v<n+1>/`).** Changing the
 schema in place leaves the reactor with one version number describing two
 shapes, and every document created before the change breaks in its editor:
 
@@ -206,33 +230,27 @@ That error cannot heal itself. Reads are a raw `jsonb` snapshot read of
 are frozen at creation into its `UPGRADE_DOCUMENT(fromVersion: 0)` operation —
 so editing the document does not add the field and neither does a cold rebuild.
 
-### Order of operations — it is forced
+### Adding the version
 
-`RELEASE_NEW_VERSION` copies the **latest** specification, and every other
-meta-model reducer edits the **latest** specification. So if the new schema is
-already in place under v1, it has to be reverted first, or v1 and v2 end up
-identical and codegen emits a no-op upgrade reducer.
+No command adds a version, and nothing is generated. The steps are in
+`node_modules/@powerhousedao/ph-cli/dist/docs/02-document-models/07-add-a-version.md`;
+in short:
 
-1. **Revert the spec to the last published shape** via MCP (`SET_STATE_SCHEMA`,
-   `SET_INITIAL_STATE`, `DELETE_OPERATION`, `SET_OPERATION_REDUCER`,
-   `DELETE_OPERATION_ERROR`). Diff it against the published tarball or git tag
-   and assert byte-equality before continuing.
-2. **`RELEASE_NEW_VERSION`** with empty input `{}` — v1 is now frozen history.
-3. **Re-apply the new schema and operations onto v2** (now the latest spec).
-4. **Regenerate** — Vetra's watcher does this on the document change, or
-   `ph generate document-model --dir document-models/<name>`.
-5. **Two manual fixups.** Codegen's carry-forward pass has an off-by-one
-   (`if (previousVersion <= 1) return`), so for v1→v2 only files it generates
-   itself reach `v2/`. Hand-written tests stay behind in `v1/tests/` and must be
-   moved with their import paths rewritten `source/v1` → `source/v2`. Restore
-   `v1/src/reducers/*.ts` from the published tag so v1 compiles against v1 types.
-6. `git diff document-models/`, then `bun run tsc`, `test`, `build`.
-
-Codegen writes `upgrades/v<N>.ts` **once and never overwrites it**, so hand
-edits survive. An added field is filled from the new spec's `initialValue`, else
-the schema zero value (`[T!]!` → `[]`); a *changed* field type yields a reducer
-that throws until you write the migration yourself. The generated reducer
-migrates **both `state` and `initialState`**, and existing data always wins.
+1. Copy `document-models/<name>/v<n>/` to `v<n+1>/`. Set `version` in the
+   copy's `definition.ts`, rename the version's export in its `version.ts`, and
+   point the copied tests at the new version. Leave `v<n>/` exactly as it is:
+   documents that are not upgraded yet are still reduced with it.
+2. Make the change in `v<n+1>/definition.ts` and `v<n+1>/modules/`.
+3. Write `upgrades/v<n+1>.ts`. Migrate **both `state` and `initialState`**
+   (replay starts from the stored `initialState`), keep existing data, and keep
+   it pure: no dates, random values or I/O.
+4. Register it: `upgrades/index.ts` (`supportedVersions` and the transition),
+   `family.ts` (the list of versions) and the model's `index.ts` (the new
+   `<Name>V<n+1>` export, and `<Name>` pointing at it). Then
+   `bunx ph-cli generate document-model --all` updates the barrels in
+   `document-models/`.
+5. `bunx ph-cli model check`, `git diff document-models/`, then `bun run tsc`,
+   `test:coverage`, `build`.
 
 ### Migrating the live documents
 

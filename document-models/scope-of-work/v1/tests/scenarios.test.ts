@@ -37,7 +37,7 @@ import { describe, expect, it } from "vitest";
 import {
   percentageProgress,
   storyPointsProgress,
-} from "../src/reducers/progress.js";
+} from "../reducers/progress.js";
 import {
   apply,
   errors,

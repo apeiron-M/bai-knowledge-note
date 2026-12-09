@@ -1,7 +1,3 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
   useDocumentById,
@@ -9,14 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type {
-  WorkBreakdownStructureAction,
-  WorkBreakdownStructureDocument,
-} from "document-models/work-breakdown-structure/v1";
-import {
-  assertIsWorkBreakdownStructureDocument,
-  isWorkBreakdownStructureDocument,
-} from "./gen/document-schema.js";
+import type { WorkBreakdownStructureAction, WorkBreakdownStructureDocument } from "./names.js";
+import { assertIsWorkBreakdownStructureDocument, isWorkBreakdownStructureDocument } from "./names.js";
 
 /** Hook to get a WorkBreakdownStructure document by its id */
 export function useWorkBreakdownStructureDocumentById(

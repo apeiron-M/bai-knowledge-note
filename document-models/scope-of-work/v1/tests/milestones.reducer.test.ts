@@ -23,7 +23,7 @@ import {
   rawRoadmap,
   state,
 } from "./reducer-test-helpers.js";
-import { percentageProgress } from "../src/reducers/progress.js";
+import { percentageProgress } from "../reducers/progress.js";
 
 const withMilestone = () =>
   apply(

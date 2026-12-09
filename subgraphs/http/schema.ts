@@ -1,17 +1,9 @@
+/**
+ * The types of the http subgraph, as `ph` descriptors.
+ */
+import { ph } from "document-model";
 
-import { gql } from "graphql-tag";
-import type { DocumentNode } from "graphql";
-
-export const schema: DocumentNode = gql`
-"""
-Http Queries
-"""
-type HttpQueries {
-    example(driveId: String!): String
-}
-
-type Query {
-    http: HttpQueries!
-}
-
-`
+export const HttpQueries = ph.object("HttpQueries", {
+  description: "Http Queries",
+  fields: {},
+});

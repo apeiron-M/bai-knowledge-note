@@ -1,7 +1,3 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
   useDocumentById,
@@ -9,11 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { SourceAction, SourceDocument } from "document-models/source/v1";
-import {
-  assertIsSourceDocument,
-  isSourceDocument,
-} from "./gen/document-schema.js";
+import type { SourceAction, SourceDocument } from "./names.js";
+import { assertIsSourceDocument, isSourceDocument } from "./names.js";
 
 /** Hook to get a Source document by its id */
 export function useSourceDocumentById(

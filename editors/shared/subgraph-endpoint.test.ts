@@ -79,7 +79,7 @@ describe("endpoints built on the origin", () => {
     expect(resolveReactorEndpoint()).toBe("https://switchboard.knowledge-vault.vetra.io/graphql");
     expect(resolveAuthEndpoint()).toBe("https://switchboard.knowledge-vault.vetra.io/graphql/auth");
     expect(resolveKnowledgeGraphEndpoint()).toBe(
-      "https://switchboard.knowledge-vault.vetra.io/graphql/knowledgeGraph",
+      "https://switchboard.knowledge-vault.vetra.io/graphql/knowledge-graph",
     );
   });
 
@@ -100,15 +100,15 @@ describe("declared host configuration", () => {
     expect(resolveReactorEndpoint()).toBe("http://127.0.0.1:4201/graphql");
     expect(resolveAuthEndpoint()).toBe("http://127.0.0.1:4201/graphql/auth");
     expect(resolveKnowledgeGraphEndpoint()).toBe(
-      "http://127.0.0.1:4201/graphql/knowledgeGraph",
+      "http://127.0.0.1:4201/graphql/knowledge-graph",
     );
   });
 
   it("wins over the VITE_SUBGRAPH_URL escape hatch", () => {
-    vi.stubEnv("VITE_SUBGRAPH_URL", "https://elsewhere.example/graphql/knowledgeGraph");
+    vi.stubEnv("VITE_SUBGRAPH_URL", "https://elsewhere.example/graphql/knowledge-graph");
     setHostConfig({ kind: "desktop", switchboardOrigin: "http://127.0.0.1:4201" });
     expect(resolveKnowledgeGraphEndpoint()).toBe(
-      "http://127.0.0.1:4201/graphql/knowledgeGraph",
+      "http://127.0.0.1:4201/graphql/knowledge-graph",
     );
     vi.unstubAllEnvs();
   });

@@ -33,7 +33,7 @@ import {
   binaryProgress,
   percentageProgress,
   storyPointsProgress,
-} from "../src/reducers/progress.js";
+} from "../reducers/progress.js";
 
 const deliverable = (
   doc: ReturnType<typeof utils.createDocument>,

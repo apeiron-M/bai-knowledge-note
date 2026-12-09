@@ -3,8 +3,8 @@
  * This file is auto-generated and updated by codegen
  */
 import type { Action, PHDocument, UpgradeTransition } from "document-model";
-import type { VaultConfigPHState as StateV1 } from "document-models/vault-config/v1";
-import type { VaultConfigPHState as StateV2 } from "document-models/vault-config/v2";
+import type { VaultConfigPHState as StateV1 } from "../v1/names.js";
+import type { VaultConfigPHState as StateV2 } from "../v2/names.js";
 
 /*
  * No fields were added between v1 and v2, so existing state

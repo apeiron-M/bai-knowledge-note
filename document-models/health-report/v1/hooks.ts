@@ -1,7 +1,3 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
   useDocumentById,
@@ -9,14 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type {
-  HealthReportAction,
-  HealthReportDocument,
-} from "document-models/health-report/v1";
-import {
-  assertIsHealthReportDocument,
-  isHealthReportDocument,
-} from "./gen/document-schema.js";
+import type { HealthReportAction, HealthReportDocument } from "./names.js";
+import { assertIsHealthReportDocument, isHealthReportDocument } from "./names.js";
 
 /** Hook to get a HealthReport document by its id */
 export function useHealthReportDocumentById(

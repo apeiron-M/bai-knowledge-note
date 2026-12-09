@@ -19,7 +19,7 @@ import {
   setProjectReferences,
 } from "document-models/scope-of-work/v1";
 import { describe, expect, it } from "vitest";
-import type { Deliverable } from "../gen/schema/types.js";
+import type { Deliverable } from "../schema.js";
 import {
   apply,
   craft,
@@ -36,7 +36,7 @@ import {
   binaryProgress,
   percentageProgress,
   storyPointsProgress,
-} from "../src/reducers/progress.js";
+} from "../reducers/progress.js";
 
 type Doc = ReturnType<typeof utils.createDocument>;
 

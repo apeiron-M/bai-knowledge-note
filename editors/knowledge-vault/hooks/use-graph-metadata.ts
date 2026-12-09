@@ -46,6 +46,7 @@
  * opens a single note (via `useDocumentByIdSafe`).
  */
 import { authHeaders } from "../../shared/authed-fetch.js";
+import { fetchKnowledgeGraph } from "../../shared/knowledge-graph-route.js";
 import {
   useCallback,
   useEffect,
@@ -375,7 +376,7 @@ async function fetchGraphNodesAndEdges(
   driveId: string,
 ): Promise<{ nodes: GraphNodeMetadata[]; edges: GraphEdgeMetadata[] }> {
   const endpoint = resolveKnowledgeGraphEndpoint();
-  const res = await fetch(endpoint, {
+  const res = await fetchKnowledgeGraph(endpoint, {
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify({ query: NODES_QUERY, variables: { driveId } }),

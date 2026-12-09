@@ -34,7 +34,7 @@ import { describe, expect, it } from "vitest";
 import {
   binaryProgress,
   percentageProgress,
-} from "../src/reducers/progress.js";
+} from "../reducers/progress.js";
 import {
   apply,
   craft,
@@ -47,7 +47,7 @@ import {
   state,
   type Doc,
 } from "./reducer-test-helpers.js";
-import { round2 } from "../src/reducers/util.js";
+import { round2 } from "../reducers/util.js";
 
 const deliverable = (doc: Doc, id: string) =>
   state(doc).deliverables.find((d) => d.id === id);

@@ -48,7 +48,7 @@ async function graphqlResponse(
 
 async function route(request: Request, services: LocalOriginServices): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (pathname === "/graphql/knowledgeGraph") return graphqlResponse(request, services.knowledgeGraph);
+  if (pathname === "/graphql/knowledge-graph") return graphqlResponse(request, services.knowledgeGraph);
   if (pathname === "/graphql" || pathname === "/graphql/r") return graphqlResponse(request, services.core);
   if (pathname.startsWith(REST_PREFIX)) {
     return services.rest(request, pathname.slice(REST_PREFIX.length));

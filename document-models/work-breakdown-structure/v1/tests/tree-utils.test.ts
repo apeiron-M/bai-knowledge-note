@@ -1,6 +1,6 @@
 import type { Goal } from "document-models/work-breakdown-structure/v1";
 import { describe, expect, it } from "vitest";
-import { collectSubtreeIds, rebuildDepthFirst } from "../src/tree-utils.js";
+import { collectSubtreeIds, rebuildDepthFirst } from "../tree-utils.js";
 
 const goal = (overrides: Partial<Goal> & Pick<Goal, "id">): Goal => ({
   description: "d",
