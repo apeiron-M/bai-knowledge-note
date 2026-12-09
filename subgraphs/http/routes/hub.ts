@@ -1,6 +1,7 @@
 import type { RouteContext } from "@powerhousedao/shared/processors";
 import type { HttpRouteDeps } from "../lib/deps.js";
 import { HttpError, jsonError, OK_CACHE } from "../lib/respond.js";
+import { deleteAndWait } from "../lib/rollback.js";
 import { executeWrite } from "../lib/write.js";
 import { createNotesRoute } from "./create.js";
 
@@ -109,7 +110,7 @@ export async function ensureHub(
       kept.add(child);
     }
   }
-  await deps.reactorClient.deleteDocuments(duplicates);
+  await deleteAndWait(deps, duplicates);
   return { id: keep, created: false, merged: duplicates };
 }
 

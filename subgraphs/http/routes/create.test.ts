@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RouteContext } from "@powerhousedao/shared/processors";
-import { createFakeReactorClient } from "../../../tests/helpers/fake-reactor-client.js";
+import { createFakeReactorClient, fakeWrites } from "../../../tests/helpers/fake-reactor-client.js";
 import type { HttpRouteDeps } from "../lib/deps.js";
 import { createNotesRoute } from "./create.js";
 
@@ -166,7 +166,7 @@ describe("POST notes", () => {
     const body = JSON.stringify(await res.json());
     expect(body).toContain("CONTAINMENT_FAILED");
     expect(body).toContain("relationship refused");
-    expect(d.reactorClient.deleteDocuments).toHaveBeenCalledWith(["n1", "n2"]);
+    expect(fakeWrites(d.reactorClient).deleteDocuments).toHaveBeenCalledWith(["n1", "n2"]);
     expect(d.reactorClient.executeAsync).toHaveBeenCalledTimes(1);
   });
 
@@ -180,14 +180,14 @@ describe("POST notes", () => {
     const body = (await res.json()) as { code: string; details?: unknown[] };
     expect(body.code).toBe("CONTAINMENT_FAILED");
     // every created document deleted
-    expect(d.reactorClient.deleteDocuments).toHaveBeenCalledWith(["n1", "n2"]);
+    expect(fakeWrites(d.reactorClient).deleteDocuments).toHaveBeenCalledWith(["n1", "n2"]);
     // no `orphaned` detail means the rollback itself succeeded
     expect(body.details).toBeUndefined();
   });
 
   it("reports the stranded ids when the rollback ITSELF fails", async () => {
     const d = deps({}, { contained: false });
-    (d.reactorClient.deleteDocuments as unknown as { mockRejectedValue: (e: Error) => void })
+    (fakeWrites(d.reactorClient).deleteDocuments as unknown as { mockRejectedValue: (e: Error) => void })
       .mockRejectedValue(new Error("delete unavailable"));
     const res = await createNotesRoute(d)(
       post({ drive: "drive", notes: [{ name: "note-1" }] }),
@@ -205,7 +205,7 @@ describe("POST notes", () => {
   it("rolls back documents already created when a later create fails", async () => {
     const d = deps();
     let n = 0;
-    (d.reactorClient.create as unknown as { mockImplementation: (f: unknown) => void })
+    (fakeWrites(d.reactorClient).create as unknown as { mockImplementation: (f: unknown) => void })
       .mockImplementation(async () => {
         if (n++ === 1) throw new Error("boom");
         return noteDoc("n1");
@@ -216,7 +216,7 @@ describe("POST notes", () => {
     );
     expect(res.status).toBe(502);
     expect((await res.json()) as { code: string }).toMatchObject({ code: "CREATE_FAILED" });
-    expect(d.reactorClient.deleteDocuments).toHaveBeenCalledWith(["n1"]);
+    expect(fakeWrites(d.reactorClient).deleteDocuments).toHaveBeenCalledWith(["n1"]);
   });
 
   it("lints every note up front and creates nothing on a bad action", async () => {
@@ -235,8 +235,8 @@ describe("POST notes", () => {
     const body = (await res.json()) as { details: { path: string }[] };
     expect(body.details[0].path).toContain("notes[1]");
     // a 400 means nothing was dispatched
-    expect(d.reactorClient.create).not.toHaveBeenCalled();
-    expect(d.reactorClient.deleteDocuments).not.toHaveBeenCalled();
+    expect(fakeWrites(d.reactorClient).create).not.toHaveBeenCalled();
+    expect(fakeWrites(d.reactorClient).deleteDocuments).not.toHaveBeenCalled();
   });
 
   it("refuses parentFolder, duplicates, an empty batch and an oversized batch", async () => {
@@ -251,7 +251,7 @@ describe("POST notes", () => {
       const res = await createNotesRoute(d)(post(b), ctx);
       expect(res.status).toBe(400);
     }
-    expect(d.reactorClient.create).not.toHaveBeenCalled();
+    expect(fakeWrites(d.reactorClient).create).not.toHaveBeenCalled();
   });
 
   it("refuses a caller without write access to the drive", async () => {
@@ -268,6 +268,6 @@ describe("POST notes", () => {
       ctx,
     );
     expect(res.status).toBe(403);
-    expect(d.reactorClient.create).not.toHaveBeenCalled();
+    expect(fakeWrites(d.reactorClient).create).not.toHaveBeenCalled();
   });
 });

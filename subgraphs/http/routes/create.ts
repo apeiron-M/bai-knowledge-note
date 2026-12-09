@@ -139,7 +139,7 @@ export function createNotesRoute(deps: HttpRouteDeps) {
         for (const name of names) {
           const draft = module.utils.createDocument() as PHDocument;
           draft.header.name = name;
-          const doc = await deps.reactorClient.create(draft);
+          const doc = await (await deps.reactorClient.write.create(draft)).document();
           created.push({ id: doc.header.id, name });
         }
       } catch (error) {

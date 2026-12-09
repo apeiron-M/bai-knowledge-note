@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RouteContext } from "@powerhousedao/shared/processors";
-import { createFakeReactorClient } from "../../../tests/helpers/fake-reactor-client.js";
+import { createFakeReactorClient, fakeWrites } from "../../../tests/helpers/fake-reactor-client.js";
 import type { HttpRouteDeps } from "../lib/deps.js";
 import { createIngestSourcesBatchRoute } from "./sources-batch.js";
 
@@ -47,7 +47,7 @@ function engine(refuse: ReadonlySet<number> = new Set()) {
     create: vi.fn(async (doc: { header: { id: string } }) => {
       created.push(doc.header.id);
       return doc;
-    }) as never,
+    }),
     get: vi.fn(async (id: string) => {
       if (id === "drive") {
         return { header: { id, documentType: "powerhouse/document-drive", revision: {} }, state: { global: { nodes } } };
@@ -149,7 +149,7 @@ describe("POST sources/batch", () => {
       expect(writes).toHaveLength(1);
       expect(typesOf(writes[0].actions)).toEqual(["INGEST_SOURCE", "SET_SOURCE_STATUS", "ATTACH_ORIGINAL_FILE"]);
     }
-    expect(e.client.createDocumentInDrive).not.toHaveBeenCalled();
+    expect(fakeWrites(e.client).addFile).not.toHaveBeenCalled();
   });
 
   it("keeps the sources before a refused one, rolls back it and the rest, and queues only what landed", async () => {
@@ -163,7 +163,7 @@ describe("POST sources/batch", () => {
     const [first, second, third] = e.created;
     expect(body.sources.map((s) => s.id)).toEqual([first]);
     expect(body.failure).toMatchObject({ index: 1, code: "INGEST_REJECTED" });
-    expect(e.client.deleteDocuments).toHaveBeenCalledWith([second, third]);
+    expect(fakeWrites(e.client).deleteDocuments).toHaveBeenCalledWith([second, third]);
     expect(e.tasks.map((t) => t.documentRef)).toEqual([first]);
   });
 

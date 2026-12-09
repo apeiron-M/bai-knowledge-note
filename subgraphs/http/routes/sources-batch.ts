@@ -149,7 +149,7 @@ export function createIngestSourcesBatchRoute(deps: HttpRouteDeps) {
         for (const { fields } of plans) {
           const draft = module.utils.createDocument() as PHDocument;
           draft.header.name = fields.title;
-          const doc = await deps.reactorClient.create(draft);
+          const doc = await (await deps.reactorClient.write.create(draft)).document();
           created.push({ id: doc.header.id, name: fields.title });
         }
       } catch (error) {

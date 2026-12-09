@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RouteContext } from "@powerhousedao/shared/processors";
-import { createFakeReactorClient } from "../../../tests/helpers/fake-reactor-client.js";
+import { createFakeReactorClient, fakeWrites } from "../../../tests/helpers/fake-reactor-client.js";
 import type { HttpRouteDeps } from "../lib/deps.js";
 import { createIngestSourceRoute } from "./sources.js";
 
@@ -62,7 +62,7 @@ function deps(overrides: Partial<HttpRouteDeps> = {}, driveNodes = [
         if (id === "queue-1") return emptyQueue;
         return createdSource;
       }) as never,
-      createDocumentInDrive: vi.fn(async () => createdSource) as never,
+      addFile: vi.fn(async () => createdSource) as never,
       getOperations: vi.fn(async () => ({
         results: [
           { index: 0, error: null, action: { id: "uuid-1", type: "INGEST_SOURCE" } },
@@ -110,7 +110,7 @@ describe("POST sources", () => {
     expect(body.status).toBe("INBOX");
     expect(body.readBack).toBe("confirmed");
 
-    const create = d.reactorClient.createDocumentInDrive as unknown as {
+    const create = fakeWrites(d.reactorClient).addFile as unknown as {
       mock: { calls: [string, unknown, string][] };
     };
     // placed by folder id, resolved by the API - not by the caller
@@ -140,7 +140,7 @@ describe("POST sources", () => {
     );
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "FOLDER_OUTSIDE_VAULT_PATH" });
-    expect(d.reactorClient.createDocumentInDrive).not.toHaveBeenCalled();
+    expect(fakeWrites(d.reactorClient).addFile).not.toHaveBeenCalled();
   });
 
   it("places a source in a folder within /sources when asked", async () => {
@@ -170,7 +170,7 @@ describe("POST sources", () => {
     expect((await res.json()) as { code: string }).toMatchObject({
       code: "BAD_REQUEST",
     });
-    expect(d.reactorClient.createDocumentInDrive).not.toHaveBeenCalled();
+    expect(fakeWrites(d.reactorClient).addFile).not.toHaveBeenCalled();
   });
 
   it("creates nothing when the drive has no /sources folder", async () => {
@@ -178,7 +178,7 @@ describe("POST sources", () => {
     const d = deps({
       reactorClient: createFakeReactorClient({
         get: vi.fn(async () => driveDoc([], noSources)) as never,
-        createDocumentInDrive: vi.fn(async () => createdSource) as never,
+        addFile: vi.fn(async () => createdSource) as never,
       } as never),
     });
     const res = await createIngestSourceRoute(d)(
@@ -189,7 +189,7 @@ describe("POST sources", () => {
     expect((await res.json()) as { code: string }).toMatchObject({
       code: "FOLDER_UNRESOLVED",
     });
-    expect(d.reactorClient.createDocumentInDrive).not.toHaveBeenCalled();
+    expect(fakeWrites(d.reactorClient).addFile).not.toHaveBeenCalled();
   });
 
   it("requires title and content", async () => {
@@ -202,7 +202,7 @@ describe("POST sources", () => {
       const res = await createIngestSourceRoute(d)(post(body), ctx);
       expect(res.status).toBe(400);
     }
-    expect(d.reactorClient.createDocumentInDrive).not.toHaveBeenCalled();
+    expect(fakeWrites(d.reactorClient).addFile).not.toHaveBeenCalled();
   });
 
   it("queues a claim task by default and reports it", async () => {
@@ -238,7 +238,7 @@ describe("POST sources", () => {
           if (id === "queue-1") return queueDoc;
           return createdSource;
         }) as never,
-        createDocumentInDrive: vi.fn(async () => createdSource) as never,
+        addFile: vi.fn(async () => createdSource) as never,
         getOperations: vi.fn(async () => ({
           results: [
             { index: 0, error: null, action: { id: "uuid-1", type: "INGEST_SOURCE" } },
@@ -266,7 +266,7 @@ describe("POST sources", () => {
             ]);
           return createdSource;
         }) as never,
-        createDocumentInDrive: vi.fn(async () => createdSource) as never,
+        addFile: vi.fn(async () => createdSource) as never,
       } as never),
     });
     const res = await createIngestSourceRoute(d)(
@@ -277,7 +277,7 @@ describe("POST sources", () => {
     expect((await res.json()) as { code: string }).toMatchObject({
       code: "CONTAINMENT_FAILED",
     });
-    expect(d.reactorClient.deleteDocuments).toHaveBeenCalledWith(["src-1"]);
+    expect(fakeWrites(d.reactorClient).deleteDocuments).toHaveBeenCalledWith(["src-1"]);
     // and it must not have ingested content into a doomed document
     expect(d.reactorClient.executeAsync).not.toHaveBeenCalled();
   });
@@ -286,7 +286,7 @@ describe("POST sources", () => {
     const d = deps({
       reactorClient: createFakeReactorClient({
         get: vi.fn(async () => driveDoc()) as never,
-        createDocumentInDrive: vi.fn(async () => {
+        addFile: vi.fn(async () => {
           throw new Error("reactor unavailable");
         }) as never,
       } as never),
@@ -299,7 +299,7 @@ describe("POST sources", () => {
     expect((await res.json()) as { code: string }).toMatchObject({
       code: "CREATE_FAILED",
     });
-    expect(d.reactorClient.deleteDocuments).toHaveBeenCalled();
+    expect(fakeWrites(d.reactorClient).deleteDocuments).toHaveBeenCalled();
   });
 
   it("refuses a misspelt optional field rather than silently ignoring it", async () => {
@@ -314,7 +314,7 @@ describe("POST sources", () => {
     expect((await res.json()) as { code: string }).toMatchObject({
       code: "UNKNOWN_FIELD",
     });
-    expect(d.reactorClient.createDocumentInDrive).not.toHaveBeenCalled();
+    expect(fakeWrites(d.reactorClient).addFile).not.toHaveBeenCalled();
   });
 
   it("refuses a caller without write access to the drive", async () => {
@@ -331,7 +331,7 @@ describe("POST sources", () => {
       ctx,
     );
     expect(res.status).toBe(403);
-    expect(d.reactorClient.createDocumentInDrive).not.toHaveBeenCalled();
+    expect(fakeWrites(d.reactorClient).addFile).not.toHaveBeenCalled();
   });
 
   describe("content the reducer would refuse creates NOTHING", () => {
@@ -353,7 +353,7 @@ describe("POST sources", () => {
       const body = (await res.json()) as { code: string; error: string };
       expect(body.code).toBe(code);
       expect(body.error).toMatch(/^actions\[0\]/);
-      expect(d.reactorClient.createDocumentInDrive).not.toHaveBeenCalled();
+      expect(fakeWrites(d.reactorClient).addFile).not.toHaveBeenCalled();
       expect(d.reactorClient.executeAsync).not.toHaveBeenCalled();
     });
 
@@ -393,7 +393,7 @@ describe("POST sources", () => {
           get: vi.fn(async (id: string) =>
             id === "drive" ? driveDoc([{ id: "src-1", documentType: "bai/source", parentFolder: "f-sources" }]) : createdSource,
           ) as never,
-          createDocumentInDrive: vi.fn(async () => createdSource) as never,
+          addFile: vi.fn(async () => createdSource) as never,
           waitForJob: vi.fn(async () => ({
             id: "job-1",
             status: "FAILED",
@@ -407,7 +407,7 @@ describe("POST sources", () => {
       );
       expect(res.status).toBe(422);
       expect((await res.json()) as { code: string }).toMatchObject({ code: "DISPATCH_FAILED" });
-      expect(d.reactorClient.deleteDocuments).toHaveBeenCalledWith(["src-1"]);
+      expect(fakeWrites(d.reactorClient).deleteDocuments).toHaveBeenCalledWith(["src-1"]);
     });
 
     it("rolls back when the reducer rejects INGEST_SOURCE", async () => {
@@ -416,7 +416,7 @@ describe("POST sources", () => {
           get: vi.fn(async (id: string) =>
             id === "drive" ? driveDoc([{ id: "src-1", documentType: "bai/source", parentFolder: "f-sources" }]) : createdSource,
           ) as never,
-          createDocumentInDrive: vi.fn(async () => createdSource) as never,
+          addFile: vi.fn(async () => createdSource) as never,
           getOperations: vi.fn(async () => ({
             results: [
               { index: 0, error: "Source already ingested", action: { id: "uuid-1", type: "INGEST_SOURCE" } },
@@ -433,7 +433,7 @@ describe("POST sources", () => {
       expect(body.code).toBe("INGEST_REJECTED");
       expect(body.error).toContain("Source already ingested");
       expect(body.error).toContain("rolled back");
-      expect(d.reactorClient.deleteDocuments).toHaveBeenCalledWith(["src-1"]);
+      expect(fakeWrites(d.reactorClient).deleteDocuments).toHaveBeenCalledWith(["src-1"]);
     });
 
     it("names the stranded id when the rollback itself fails", async () => {
@@ -442,7 +442,7 @@ describe("POST sources", () => {
           get: vi.fn(async (id: string) =>
             id === "drive" ? driveDoc([{ id: "src-1", documentType: "bai/source", parentFolder: "f-sources" }]) : createdSource,
           ) as never,
-          createDocumentInDrive: vi.fn(async () => createdSource) as never,
+          addFile: vi.fn(async () => createdSource) as never,
           waitForJob: vi.fn(async () => ({ id: "job-1", status: "FAILED", error: { message: "boom" } })) as never,
           deleteDocuments: vi.fn(async () => {
             throw new Error("delete refused");

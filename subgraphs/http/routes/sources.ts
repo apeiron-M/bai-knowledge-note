@@ -203,16 +203,17 @@ export function createIngestSourceRoute(deps: HttpRouteDeps) {
         allowLiteralEscapes: body.allowLiteralEscapes === true,
       });
 
-      // `createDocumentInDrive` is create + contain as TWO reactor jobs. If it
+      // Adding a file to a drive is create + contain as TWO reactor jobs. If it
       // throws we may already own a document, so roll back on the id we asked
       // for rather than assume nothing happened.
       let created;
       try {
-        created = await deps.reactorClient.createDocumentInDrive(
+        const added = await deps.reactorClient.write.drives.addFile(
           driveId,
           draft,
           folderId,
         );
+        created = await added.document();
       } catch (error) {
         await failAndRollback(
           deps,

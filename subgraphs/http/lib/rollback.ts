@@ -30,13 +30,22 @@ import { HttpError } from "./respond.js";
  * strand anything; operations are append-only and their errors are reported
  * per action.
  */
+/** Deletes the documents and waits until a read no longer finds them. */
+export async function deleteAndWait(
+  deps: HttpRouteDeps,
+  ids: string[],
+): Promise<void> {
+  const handles = await deps.reactorClient.write.deleteDocuments(ids);
+  await Promise.all(handles.map((handle) => handle.readable));
+}
+
 export async function rollbackDocuments(
   deps: HttpRouteDeps,
   ids: string[],
 ): Promise<string[]> {
   if (ids.length === 0) return [];
   try {
-    await deps.reactorClient.deleteDocuments(ids);
+    await deleteAndWait(deps, ids);
     return [];
   } catch (error) {
     // Never claim a clean rollback we did not achieve. These ids are genuinely
