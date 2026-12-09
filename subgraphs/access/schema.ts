@@ -1,77 +1,65 @@
-import { gql } from "graphql-tag";
-import type { DocumentNode } from "graphql";
+/**
+ * The types of the access subgraph, as `ph` descriptors.
+ */
+import { ph } from "document-model";
 
-export const schema: DocumentNode = gql`
-  type AccessGrant {
-    documentId: ID!
-    documentTitle: String
-    documentType: String
-    userAddress: String!
-    permission: String!
-    grantedBy: String
-  }
+export const AccessGrant = ph.object("AccessGrant", {
+  fields: {
+    documentId: ph.ID({ required: true }),
+    documentTitle: ph.String(),
+    documentType: ph.String(),
+    userAddress: ph.String({ required: true }),
+    permission: ph.String({ required: true }),
+    grantedBy: ph.String(),
+  },
+});
 
-  type AccessProtection {
-    documentId: ID!
-    documentTitle: String
-    protected: Boolean!
-    ownerAddress: String
-  }
+export const AccessProtection = ph.object("AccessProtection", {
+  fields: {
+    documentId: ph.ID({ required: true }),
+    documentTitle: ph.String(),
+    protected: ph.Boolean({ required: true }),
+    ownerAddress: ph.String(),
+  },
+});
 
-  type AccessOperationGrant {
-    documentId: ID!
-    documentTitle: String
-    operationType: String!
-    userAddress: String!
-  }
+export const AccessOperationGrant = ph.object("AccessOperationGrant", {
+  fields: {
+    documentId: ph.ID({ required: true }),
+    documentTitle: ph.String(),
+    operationType: ph.String({ required: true }),
+    userAddress: ph.String({ required: true }),
+  },
+});
 
-  """
-  Who has access to what, in one query.
-
-  The host owns the address-to-document relation but exposes it only one
-  document at a time, or for the calling user alone. Answering "who has access
-  to what" from a client therefore cost one request per document — around 1,500
-  round trips on a full vault. This reads the same tables server-side.
-  """
-  type AccessMap {
-    """
-    False when the Switchboard runs without document permissions enabled: the
-    tables do not exist and every list below is empty. Callers should report
-    that authorization is off rather than that nobody has access.
-    """
-    available: Boolean!
-    """Grants on the drive itself. These reach every document by inheritance."""
-    driveGrants: [AccessGrant!]!
-    """Grants set on individual documents."""
-    documentGrants: [AccessGrant!]!
-    """Documents carrying their own protection row."""
-    protections: [AccessProtection!]!
-    """
-    Per-operation restrictions. The existence of any row restricts that
-    operation on that document to the addresses listed.
-    """
-    operationGrants: [AccessOperationGrant!]!
-    distinctAddresses: Int!
-    documentsWithOwnGrants: Int!
-  }
-
-  type Query {
-    """
-    Every grant, protection and operation restriction in a drive, in one call.
-    Requires ADMIN of the drive: it publishes the whole access list.
-    """
-    accessMap(driveId: ID!): AccessMap!
-
-    """
-    Whether the caller administers this document — the host's own canManage
-    predicate: supreme admin, owner, or an ADMIN grant. Anonymous callers get
-    false.
-
-    A boolean, so asking has no side effects. The host's documentAccess answers
-    the same question but by REFUSING, and it logs every refusal as an error —
-    so probing it to decide whether to show an admin menu wrote an error line
-    into the Switchboard log for every non-admin session.
-    """
-    canManage(documentId: ID!): Boolean!
-  }
-`;
+export const AccessMap = ph.object("AccessMap", {
+  description:
+    'Who has access to what, in one query.\n\nThe host owns the address-to-document relation but exposes it only one\ndocument at a time, or for the calling user alone. Answering "who has access\nto what" from a client therefore cost one request per document — around 1,500\nround trips on a full vault. This reads the same tables server-side.',
+  fields: {
+    available: ph.Boolean({
+      required: true,
+      description:
+        "False when the Switchboard runs without document permissions enabled: the\ntables do not exist and every list below is empty. Callers should report\nthat authorization is off rather than that nobody has access.",
+    }),
+    driveGrants: ph.list(ph.ref(AccessGrant, { required: true }), {
+      required: true,
+      description:
+        "Grants on the drive itself. These reach every document by inheritance.",
+    }),
+    documentGrants: ph.list(ph.ref(AccessGrant, { required: true }), {
+      required: true,
+      description: "Grants set on individual documents.",
+    }),
+    protections: ph.list(ph.ref(AccessProtection, { required: true }), {
+      required: true,
+      description: "Documents carrying their own protection row.",
+    }),
+    operationGrants: ph.list(ph.ref(AccessOperationGrant, { required: true }), {
+      required: true,
+      description:
+        "Per-operation restrictions. The existence of any row restricts that\noperation on that document to the addresses listed.",
+    }),
+    distinctAddresses: ph.Int({ required: true }),
+    documentsWithOwnGrants: ph.Int({ required: true }),
+  },
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { BaseSubgraph } from "@powerhousedao/reactor-api";
-import { getResolvers } from "./resolvers.js";
+import { accessMap, canManage } from "./resolvers.js";
 
 /**
  * A subgraph stub with exactly the two host services the resolvers touch.
@@ -27,7 +27,10 @@ type Query = {
 };
 
 function queries(subgraph: BaseSubgraph): Query {
-  return (getResolvers(subgraph) as { Query: Query }).Query;
+  return {
+    canManage: (_, args, ctx) => canManage(subgraph, args, ctx),
+    accessMap: (_, args, ctx) => accessMap(subgraph, args, ctx),
+  };
 }
 
 const asUser = (address: string) => ({ user: { address } });

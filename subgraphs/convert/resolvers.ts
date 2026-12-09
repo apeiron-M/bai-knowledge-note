@@ -1,6 +1,9 @@
 import type { IHttpScope } from "@powerhousedao/shared/processors";
 import { createCancelRoute } from "./routes/cancel.js";
-import { createConvertRoute, DEFAULT_MAX_UPLOAD_BYTES } from "./routes/convert.js";
+import {
+  createConvertRoute,
+  DEFAULT_MAX_UPLOAD_BYTES,
+} from "./routes/convert.js";
 import { createHealthRoute } from "./routes/health.js";
 import { createProgressRoute } from "./routes/progress.js";
 import { createResultRoute } from "./routes/result.js";
@@ -52,7 +55,11 @@ export function registerConvertRoutes(
     http.post(
       "convert",
       // Read once, at registration: the cap is the environment's at setup.
-      { auth: "renown", body: "raw", maxBodyBytes: deps.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES },
+      {
+        auth: "renown",
+        body: "raw",
+        maxBodyBytes: deps.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES,
+      },
       createConvertRoute(deps),
     );
     // Cancellation is explicit: the convert route cannot follow its caller
@@ -68,44 +75,35 @@ export function registerConvertRoutes(
 }
 
 /**
- * The GraphQL surface. `Query.convert` is the namespace resolver the generator
- * established, and it must return an object (even an empty one) for its
- * children to resolve.
+ * `ConvertQueries.health`: readiness of the conversion backend. A vault that
+ * has no service configured is a supported state, and so is a configured
+ * service that cannot be reached; both answer here instead of throwing.
  */
-export function getResolvers(subgraph: { routeDeps: ConvertRouteDeps }) {
-  return {
-    Query: {
-      convert: () => ({}),
-    },
-    ConvertQueries: {
-      health: async () => {
-        const { service } = subgraph.routeDeps;
-        if (!service) {
-          return {
-            ok: false,
-            backend: null,
-            ready: false,
-            missing: [],
-            formats: [],
-            configured: false,
-          };
-        }
-        try {
-          const health = await service.health();
-          return { ...health, configured: true };
-        } catch {
-          // Configured but unreachable: the same distinction the HTTP route
-          // makes — the deployment is wrong, the vault is not.
-          return {
-            ok: false,
-            backend: null,
-            ready: false,
-            missing: [],
-            formats: [],
-            configured: true,
-          };
-        }
-      },
-    },
-  };
+export async function convertHealth(deps: ConvertRouteDeps) {
+  const { service } = deps;
+  if (!service) {
+    return {
+      ok: false,
+      backend: null,
+      ready: false,
+      missing: [],
+      formats: [],
+      configured: false,
+    };
+  }
+  try {
+    const health = await service.health();
+    return { ...health, configured: true };
+  } catch {
+    // Configured but unreachable: the same distinction the HTTP route
+    // makes — the deployment is wrong, the vault is not.
+    return {
+      ok: false,
+      backend: null,
+      ready: false,
+      missing: [],
+      formats: [],
+      configured: true,
+    };
+  }
 }

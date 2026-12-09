@@ -1,55 +1,40 @@
-import type { DocumentNode } from "graphql";
-import { gql } from "graphql-tag";
-
 /**
- * Conversion is an HTTP capability — GraphQL cannot carry a file body — so the
- * schema exposes readiness only: enough for a client to know whether the
- * capability is live, and what the backend can read, without issuing an upload.
- *
- * The shape is the generator's: a namespace type reached from the root
- * (`type Query { convert: ConvertQueries! }`), not flat root fields. The stub
- * shipped `example(driveId: String!)`; this replaces it.
+ * The types of the convert subgraph, as `ph` descriptors.
  */
-export const schema: DocumentNode = gql`
-  """
-  Whether a conversion backend is configured, and what it can do.
-  """
-  type ConvertHealth {
-    """
-    True when a backend answered.
-    """
-    ok: Boolean!
-    """
-    Identifies the engine, e.g. "docling.rs". Null when nothing answered.
-    """
-    backend: String
-    """
-    True when the backend can convert PDFs — i.e. its models are present.
-    """
-    ready: Boolean!
-    """
-    The assets a not-ready backend is missing, as it reports them.
-    """
-    missing: [String!]!
-    """
-    The format ids this backend reads (docling-rs serves 29).
-    """
-    formats: [String!]!
-    """
-    False when CONVERT_SERVICE_URL is unset. Distinct from ok: a vault with no
-    conversion service is a working vault, so this is a state, not a failure.
-    """
-    configured: Boolean!
-  }
+import { ph } from "document-model";
 
-  type ConvertQueries {
-    """
-    Readiness of the conversion backend behind this subgraph.
-    """
-    health: ConvertHealth!
-  }
+export const ConvertHealth = ph.object("ConvertHealth", {
+  description:
+    "Whether a conversion backend is configured, and what it can do.",
+  fields: {
+    ok: ph.Boolean({
+      required: true,
+      description: "True when a backend answered.",
+    }),
+    backend: ph.String({
+      description:
+        'Identifies the engine, e.g. "docling.rs". Null when nothing answered.',
+    }),
+    ready: ph.Boolean({
+      required: true,
+      description:
+        "True when the backend can convert PDFs — i.e. its models are present.",
+    }),
+    missing: ph.list(ph.String({ required: true }), {
+      required: true,
+      description:
+        "The assets a not-ready backend is missing, as it reports them.",
+    }),
+    formats: ph.list(ph.String({ required: true }), {
+      required: true,
+      description: "The format ids this backend reads (docling-rs serves 29).",
+    }),
+    configured: ph.Boolean({
+      required: true,
+      description:
+        "False when CONVERT_SERVICE_URL is unset. Distinct from ok: a vault with no\nconversion service is a working vault, so this is a state, not a failure.",
+    }),
+  },
+});
 
-  type Query {
-    convert: ConvertQueries!
-  }
-`;
+export const ConvertQueries = ph.object("ConvertQueries", { fields: {} });

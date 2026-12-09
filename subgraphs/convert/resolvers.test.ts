@@ -1,8 +1,7 @@
 import type { IHttpScope } from "@powerhousedao/shared/processors";
 import { describe, expect, it } from "vitest";
 import type { ConversionService } from "./lib/service.js";
-import { getResolvers, registerConvertRoutes } from "./resolvers.js";
-import type { ConvertSubgraph } from "./index.js";
+import { convertHealth, registerConvertRoutes } from "./resolvers.js";
 
 interface Registered {
   method: string;
@@ -45,10 +44,6 @@ const stubService = (
   }),
   ...over,
 });
-
-/** The subgraph surface the resolvers actually touch. */
-const fakeSubgraph = (deps: { service?: ConversionService }): ConvertSubgraph =>
-  ({ routeDeps: deps }) as unknown as ConvertSubgraph;
 
 describe("registerConvertRoutes", () => {
   it("registers health as a GET and convert as a raw-body POST", () => {
@@ -148,22 +143,14 @@ describe("registerConvertRoutes", () => {
   });
 });
 
-describe("getResolvers", () => {
-  it("exposes the health through the generated namespace", async () => {
-    const resolvers = getResolvers(fakeSubgraph({ service: stubService() }));
-    const queries = resolvers.ConvertQueries;
-    const health = await queries.health();
+describe("convertHealth", () => {
+  it("reports the service's health as configured", async () => {
+    const health = await convertHealth({ service: stubService() });
     expect(health).toMatchObject({ ok: true, configured: true, ready: true });
   });
 
-  it("returns an object for the namespace field, so children can resolve", () => {
-    const resolvers = getResolvers(fakeSubgraph({}));
-    expect(resolvers.Query.convert()).toEqual({});
-  });
-
   it("reports configured: false when there is no service", async () => {
-    const resolvers = getResolvers(fakeSubgraph({}));
-    const health = await resolvers.ConvertQueries.health();
+    const health = await convertHealth({});
     expect(health).toMatchObject({
       ok: false,
       configured: false,
@@ -172,16 +159,13 @@ describe("getResolvers", () => {
   });
 
   it("reports configured but not ok when the service is unreachable", async () => {
-    const resolvers = getResolvers(
-      fakeSubgraph({
-        service: stubService({
-          health: async () => {
-            throw new Error("ECONNREFUSED");
-          },
-        }),
+    const health = await convertHealth({
+      service: stubService({
+        health: async () => {
+          throw new Error("ECONNREFUSED");
+        },
       }),
-    );
-    const health = await resolvers.ConvertQueries.health();
+    });
     expect(health).toMatchObject({ ok: false, configured: true });
   });
 });

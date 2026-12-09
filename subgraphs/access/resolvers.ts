@@ -27,7 +27,7 @@ import { readAccessMap } from "./access-map.js";
  * (see above), then asks the host. Returns the canonical id alongside so a
  * caller that goes on to read can use the same one.
  */
-async function callerCanManage(
+export async function callerCanManage(
   subgraph: BaseSubgraph,
   documentId: string,
   ctx: unknown,
@@ -44,26 +44,38 @@ async function callerCanManage(
   return { canonical, canManage };
 }
 
-export const getResolvers = (subgraph: BaseSubgraph): Record<string, unknown> => ({
-  Query: {
-    accessMap: async (_: unknown, args: { driveId: string }, ctx: unknown) => {
-      const { canonical, canManage } = await callerCanManage(
-        subgraph,
-        args.driveId,
-        ctx,
-      );
-      if (!canManage) {
-        throw new GraphQLError(
-          "Forbidden: accessMap requires ADMIN of this drive",
-          { extensions: { code: "FORBIDDEN" } },
-        );
-      }
-      return readAccessMap(subgraph, canonical);
-    },
+/**
+ * `Query.accessMap`: the drive's whole access list, for its administrators
+ * only. The ADMIN check is here, in the resolver, for the reason given at the
+ * top of this file.
+ */
+export async function accessMap(
+  subgraph: BaseSubgraph,
+  args: { driveId: string },
+  ctx: unknown,
+) {
+  const { canonical, canManage } = await callerCanManage(
+    subgraph,
+    args.driveId,
+    ctx,
+  );
+  if (!canManage) {
+    throw new GraphQLError(
+      "Forbidden: accessMap requires ADMIN of this drive",
+      { extensions: { code: "FORBIDDEN" } },
+    );
+  }
+  return readAccessMap(subgraph, canonical);
+}
 
-    // Deliberately a plain answer, never a refusal: the whole point is that
-    // asking must not produce an error anywhere, for anyone.
-    canManage: async (_: unknown, args: { documentId: string }, ctx: unknown) =>
-      (await callerCanManage(subgraph, args.documentId, ctx)).canManage,
-  },
-});
+/**
+ * `Query.canManage`. Deliberately a plain answer, never a refusal: the whole
+ * point is that asking must not produce an error anywhere, for anyone.
+ */
+export async function canManage(
+  subgraph: BaseSubgraph,
+  args: { documentId: string },
+  ctx: unknown,
+): Promise<boolean> {
+  return (await callerCanManage(subgraph, args.documentId, ctx)).canManage;
+}

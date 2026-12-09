@@ -1,12 +1,16 @@
-import { BaseSubgraph } from "@powerhousedao/reactor-api";
-import type { DocumentNode } from "graphql";
 import { connectConversionService } from "./lib/probe.js";
 import type { ConvertRouteDeps } from "./lib/deps.js";
 import { bindRuntimeDeps } from "./lib/runtime.js";
 import { createHttpConversionService } from "./lib/service.js";
 import { maxUploadBytes } from "./routes/convert.js";
-import { getResolvers, registerConvertRoutes } from "./resolvers.js";
-import { schema } from "./schema.js";
+import { convertHealth, registerConvertRoutes } from "./resolvers.js";
+import {
+  Subgraph,
+  type SchemaBuilder,
+  type SubgraphSchemaEntry,
+} from "@powerhousedao/reactor-api";
+import { ph } from "document-model";
+import { ConvertHealth, ConvertQueries } from "./schema.js";
 
 /** Assumed when CONVERT_SERVICE_LOCAL is set and no explicit URL is given. */
 const DEFAULT_SERVICE_URL = "http://127.0.0.1:5011";
@@ -24,10 +28,8 @@ const DEFAULT_SERVICE_URL = "http://127.0.0.1:5011";
  * musl build while the deployment image is alpine. This subgraph talks to it
  * over HTTP, so the engine is replaceable without touching vault code.
  */
-export class ConvertSubgraph extends BaseSubgraph {
-  name = "convert";
-  typeDefs: DocumentNode = schema;
-  resolvers = getResolvers(this);
+export class ConvertSubgraph extends Subgraph {
+  static override readonly subgraphName = "convert";
   additionalContextFields = {};
 
   /**
@@ -57,7 +59,8 @@ export class ConvertSubgraph extends BaseSubgraph {
     const useLocalDefault =
       isEnabled(process.env.CONVERT_SERVICE_LOCAL) ||
       isEnabled(process.env.CONVERT_SERVICE_AUTOSTART);
-    const url = configuredUrl ?? (useLocalDefault ? DEFAULT_SERVICE_URL : undefined);
+    const url =
+      configuredUrl ?? (useLocalDefault ? DEFAULT_SERVICE_URL : undefined);
 
     // One deps object for the life of the process: the routes captured it at
     // their once-per-scope registration (resolvers.ts), the resolvers read it,
@@ -83,6 +86,23 @@ export class ConvertSubgraph extends BaseSubgraph {
     registerConvertRoutes(this.http, this.routeDeps);
   }
 
+  static override getSchema(
+    schema: SchemaBuilder<ConvertSubgraph>,
+  ): readonly SubgraphSchemaEntry<ConvertSubgraph>[] {
+    return [
+      schema.query("convert", {
+        type: ph.ref(ConvertQueries, { required: true }),
+        // A namespace field: it returns an object so its children resolve.
+        resolve: () => ({}),
+      }),
+      schema.field(ConvertQueries, "health", {
+        description:
+          "Readiness of the conversion backend behind this subgraph.",
+        type: ph.ref(ConvertHealth, { required: true }),
+        resolve: ({ subgraph }) => convertHealth(subgraph.routeDeps),
+      }),
+    ];
+  }
 }
 
 export {
