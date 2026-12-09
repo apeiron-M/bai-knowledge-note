@@ -47,7 +47,17 @@ export interface GraphRenderer {
   resize(cssWidth: number, cssHeight: number, dpr: number): void;
   render(view: RenderView): void;
   destroy(): void;
+  /**
+   * Set by the view. The renderer calls it when what is on screen is no longer
+   * what it drew: "lost" when it cannot draw at all (the browser took its
+   * WebGL context away), "restored" once it can again. The last frame is gone
+   * either way, so the view draws again on "restored", and replaces a renderer
+   * that stays lost.
+   */
+  onStateChange: ((state: RendererState) => void) | null;
 }
+
+export type RendererState = "lost" | "restored";
 
 export const BACKGROUND: [number, number, number] = [
   0x11 / 255,

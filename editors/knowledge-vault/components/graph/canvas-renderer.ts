@@ -6,7 +6,12 @@
  * but keeps working.
  */
 import { graphBackgroundColor, graphOutlineColor } from "./model.js";
-import type { GraphRenderer, RenderGraph, RenderView } from "./renderer.js";
+import type {
+  GraphRenderer,
+  RenderGraph,
+  RendererState,
+  RenderView,
+} from "./renderer.js";
 
 type Bucket = { color: string; alpha: number; width: number; items: number[] };
 
@@ -27,6 +32,8 @@ export class CanvasRenderer implements GraphRenderer {
   private cssWidth = 1;
   private cssHeight = 1;
   private dpr = 1;
+  /** Never called: a 2D context is not taken away. */
+  onStateChange: ((state: RendererState) => void) | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext("2d", { alpha: false });

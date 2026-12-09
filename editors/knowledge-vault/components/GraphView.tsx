@@ -307,6 +307,11 @@ function fitFor(
 }
 /** Zoom out at most to 0.1×, or to half the fit of a graph larger than that. */
 const MIN_ZOOM = 0.1;
+/**
+ * How long a lost WebGL context gets to come back before Canvas 2D takes over.
+ * A context the browser can restore is back in well under a second.
+ */
+const CONTEXT_RESTORE_WAIT_MS = 3000;
 
 /* ------------------------------------------------------------------ */
 /*  Component                                                           */
@@ -316,7 +321,15 @@ export default function GraphView(props: GraphViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<Scene | null>(null);
   const { theme } = useTheme();
-  const [ready, setReady] = useState(false);
+  /**
+   * 0 until the scene exists, then the number of the scene this mount built:
+   * a rebuilt scene (the renderer was replaced) is a new number, so every
+   * effect that feeds the scene runs again for it.
+   */
+  const [ready, setReady] = useState(0);
+  const sceneCount = useRef(0);
+  /** The backend to start from. A WebGL context that stays lost moves it to "canvas". */
+  const [rendererKind, setRendererKind] = useState(props.renderer);
   /** Bumped when a saved layout has loaded, to merge the data into it. */
   const [layoutToken, setLayoutToken] = useState(0);
 
@@ -548,7 +561,7 @@ export default function GraphView(props: GraphViewProps) {
     const host = containerRef.current;
     if (!host) return;
 
-    const renderer = createRenderer(props.renderer);
+    const renderer = createRenderer(rendererKind);
     const canvas = renderer.canvas;
     canvas.style.position = "absolute";
     canvas.style.inset = "0";
@@ -684,6 +697,34 @@ export default function GraphView(props: GraphViewProps) {
         s.fitted = true;
       }
     }
+
+    /* ---- A WebGL context the browser takes away ---- */
+    // It happens on a GPU reset, a driver update, or waking from sleep, and the
+    // frame the canvas held goes with it (the canvas turns black). The browser
+    // gives the context back within moments when it can: draw again then.
+    // When it does not come back, Canvas 2D draws the graph instead.
+    let restoreWait: ReturnType<typeof setTimeout> | undefined;
+    renderer.onStateChange = (state) => {
+      clearTimeout(restoreWait);
+      restoreWait = undefined;
+      if (state === "restored") {
+        scene.dirty = true;
+        return;
+      }
+      const giveUp = () => {
+        // A hidden tab gets its context back when it is shown again; do not
+        // judge it before then.
+        if (typeof document !== "undefined" && document.hidden) {
+          restoreWait = setTimeout(giveUp, CONTEXT_RESTORE_WAIT_MS);
+          return;
+        }
+        console.warn(
+          `[graph] the ${renderer.kind} context did not come back; drawing with Canvas 2D`,
+        );
+        setRendererKind("canvas");
+      };
+      restoreWait = setTimeout(giveUp, CONTEXT_RESTORE_WAIT_MS);
+    };
 
     /* ---- Frame loop: ease toward the layout, then draw if anything changed ---- */
     const frame = (time: number) => {
@@ -1018,10 +1059,12 @@ export default function GraphView(props: GraphViewProps) {
     canvas.addEventListener("pointerleave", onPointerLeave);
     host.addEventListener("wheel", onWheel, { passive: false });
 
-    setReady(true);
+    setReady(++sceneCount.current);
 
     return () => {
       cancelAnimationFrame(scene.raf);
+      clearTimeout(restoreWait);
+      renderer.onStateChange = null;
       observer?.disconnect();
       if (!observer) globalThis.removeEventListener("resize", resize);
       canvas.removeEventListener("pointerdown", onPointerDown);
@@ -1047,11 +1090,12 @@ export default function GraphView(props: GraphViewProps) {
       }
       renderer.destroy();
       canvas.remove();
-      setReady(false);
+      setReady(0);
     };
-    // The renderer and layout options are read once, at mount.
+    // The layout options are read once, at mount. The scene is rebuilt only
+    // when the renderer has to be replaced.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [rendererKind]);
 
   /* ---------------------------------------------------------------- */
   /*  Saved layout: loaded per key before the first data merge         */

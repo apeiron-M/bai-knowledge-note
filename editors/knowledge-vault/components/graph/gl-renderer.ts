@@ -22,6 +22,7 @@ import type {
   GraphRenderer,
   RenderGraph,
   RendererKind,
+  RendererState,
   RenderView,
 } from "./renderer.js";
 
@@ -242,6 +243,7 @@ export class GlRenderer implements GraphRenderer {
   private dpr = 1;
   private readonly onLost: (e: Event) => void;
   private readonly onRestored: () => void;
+  onStateChange: ((state: RendererState) => void) | null = null;
 
   /** A WebGL renderer of this kind, or null when the browser cannot provide one. */
   static create(
@@ -267,7 +269,9 @@ export class GlRenderer implements GraphRenderer {
       kind === "webgl2" ? "webgl2" : "webgl",
       attrs,
     ) as Gl | null;
-    if (!gl) return null;
+    // A context can be handed over already lost (a GPU process that is
+    // restarting): the next backend draws, this one would show a black canvas.
+    if (!gl || gl.isContextLost()) return null;
     const instancing = GlRenderer.instancing(gl);
     if (!instancing) return null;
     return new GlRenderer(canvas, gl, kind, instancing);
@@ -311,12 +315,17 @@ export class GlRenderer implements GraphRenderer {
     this.onLost = (e) => {
       e.preventDefault();
       this.lost = true;
+      this.onStateChange?.("lost");
     };
     this.onRestored = () => {
       this.instancing = GlRenderer.instancing(this.gl) ?? this.instancing;
       this.res = this.createResources();
       this.lost = false;
       this.dirtyGraph = true;
+      // The restored context holds no frame, and the view draws only when
+      // something changed: without this the canvas stays black until the
+      // pointer next moves over it.
+      this.onStateChange?.("restored");
     };
     canvas.addEventListener("webglcontextlost", this.onLost);
     canvas.addEventListener("webglcontextrestored", this.onRestored);
