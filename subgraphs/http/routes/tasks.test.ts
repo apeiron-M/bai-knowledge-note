@@ -3,6 +3,10 @@ import type { RouteContext } from "@powerhousedao/shared/processors";
 import { createFakeReactorClient } from "../../../tests/helpers/fake-reactor-client.js";
 import type { HttpRouteDeps } from "../lib/deps.js";
 import { createClaimRoute } from "./tasks.js";
+import { installInstantTimers } from "../../../tests/helpers/instant-timers.js";
+
+// The read-back backs off for 1.55 s before it gives up; no test here needs the real wait.
+installInstantTimers();
 
 const ctx = {
   user: {

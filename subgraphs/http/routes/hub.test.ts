@@ -3,6 +3,10 @@ import type { RouteContext } from "@powerhousedao/shared/processors";
 import { createFakeReactorClient } from "../../../tests/helpers/fake-reactor-client.js";
 import type { HttpRouteDeps } from "../lib/deps.js";
 import { ensureHub } from "./hub.js";
+import { installInstantTimers } from "../../../tests/helpers/instant-timers.js";
+
+// The read-back backs off for 1.55 s before it gives up; no test here needs the real wait.
+installInstantTimers();
 
 const ctx = { user: { address: "0xabc", chainId: 1, networkId: "eip155", appKey: "did:key:z" }, params: {}, authEnabled: true, transport: { proto: "http", host: "h", prefix: "", baseUrl: "http://h" } } as unknown as RouteContext;
 
