@@ -69,7 +69,13 @@ export type AutomationLogger = {
 
 export type TensionAutomationDeps = {
   driveId: string;
-  client: Pick<IReactorClient, "get" | "execute" | "drives">;
+  /**
+   * Reads, the drive writes, and the write half for dispatching actions: the
+   * client's own `execute` is deprecated since Powerhouse 6.3.
+   */
+  client: Pick<IReactorClient, "get" | "drives"> & {
+    write: Pick<IReactorClient["write"], "execute">;
+  };
   log?: AutomationLogger;
   /** Injectable clock for tests. */
   now?: () => string;
@@ -201,6 +207,22 @@ export class TensionAutomation {
   }
 
   /**
+   * Dispatches the actions and waits until a read shows them, as the client's
+   * own `execute` did before it was deprecated.
+   */
+  private async execute(
+    documentId: string,
+    actions: Parameters<IReactorClient["write"]["execute"]>[2],
+  ): Promise<void> {
+    const write = await this.deps.client.write.execute(
+      documentId,
+      "main",
+      actions,
+    );
+    await write.readable;
+  }
+
+  /**
    * A CONTRADICTS edge landed. Returns the created tension's id, or null
    * when nothing was created (already covered, in flight, or failed).
    */
@@ -239,7 +261,7 @@ export class TensionAutomation {
       );
       const tensionId = created.header.id;
 
-      await this.deps.client.execute(tensionId, "main", [
+      await this.execute(tensionId, [
         tensionActions.createTension({
           title,
           description,
@@ -380,7 +402,7 @@ export class TensionAutomation {
           }
         ).global?.tensions;
         if (tensions?.some((t) => t.id === tensionId)) continue;
-        await this.deps.client.execute(mocId, "main", [
+        await this.execute(mocId, [
           mocActions.addTension({
             id: tensionId,
             description,

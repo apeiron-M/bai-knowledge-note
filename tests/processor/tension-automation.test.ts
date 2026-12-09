@@ -80,9 +80,12 @@ function fakeClient(opts: {
       if (moc) return { header: { id }, state: { global: { tensions: moc.tensions } } } as never;
       throw new Error(`fake: no document ${id}`);
     },
-    execute: async (documentId: string, branch: string, actions: Array<{ type: string; input: unknown }>) => {
-      calls.push({ kind: "execute", documentId, branch, types: actions.map((a) => a.type), inputs: actions.map((a) => a.input) });
-      return { header: { id: documentId } } as never;
+    write: {
+      // A write handle whose result can be read at once.
+      execute: (documentId: string, branch: string, actions: Array<{ type: string; input: unknown }>) => {
+        calls.push({ kind: "execute", documentId, branch, types: actions.map((a) => a.type), inputs: actions.map((a) => a.input) });
+        return Promise.resolve({ written: Promise.resolve(), readable: Promise.resolve(), document: () => Promise.resolve({ header: { id: documentId } }) }) as never;
+      },
     },
     drives: {
       addFile: async (driveId: string, document: { header: { id: string; name: string } }, parentFolder?: string) => {

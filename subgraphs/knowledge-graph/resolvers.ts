@@ -1,6 +1,6 @@
 import type { BaseSubgraph } from "@powerhousedao/reactor-api";
 import { GraphQLError } from "graphql";
-import { getDb, getQuery, getWritableDb, resolveCanonicalDriveId } from "./helpers/db.js";
+import { getDb, getQuery, getWritableDb, resolveCanonicalDriveId, readerOf } from "./helpers/db.js";
 import { reindexDrive } from "./helpers/reindex.js";
 import { backfillDriveSourceHistory } from "./helpers/source-history.js";
 import { loadDriveChangesForGraphQL, type ChangeArgs } from "./helpers/changes-scope.js";
@@ -293,12 +293,12 @@ export const getResolvers = (subgraph: BaseSubgraph): Record<string, unknown> =>
       },
 
       knowledgeGraphSourceTimeline: async (_: unknown, args: { driveId: string }) =>
-        loadSourceTimeline(subgraph.reactorClient, getQuery(subgraph, args.driveId), args.driveId, {
+        loadSourceTimeline(readerOf(subgraph), getQuery(subgraph, args.driveId), args.driveId, {
           store: sourceRowStore(() => getWritableDb(subgraph, args.driveId)),
         }),
 
       knowledgeGraphSources: async (_: unknown, args: { driveId: string }) => {
-        const { sources } = await loadPlacedSources(subgraph.reactorClient, getQuery(subgraph, args.driveId), args.driveId, {
+        const { sources } = await loadPlacedSources(readerOf(subgraph), getQuery(subgraph, args.driveId), args.driveId, {
           store: sourceRowStore(() => getWritableDb(subgraph, args.driveId)),
         });
         return sources.map(sourceListRow);
