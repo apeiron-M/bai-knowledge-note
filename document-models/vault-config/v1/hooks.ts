@@ -1,7 +1,3 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
   useDocumentById,
@@ -9,14 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type {
-  VaultConfigAction,
-  VaultConfigDocument,
-} from "document-models/vault-config/v1";
-import {
-  assertIsVaultConfigDocument,
-  isVaultConfigDocument,
-} from "./gen/document-schema.js";
+import type { VaultConfigAction, VaultConfigDocument } from "./names.js";
+import { assertIsVaultConfigDocument, isVaultConfigDocument } from "./names.js";
 
 /** Hook to get a VaultConfig document by its id */
 export function useVaultConfigDocumentById(

@@ -1,7 +1,3 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
   useDocumentById,
@@ -9,14 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type {
-  KnowledgeNoteAction,
-  KnowledgeNoteDocument,
-} from "document-models/knowledge-note/v2";
-import {
-  assertIsKnowledgeNoteDocument,
-  isKnowledgeNoteDocument,
-} from "./gen/document-schema.js";
+import type { KnowledgeNoteAction, KnowledgeNoteDocument } from "./names.js";
+import { assertIsKnowledgeNoteDocument, isKnowledgeNoteDocument } from "./names.js";
 
 /** Hook to get a KnowledgeNote document by its id */
 export function useKnowledgeNoteDocumentById(

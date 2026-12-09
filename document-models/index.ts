@@ -2,20 +2,35 @@
  * WARNING: DO NOT EDIT
  * This file is auto-generated and updated by codegen
  */
-export { Derivation as DerivationV1 } from "./derivation/v1/module.js";
-export { HealthReport as HealthReportV1 } from "./health-report/v1/module.js";
-export { KnowledgeNote as KnowledgeNoteV1 } from "./knowledge-note/v1/module.js";
-export { KnowledgeNote as KnowledgeNoteV2 } from "./knowledge-note/v2/module.js";
-export { Moc as MocV1 } from "./moc/v1/module.js";
-export { Observation as ObservationV1 } from "./observation/v1/module.js";
-export { PipelineQueue as PipelineQueueV1 } from "./pipeline-queue/v1/module.js";
-export { PipelineQueue as PipelineQueueV2 } from "./pipeline-queue/v2/module.js";
-export { ResearchClaim as ResearchClaimV1 } from "./research-claim/v1/module.js";
-export { ScopeOfWork as ScopeOfWorkV1 } from "./scope-of-work/v1/module.js";
-export { Source as SourceV1 } from "./source/v1/module.js";
-export { Source as SourceV2 } from "./source/v2/module.js";
-export { Tension as TensionV1 } from "./tension/v1/module.js";
+import * as codeFirstSource0 from "./derivation/index.js";
+import * as codeFirstSource1 from "./health-report/index.js";
+import * as codeFirstSource2 from "./knowledge-note/index.js";
+import * as codeFirstSource3 from "./moc/index.js";
+import * as codeFirstSource4 from "./observation/index.js";
+import * as codeFirstSource5 from "./pipeline-queue/index.js";
+import * as codeFirstSource6 from "./research-claim/index.js";
+import * as codeFirstSource7 from "./scope-of-work/index.js";
+import * as codeFirstSource8 from "./source/index.js";
+import * as codeFirstSource9 from "./tension/index.js";
+import * as codeFirstSource10 from "./vault-config/index.js";
+import * as codeFirstSource11 from "./work-breakdown-structure/index.js";
+
 export { upgradeManifests } from "./upgrade-manifests.js";
-export { VaultConfig as VaultConfigV1 } from "./vault-config/v1/module.js";
-export { VaultConfig as VaultConfigV2 } from "./vault-config/v2/module.js";
-export { WorkBreakdownStructure as WorkBreakdownStructureV1 } from "./work-breakdown-structure/v1/module.js";
+
+export const DerivationV1 = codeFirstSource0.Derivation;
+export const HealthReportV1 = codeFirstSource1.HealthReport;
+export const KnowledgeNoteV2 = codeFirstSource2.KnowledgeNote;
+export const KnowledgeNoteV1 = codeFirstSource2.KnowledgeNoteV1;
+export const MocV1 = codeFirstSource3.Moc;
+export const ObservationV1 = codeFirstSource4.Observation;
+export const PipelineQueueV2 = codeFirstSource5.PipelineQueue;
+export const PipelineQueueV1 = codeFirstSource5.PipelineQueueV1;
+export const ResearchClaimV1 = codeFirstSource6.ResearchClaim;
+export const ScopeOfWorkV1 = codeFirstSource7.ScopeOfWork;
+export const SourceV2 = codeFirstSource8.Source;
+export const SourceV1 = codeFirstSource8.SourceV1;
+export const TensionV1 = codeFirstSource9.Tension;
+export const VaultConfigV2 = codeFirstSource10.VaultConfig;
+export const VaultConfigV1 = codeFirstSource10.VaultConfigV1;
+export const WorkBreakdownStructureV1 =
+  codeFirstSource11.WorkBreakdownStructure;

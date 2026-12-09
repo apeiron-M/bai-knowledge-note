@@ -22,7 +22,7 @@ import {
   rawRoadmap,
   state,
 } from "./reducer-test-helpers.js";
-import { percentageProgress } from "../src/reducers/progress.js";
+import { percentageProgress } from "../reducers/progress.js";
 
 /** A roadmap with one milestone, one project and two free deliverables. */
 const base = () =>

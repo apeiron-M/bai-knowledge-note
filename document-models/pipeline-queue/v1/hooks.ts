@@ -1,7 +1,3 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
   useDocumentById,
@@ -9,14 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type {
-  PipelineQueueAction,
-  PipelineQueueDocument,
-} from "document-models/pipeline-queue/v1";
-import {
-  assertIsPipelineQueueDocument,
-  isPipelineQueueDocument,
-} from "./gen/document-schema.js";
+import type { PipelineQueueAction, PipelineQueueDocument } from "./names.js";
+import { assertIsPipelineQueueDocument, isPipelineQueueDocument } from "./names.js";
 
 /** Hook to get a PipelineQueue document by its id */
 export function usePipelineQueueDocumentById(

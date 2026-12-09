@@ -3,8 +3,8 @@
  * This file is auto-generated and updated by codegen
  */
 import type { Action, PHDocument, UpgradeTransition } from "document-model";
-import type { SourcePHState as StateV1 } from "document-models/source/v1";
-import type { SourcePHState as StateV2 } from "document-models/source/v2";
+import type { SourcePHState as StateV1 } from "../v1/names.js";
+import type { SourcePHState as StateV2 } from "../v2/names.js";
 
 const addedGlobalFields = {
   attachments: [],

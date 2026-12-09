@@ -1,7 +1,3 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
   useDocumentById,
@@ -9,14 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type {
-  TensionAction,
-  TensionDocument,
-} from "document-models/tension/v1";
-import {
-  assertIsTensionDocument,
-  isTensionDocument,
-} from "./gen/document-schema.js";
+import type { TensionAction, TensionDocument } from "./names.js";
+import { assertIsTensionDocument, isTensionDocument } from "./names.js";
 
 /** Hook to get a Tension document by its id */
 export function useTensionDocumentById(

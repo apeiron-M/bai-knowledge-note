@@ -1,15 +1,15 @@
-import * as knowledgeNote from "../../../../document-models/knowledge-note/v2/gen/schema/zod.js";
-import * as moc from "../../../../document-models/moc/v1/gen/schema/zod.js";
-import * as source from "../../../../document-models/source/v2/gen/schema/zod.js";
-import * as pipelineQueue from "../../../../document-models/pipeline-queue/v2/gen/schema/zod.js";
-import * as healthReport from "../../../../document-models/health-report/v1/gen/schema/zod.js";
-import * as vaultConfig from "../../../../document-models/vault-config/v2/gen/schema/zod.js";
-import * as observation from "../../../../document-models/observation/v1/gen/schema/zod.js";
-import * as tension from "../../../../document-models/tension/v1/gen/schema/zod.js";
-import * as researchClaim from "../../../../document-models/research-claim/v1/gen/schema/zod.js";
-import * as derivation from "../../../../document-models/derivation/v1/gen/schema/zod.js";
-import * as scopeOfWork from "../../../../document-models/scope-of-work/v1/gen/schema/zod.js";
-import * as wbs from "../../../../document-models/work-breakdown-structure/v1/gen/schema/zod.js";
+import * as knowledgeNote from "../../../../document-models/knowledge-note/v2/schema.js";
+import * as moc from "../../../../document-models/moc/v1/schema.js";
+import * as source from "../../../../document-models/source/v2/schema.js";
+import * as pipelineQueue from "../../../../document-models/pipeline-queue/v2/schema.js";
+import * as healthReport from "../../../../document-models/health-report/v1/schema.js";
+import * as vaultConfig from "../../../../document-models/vault-config/v2/schema.js";
+import * as observation from "../../../../document-models/observation/v1/schema.js";
+import * as tension from "../../../../document-models/tension/v1/schema.js";
+import * as researchClaim from "../../../../document-models/research-claim/v1/schema.js";
+import * as derivation from "../../../../document-models/derivation/v1/schema.js";
+import * as scopeOfWork from "../../../../document-models/scope-of-work/v1/schema.js";
+import * as wbs from "../../../../document-models/work-breakdown-structure/v1/schema.js";
 
 type SchemaFactory = () => {
   safeParse: (input: unknown) => {

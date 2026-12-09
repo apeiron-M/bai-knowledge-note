@@ -8,9 +8,9 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: [
-        "document-models/**/src/reducers/**",
         "document-models/**/v*/modules/**",
-        "document-models/**/src/tree-utils.ts",
+        "document-models/**/v*/reducers/**",
+        "document-models/**/v*/tree-utils.ts",
         "subgraphs/convert/lib/**",
         "subgraphs/http/lib/**",
         "pieces/**/lib/**",

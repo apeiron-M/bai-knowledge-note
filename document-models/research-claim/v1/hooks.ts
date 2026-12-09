@@ -1,7 +1,3 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
   useDocumentById,
@@ -9,14 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type {
-  ResearchClaimAction,
-  ResearchClaimDocument,
-} from "document-models/research-claim/v1";
-import {
-  assertIsResearchClaimDocument,
-  isResearchClaimDocument,
-} from "./gen/document-schema.js";
+import type { ResearchClaimAction, ResearchClaimDocument } from "./names.js";
+import { assertIsResearchClaimDocument, isResearchClaimDocument } from "./names.js";
 
 /** Hook to get a ResearchClaim document by its id */
 export function useResearchClaimDocumentById(

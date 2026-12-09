@@ -112,7 +112,7 @@ describe("proposal checks", () => {
   it("mirrors the v2 NoteType enum", async () => {
     const { z } = await import("zod");
     void z;
-    const zod = await import("../../../document-models/knowledge-note/v2/gen/schema/zod.js");
+    const zod = await import("../../../document-models/knowledge-note/v2/schema.js");
     expect([...NOTE_TYPES].sort()).toEqual([...(zod as { NoteTypeSchema: { options: string[] } }).NoteTypeSchema.options].sort());
   });
 });

@@ -1,7 +1,3 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
   useDocumentById,
@@ -9,14 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type {
-  DerivationAction,
-  DerivationDocument,
-} from "document-models/derivation/v1";
-import {
-  assertIsDerivationDocument,
-  isDerivationDocument,
-} from "./gen/document-schema.js";
+import type { DerivationAction, DerivationDocument } from "./names.js";
+import { assertIsDerivationDocument, isDerivationDocument } from "./names.js";
 
 /** Hook to get a Derivation document by its id */
 export function useDerivationDocumentById(

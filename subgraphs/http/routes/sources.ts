@@ -1,5 +1,5 @@
 import type { PHDocument } from "document-model";
-import { SourceTypeSchema } from "../../../document-models/source/v1/gen/schema/zod.js";
+import { SourceTypeSchema } from "../../../document-models/source/v1/schema.js";
 import type { RouteContext } from "@powerhousedao/shared/processors";
 import { canonicalForWrite, requireUser } from "../lib/authorize.js";
 import type { HttpRouteDeps } from "../lib/deps.js";

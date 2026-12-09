@@ -3,14 +3,8 @@ import {
   reducer,
   utils,
 } from "document-models/scope-of-work/v1";
-import type {
-  Deliverable,
-  DeliverablesSet,
-  Milestone,
-  Project,
-  Roadmap,
-} from "../gen/schema/types.js";
-import { percentageProgress } from "../src/reducers/progress.js";
+import type { Deliverable, DeliverablesSet, Milestone, Project, Roadmap } from "../schema.js";
+import { percentageProgress } from "../reducers/progress.js";
 
 export type Doc = ReturnType<typeof utils.createDocument>;
 export type Action = Parameters<typeof reducer>[1];
