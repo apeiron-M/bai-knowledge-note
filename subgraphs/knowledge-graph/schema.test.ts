@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildASTSchema, concatAST, parse } from "graphql";
-import { schema } from "./schema.js";
+import { buildASTSchema } from "graphql";
+import { knowledgeGraphDocument, RESOLVED_COORDINATES } from "./entries.js";
+import { getResolvers } from "./resolvers.js";
 
-/** The subgraph's SDL only extends Query and Mutation; the gateway supplies the roots. */
+/** The schema the subgraph's entries compile to: what both hosts serve. */
 function build() {
-  return buildASTSchema(concatAST([parse("type Query { _: Boolean } type Mutation { _: Boolean }"), schema]));
+  return buildASTSchema(knowledgeGraphDocument());
 }
 
 describe("knowledgeGraph schema", () => {
@@ -64,5 +65,19 @@ describe("knowledgeGraph schema", () => {
     expect(fields("KnowledgeGraphChangeScope")).toEqual(["moc", "topic", "documentIds", "q", "types", "areas", "source", "resolved"]);
     expect(fields("KnowledgeGraphChangeResolvedScope")).toEqual(["kind", "id", "title", "query", "hits", "areas", "unknown", "match", "sources"]);
     expect(fields("KnowledgeGraphThenVsNow")).toEqual(["then", "now", "unchanged"]);
+  });
+
+  it("resolves every root field and computed field through the resolver map", () => {
+    const map = getResolvers({} as never) as Record<string, Record<string, unknown>>;
+    const inMap = Object.entries(map).flatMap(([type, fields]) => Object.keys(fields).map((field) => `${type}.${field}`));
+    // Both ways: an entry without a function would throw when queried, and a
+    // function without an entry would never be served.
+    expect([...RESOLVED_COORDINATES].sort()).toEqual(inMap.sort());
+    const built = build();
+    const roots = [
+      ...Object.keys(built.getQueryType()?.getFields() ?? {}).map((f) => `Query.${f}`),
+      ...Object.keys(built.getMutationType()?.getFields() ?? {}).map((f) => `Mutation.${f}`),
+    ];
+    for (const root of roots) expect(RESOLVED_COORDINATES).toContain(root);
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Resolve the URL of the package's `knowledgeGraph` subgraph for the
+ * Resolve the URL of the package's `knowledge-graph` subgraph for the
  * current Connect host. Used by `useGraphSearch` and `ActivityView`, both
  * of which talk directly to the switchboard via plain fetch (no apollo
  * client wrapping).
@@ -20,7 +20,7 @@
 import { connectSwitchboardOrigin } from "./connect-client-mode.js";
 import { getHostConfig } from "./host-config.js";
 
-const SUBGRAPH_PATH = "/graphql/knowledgeGraph";
+const SUBGRAPH_PATH = "/graphql/knowledge-graph";
 
 const DOMAIN_MAP: Record<string, string> = {
   "connect-dev.powerhouse.xyz": "https://switchboard-dev.powerhouse.xyz",

@@ -1,13 +1,26 @@
-import { BaseSubgraph } from "@powerhousedao/reactor-api";
-import type { DocumentNode } from "graphql";
-import { schema } from "./schema.js";
-import { getResolvers } from "./resolvers.js";
+import {
+  Subgraph,
+  type SchemaBuilder,
+  type SubgraphSchemaEntry,
+} from "@powerhousedao/reactor-api";
+import { knowledgeGraphEntries } from "./entries.js";
 
-export class KnowledgeGraphSubgraph extends BaseSubgraph {
-  name = "knowledgeGraph";
-  typeDefs: DocumentNode = schema;
-  resolvers = getResolvers(this);
+/**
+ * The vault's graph queries on the Switchboard, at /graphql/knowledge-graph.
+ *
+ * The schema is in entries.ts and the resolvers are in resolvers.ts, so the
+ * in-page vault (browser/knowledge-graph.ts) serves the same subgraph without
+ * this class, which needs the server's `Subgraph` base.
+ */
+export class KnowledgeGraphSubgraph extends Subgraph {
+  static override readonly subgraphName = "knowledge-graph";
   additionalContextFields = {};
   async onSetup() {}
   async onDisconnect() {}
+
+  static override getSchema(
+    schema: SchemaBuilder<KnowledgeGraphSubgraph>,
+  ): readonly SubgraphSchemaEntry<KnowledgeGraphSubgraph>[] {
+    return knowledgeGraphEntries(schema);
+  }
 }

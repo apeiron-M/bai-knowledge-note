@@ -158,7 +158,7 @@ describe("executeTool", () => {
     const r = await executeTool("search_vault", { query: "audit trails" }, CTX);
     expect(r.ok).toBe(true);
     const { url, body } = requestAt(0);
-    expect(url).toContain("/graphql/knowledgeGraph");
+    expect(url).toContain("/graphql/knowledge-graph");
     // The text is read for the top hits to answer from; topics, a resolver
     // per row, never are.
     expect(body.query).toMatch(/node \{[^}]*\bcontent\b/);
@@ -1036,7 +1036,7 @@ describe("recent_changes — every document in the vault by last edit", () => {
     // The listing itself was fetched once: the second call reused it and
     // only asked for the rows' last operations.
     const urls = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.map((c) => (c as [string])[0]);
-    expect(urls.filter((u) => u.includes("/graphql/knowledgeGraph"))).toHaveLength(1);
+    expect(urls.filter((u) => u.includes("/graphql/knowledge-graph"))).toHaveLength(1);
   });
 
   it("keeps the row when its last operation cannot be fetched", async () => {
