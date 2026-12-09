@@ -1,5 +1,10 @@
 @AGENTS.md
 
+Last checked against Powerhouse 6.3.0-dev.20 (2026-12-09). Three sections
+describe how the stack itself behaves and need a new check after a stack bump:
+what the local Switchboard loads from source, Connect's client modes, and
+PGlite's planner statistics.
+
 ## Claude Code
 
 - reactor-mcp tools are named `mcp__reactor-mcp__<tool>`.
@@ -18,7 +23,7 @@
 
 **Scope: your local machine only.** bun is the *development* toolchain — installing dependencies and running scripts here. **The remote runtime is node**: the published package is consumed by a node Switchboard, which is what the `"node"` conditions in `exports` are for. Concretely:
 
-- ❌ **Do not rewrite `node ...` invocations inside `package.json` scripts.** `build`, `prepack` and `vetra` shell out to `node` deliberately — they run in build, publish and deploy contexts that must stay node. The `npx dpdm` in `check-circular-imports` stays too. Leave all of them alone.
+- ❌ **Do not rewrite `node ...` invocations inside `package.json` scripts.** `build`, `prepack` and `graph-worker` call `node scripts/…` deliberately — they run in build and publish contexts that must stay node. The `npx dpdm` in `check-circular-imports` stays too. Leave all of them alone.
 - ❌ **Do not use bun-only APIs (`Bun.*`, `bun:*` imports) in anything that ships in `dist/`.** Processors, subgraphs, document models and editors all execute under node on the remote Switchboard — a `Bun.file()` that works locally is a production crash.
 - ✅ **Do use bun for** `bun install`, `bun run tsc|lint:fix|test`, `bun add`, and local scratch scripts.
 
@@ -28,22 +33,42 @@ The npm/pnpm/yarn install-and-run commands are blocked by a `deny` rule in `.cla
 
 `ph use dev` and the other `ph-cli` commands already shell out to bun on their own — let them.
 
-## ⚠️ Subgraph changes need `bun run build` — `ph vetra --watch` does not cover them
+**The installed Powerhouse docs write `npm run <script>` and `npx <cli>`.** `AGENTS.md` says to follow those docs where this repo differs; that covers how the stack works, not the package manager. Run the same script with `bun run` / `bunx`.
 
-The Switchboard loads this package's subgraphs through `package.json`'s
-`exports["./subgraphs"]`, which points at **`dist/node/subgraphs/index.mjs`** —
-built output, not source. Vetra's watcher rebuilds document models and editors
-on save, but a change under `subgraphs/` (a new query, a resolver fix, a guard)
-is invisible to the running Switchboard until you:
+## ⚠️ The local Switchboard loads subgraphs from source — `dist/` is what gets published
 
-1. `bun run build`
-2. restart the Switchboard (`ph vetra`)
+`bun run vetra` starts the Switchboard in dev mode (`defaultVerb: "dev"` in
+`hosts/vetra/host.js`). In that mode it loads this project's
+`document-models/`, `subgraphs/` and `processors/` from source through Vite and
+watches them, so a saved change is served without a build and without a
+restart. Older stacks loaded subgraphs from `dist/` and needed both; that rule
+no longer applies locally.
 
-Forgetting this is silent: the old subgraph keeps serving, `tsc` and tests
-pass against the new source, and nothing says the two disagree. It has bitten
-this project twice — a new subgraph "wouldn't register", and an authorization
-wrapper "stopped working" — and both were the same cause. If a subgraph change
-seems to have no effect, check `dist/` before debugging the code.
+Run on 6.3.0-dev.19 and again on 6.3.0-dev.20 with a subgraph: a change to
+`subgraphs/http/index.ts` was served about 5 s after the save, and the
+Switchboard logged `Replaced /graphql/http subgraph`.
+
+- **The route answers 404 for a second or two while it is replaced.** A request
+  in that window fails; the subgraph is not gone.
+- **A file that fails to load does not replace anything.** The loader reports
+  the error in the Switchboard log and the last version that loaded keeps
+  serving. If a change seems to have no effect, read the log for the load error
+  before debugging the code.
+
+Only the subgraph reload was run. The second point and the watcher for
+`processors/` come from reading the loader
+(`@powerhousedao/reactor-api`, `dist/src/packages/vite-loader.mjs`).
+
+`bun run build` is still needed for whatever reads `dist/`:
+
+- **The published package.** A deployed Switchboard loads it through
+  `package.json`'s `exports` (`./subgraphs` is `dist/node/subgraphs/index.mjs`).
+  `ph publish` builds in `prepublishOnly`, and `prepack` runs
+  `scripts/check-server-build.mjs`.
+- **`scripts/audit-replay-drift.mjs`**, which replays through
+  `dist/node/document-models`.
+- **The piece** in `pieces/`: `pieces/index.ts` names its module as
+  `dist/node/pieces/knowledge-vault/index.mjs`.
 
 ## ⚠️ The browser vault (`browser/`) is for knowledge-vault-landing only
 
@@ -73,9 +98,11 @@ site's **Try on web** (`../knowledge-vault-landing`). Nothing else runs it:
 
 ## ⚠️ Test the vault in Connect's replicating mode too — Vetra Studio runs the other one
 
-Vetra Studio runs Connect as a remote client (`reactorClient: "remote"` in
-`powerhouse.config.json`), and there the vault's remote-first layer
-(`editors/knowledge-vault/lib/remote-first.ts`) stands down.
+Vetra Studio runs Connect as a remote client, and there the vault's
+remote-first layer (`editors/knowledge-vault/lib/remote-first.ts`) stands down.
+The mode is no longer a `reactorClient` setting in `powerhouse.config.json`: it
+follows from the host's `reactor.backends`. `hosts/vetra/host.js` gives Studio
+one `remote` backend, and the table in `hosts/README.md` lists every case.
 knowledge-vault.vetra.io runs Connect replicating (`in-process`/`worker`):
 there that layer sends the vault's reads and writes to the Switchboard
 through a proxy over Connect's client. A Connect upgrade that changes which
@@ -93,7 +120,8 @@ nowhere.
 - By hand after a stack bump: open the vault in Studio with
   `?reactorClient=in-process`, open a source and a note, edit one, reload, and
   check the edit stayed; `?reactorClient=remote` switches back. The console
-  line `[RemoteFirst] Sync channel … neutralised` confirms the mode.
+  line `[RemoteFirst] Sync channel … neutralised` confirms the mode. The
+  parameter still selects the client on 6.3.0-dev.20.
 
 ## ⚠️ On a phone the sidebar is a drawer: keep a view's top row clear of its button
 
@@ -111,7 +139,8 @@ sheet's margins). `VaultShell.drawer.test.tsx` covers the drawer.
 ## ⚠️ PGlite stores never get planner statistics — run `ANALYZE` after big growth
 
 PGlite has no autovacuum, and the stack's store maintenance runs `VACUUM` and
-`CHECKPOINT` but never `ANALYZE` (6.2.3-dev.90), so `.ph/reactor-storage` and
+`CHECKPOINT` but never `ANALYZE` (found on 6.2.3-dev.90, still so on
+6.3.0-dev.20), so `.ph/reactor-storage` and
 `.ph/read-storage` plan every query from Postgres defaults. On 2026-11-02 that
 made the sync outbox rebuild after each restart take ~350 s at 100% of the
 reactor store's thread — every read and write waited — where 6 s was enough

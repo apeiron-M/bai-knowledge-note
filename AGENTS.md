@@ -9,3 +9,11 @@ Read that path directly with your file tool; searches skip `node_modules`. If th
 <!-- powerhouse:end -->
 
 ## Project notes
+
+- This project's own rules are in `CLAUDE.md`, in this folder: the toolchain,
+  what the local Switchboard loads from source, the browser vault, the
+  knowledge-graph subgraph, and how to version a document model. Read it as
+  well, whichever agent you are.
+- Use bun here. The Powerhouse docs write `npm run <script>` and `npx <cli>`;
+  run `bun run <script>` and `bunx <cli>` instead. `bun.lock` is the only
+  lockfile.
