@@ -201,9 +201,17 @@ resolver bodies into the class, which is why this subgraph was converted by
 hand around its schema translation.
 
 The route was `/graphql/knowledgeGraph` up to 1.0.54-dev.64. A `Subgraph`
-class's name is its route and must be kebab-case, so the old route is gone: a
-client and a Switchboard on different sides of that version do not find each
-other's graph queries. The fields on the supergraph (`/graphql`) did not change.
+class's name is its route and must be kebab-case, so the old route is gone
+from the Switchboard. The fields on the supergraph (`/graphql`) did not change.
+
+An editor and a Switchboard do not always run the same package version (the
+desktop app against a cloud vault, a tab open across a deployment), so **every
+request to the subgraph goes through `fetchKnowledgeGraph`**
+(`editors/shared/knowledge-graph-route.ts`): it retries a 404 on the other
+route and remembers which one answered. A plain `fetch` of
+`resolveKnowledgeGraphEndpoint()` works only against a Switchboard on this
+side of the rename. An editor built before the rename has no such fallback and
+loses its graph queries against an upgraded Switchboard until it is updated.
 
 ## ⚠️ Versioning a document model (breaking state changes)
 

@@ -19,8 +19,9 @@
 
 import { connectSwitchboardOrigin } from "./connect-client-mode.js";
 import { getHostConfig } from "./host-config.js";
+import { KNOWLEDGE_GRAPH_ROUTE } from "./knowledge-graph-route.js";
 
-const SUBGRAPH_PATH = "/graphql/knowledge-graph";
+const SUBGRAPH_PATH = KNOWLEDGE_GRAPH_ROUTE;
 
 const DOMAIN_MAP: Record<string, string> = {
   "connect-dev.powerhouse.xyz": "https://switchboard-dev.powerhouse.xyz",

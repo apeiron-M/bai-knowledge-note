@@ -1,4 +1,5 @@
 import { authHeaders } from "../../shared/authed-fetch.js";
+import { fetchKnowledgeGraph } from "../../shared/knowledge-graph-route.js";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useSelectedDriveId } from "@powerhousedao/reactor-browser";
 import { resolveKnowledgeGraphEndpoint } from "./subgraph-endpoint.js";
@@ -36,7 +37,7 @@ async function graphqlFetch<T>(
   signal?: AbortSignal,
 ): Promise<T | null> {
   try {
-    const res = await fetch(endpoint, {
+    const res = await fetchKnowledgeGraph(endpoint, {
       method: "POST",
       headers: await authHeaders(),
       body: JSON.stringify({ query, variables }),

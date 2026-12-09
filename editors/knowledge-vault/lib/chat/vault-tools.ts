@@ -22,6 +22,7 @@
  * Every tool returns a one-line `summary` for the reading trail in the UI.
  */
 import { authHeaders } from "../../../shared/authed-fetch.js";
+import { fetchKnowledgeGraph } from "../../../shared/knowledge-graph-route.js";
 import {
   resolveKnowledgeGraphEndpoint,
   resolveReactorEndpoint,
@@ -741,7 +742,7 @@ async function gql<T>(
 ): Promise<GqlOutcome<T>> {
   let res: Response;
   try {
-    res = await fetch(endpoint, {
+    res = await fetchKnowledgeGraph(endpoint, {
       method: "POST",
       headers: await authHeaders(),
       body: JSON.stringify({ query, variables }),

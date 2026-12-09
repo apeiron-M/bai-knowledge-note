@@ -1,4 +1,5 @@
 import { authHeaders } from "../../shared/authed-fetch.js";
+import { fetchKnowledgeGraph } from "../../shared/knowledge-graph-route.js";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   setSelectedNode,
@@ -156,7 +157,7 @@ async function fetchActivity(
   limit: number,
 ): Promise<OperationRecord[]> {
   try {
-    const res = await fetch(resolveKnowledgeGraphEndpoint(), {
+    const res = await fetchKnowledgeGraph(resolveKnowledgeGraphEndpoint(), {
       method: "POST",
       headers: await authHeaders(),
       body: JSON.stringify({

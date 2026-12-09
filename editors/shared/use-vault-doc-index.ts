@@ -35,6 +35,7 @@
  *    it. Without this the titles a picker shows were fixed at mount.
  */
 import { authHeaders } from "./authed-fetch.js";
+import { fetchKnowledgeGraph } from "./knowledge-graph-route.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSelectedDriveId } from "@powerhousedao/reactor-browser";
 import {
@@ -74,7 +75,7 @@ const EMPTY_BY_ID: Map<string, VaultDocSummary> = new Map();
 
 async function fetchIndex(driveId: string): Promise<IndexData> {
   const [graphRes, treeRes]: [unknown, unknown] = await Promise.all([
-    fetch(resolveKnowledgeGraphEndpoint(), {
+    fetchKnowledgeGraph(resolveKnowledgeGraphEndpoint(), {
       method: "POST",
       headers: await authHeaders(),
       body: JSON.stringify({
