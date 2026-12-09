@@ -1,5 +1,4 @@
 import type { IHttpScope } from "@powerhousedao/shared/processors";
-import type { ConvertSubgraph } from "./index.js";
 import { createCancelRoute } from "./routes/cancel.js";
 import { createConvertRoute, DEFAULT_MAX_UPLOAD_BYTES } from "./routes/convert.js";
 import { createHealthRoute } from "./routes/health.js";
@@ -73,7 +72,7 @@ export function registerConvertRoutes(
  * established, and it must return an object (even an empty one) for its
  * children to resolve.
  */
-export function getResolvers(subgraph: ConvertSubgraph) {
+export function getResolvers(subgraph: { routeDeps: ConvertRouteDeps }) {
   return {
     Query: {
       convert: () => ({}),

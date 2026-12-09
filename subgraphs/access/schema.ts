@@ -55,7 +55,7 @@ export const schema: DocumentNode = gql`
     documentsWithOwnGrants: Int!
   }
 
-  extend type Query {
+  type Query {
     """
     Every grant, protection and operation restriction in a drive, in one call.
     Requires ADMIN of the drive: it publishes the whole access list.
