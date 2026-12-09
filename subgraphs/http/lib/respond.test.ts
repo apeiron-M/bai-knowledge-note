@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { HttpError, jsonError } from "./respond.js";
 
 async function body(response: Response) {
@@ -37,6 +37,19 @@ describe("jsonError", () => {
     const res = jsonError(err);
     expect(res.status).toBe(403);
     expect((await body(res)).code).toBe("FORBIDDEN");
+  });
+
+  it("answers an abandoned request quietly: 499, and no error in the log", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // The reactor's own report of an aborted signal, and a fetch's.
+    const aborted = [new Error("Operation aborted"), Object.assign(new Error("This operation was aborted"), { name: "AbortError" })];
+    for (const error of aborted) {
+      const res = jsonError(error);
+      expect(res.status).toBe(499);
+      expect((await body(res)).code).toBe("ABORTED");
+    }
+    expect(logged).not.toHaveBeenCalled();
+    logged.mockRestore();
   });
 
   it("maps anything else to 500 without echoing the message", async () => {
