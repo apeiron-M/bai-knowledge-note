@@ -500,10 +500,33 @@ export class ForceLayout {
       this.link(alpha);
       this.center();
       this.pull(alpha);
+      for (let i = 0; i < this.n; i++) this.holdInPlace(i);
       this.collide();
     }
     const { n } = this;
     for (let i = 0; i < n; i++) this.integrate(i);
+  }
+
+  /**
+   * A held node (fx/fy) collides where it is held.
+   *
+   * collide works on predicted positions, x + vx. A held node's velocity at
+   * that point is whatever this step's forces added to it, and they are thrown
+   * away when positions are integrated: it goes to fx/fy. But a node dragged
+   * away from what it is linked to has the whole stretch of its springs in vx,
+   * so its collision body sat hundreds of units from where it is drawn, toward
+   * its neighbours, and stayed there for as long as it was held: the crowd
+   * made way around a spot behind the pointer and not under it. d3-force does
+   * the same; this is the one place the layout departs from it.
+   *
+   * The velocity that takes the node to fx/fy is its true one for this step,
+   * which also puts a moving node's collision body where the pointer is now
+   * and not where it was a step ago.
+   */
+  private holdInPlace(i: number): void {
+    const { x, y, vx, vy, fx, fy } = this;
+    if (!Number.isNaN(fx[i])) vx[i] = fx[i] - x[i];
+    if (!Number.isNaN(fy[i])) vy[i] = fy[i] - y[i];
   }
 
   private integrate(i: number): void {
@@ -777,6 +800,7 @@ export class ForceLayout {
       vx[i] += (this.centerX - x[i]) * s * alpha;
       vy[i] += (this.centerY - y[i]) * s * alpha;
     }
+    for (let k = 0; k < count; k++) this.holdInPlace(list[k]);
     for (let it = 0; it < this.collideIterations; it++) {
       tree.build(list, count, x, y, vx, vy);
       tree.accumulateReach(this.radius, this.collidePadding);

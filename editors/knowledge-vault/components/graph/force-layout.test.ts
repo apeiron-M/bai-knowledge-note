@@ -59,6 +59,15 @@ function d3Sim(
     .force("center", forceCenter<D3Node>(400, 300))
     .force("x", forceX<D3Node>(400).strength(0.06))
     .force("y", forceY<D3Node>(300).strength(0.06))
+    // The one place ForceLayout departs from d3: a held node collides where it
+    // is held (ForceLayout.holdInPlace). The reference does the same here, so
+    // every other number can still be compared exactly.
+    .force("hold", () => {
+      for (const node of nodes) {
+        if (node.fx != null) node.vx = node.fx - (node.x ?? 0);
+        if (node.fy != null) node.vy = node.fy - (node.y ?? 0);
+      }
+    })
     .force(
       "collide",
       forceCollide<D3Node>()
@@ -137,7 +146,7 @@ describe("ForceLayout matches d3-force", () => {
     expect(ours.alpha).toBeCloseTo(sim.alpha(), 12);
   });
 
-  it("holds fixed nodes and follows alphaTarget, as d3 does", () => {
+  it("holds fixed nodes and follows alphaTarget, as d3 does (with the hold step)", () => {
     const n = 120;
     const g = makeGraph(n, 11);
     const { sim, nodes } = d3Sim(n, new Map(), g);
@@ -160,6 +169,68 @@ describe("ForceLayout matches d3-force", () => {
     expect(ours.y[3]).toBe(-45);
     expect(maxDiff(ours, nodes)).toBeLessThan(1e-6);
     expect(ours.alpha).toBeCloseTo(sim.alpha(), 12);
+  });
+
+  it("collides a held node where it is held, not where its links pull it", () => {
+    // Node 0 is held at the origin and linked to an anchor 1,500 units to its
+    // left. The anchor has twenty links of its own, so nearly all of that
+    // spring's pull lands on node 0: about a hundred units a step, leftwards.
+    // Node 22 is free and overlaps node 0 on its right.
+    const leaves = 20;
+    const n = 2 + leaves + 1;
+    const free = n - 1;
+    const f = new ForceLayout();
+    f.resize(n);
+    f.radius[0] = 40;
+    f.x[0] = 0;
+    f.y[0] = 0;
+    f.radius[1] = 30;
+    f.x[1] = -1500;
+    f.y[1] = 0;
+    for (let k = 0; k < leaves; k++) {
+      const i = 2 + k;
+      f.radius[i] = 10;
+      f.x[i] = -1500 + 200 * Math.cos((k / leaves) * 2 * Math.PI);
+      f.y[i] = 200 * Math.sin((k / leaves) * 2 * Math.PI);
+    }
+    f.radius[free] = 10;
+    f.x[free] = 40;
+    f.y[free] = 5;
+    f.setLinks(
+      Uint32Array.from([0, ...Array.from({ length: leaves }, () => 1)]),
+      Uint32Array.from([1, ...Array.from({ length: leaves }, (_, k) => 2 + k)]),
+      Float64Array.from({ length: 1 + leaves }, () => 95),
+    );
+    // Leave only charge, the springs and collide at work: centre the layout on
+    // the nodes as they are, and switch the pull toward the centre off.
+    let cx = 0;
+    let cy = 0;
+    for (let i = 0; i < n; i++) {
+      cx += f.x[i] / n;
+      cy += f.y[i] / n;
+    }
+    f.centerX = cx;
+    f.centerY = cy;
+    f.pullStrength = 0;
+    f.initialize();
+    for (let i = 0; i < free; i++) {
+      f.fx[i] = f.x[i];
+      f.fy[i] = f.y[i];
+    }
+    f.alpha = 0.3;
+    f.alphaTarget = 0.3;
+
+    const touching = f.radius[0] + f.radius[free] + f.collidePadding;
+    expect(Math.hypot(f.x[free], f.y[free])).toBeLessThan(touching - 15);
+    for (let t = 0; t < 3; t++) f.tick();
+
+    expect(f.x[0]).toBe(0);
+    expect(f.y[0]).toBe(0);
+    // Pushed out from under the held node, to the right. With node 0's
+    // collision body a hundred units to the left (where its spring pulls it),
+    // nothing pushes node 22 but the faint charge, and it stays underneath.
+    expect(f.x[free]).toBeGreaterThan(40);
+    expect(Math.hypot(f.x[free], f.y[free])).toBeGreaterThan(touching - 3);
   });
 
   it("lays out a large graph as d3 does when it walks nodes in space order", { timeout: 60_000 }, () => {
