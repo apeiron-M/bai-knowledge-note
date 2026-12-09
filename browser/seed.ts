@@ -215,7 +215,7 @@ export async function seedSkeleton(
   );
   const driveId = drive.header.id;
   const docs = writableDocuments(models, seed).filter(({ doc }) => SKELETON_TYPES.has(doc.documentType));
-  await client.executeBatch({ jobs: placementJobs(seed, docs, driveId, true) }, signal);
+  await (await client.write.executeBatch({ jobs: placementJobs(seed, docs, driveId, true) }, signal)).readable;
   return driveId;
 }
 
@@ -258,5 +258,5 @@ export async function seedContent(
       dependsOn: waitFor.map((id) => `doc:${id}`),
     });
   }
-  await client.executeBatch({ jobs }, signal);
+  await (await client.write.executeBatch({ jobs }, signal)).readable;
 }

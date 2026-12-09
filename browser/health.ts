@@ -42,7 +42,7 @@ export async function writeHealthReport(deps: {
     healthInputFromGraph({ nodes: data.knowledgeGraphNodes, edges: data.knowledgeGraphEdges, driveFileIds: files.map((f) => f.id) }),
   );
   const now = (deps.now ?? (() => new Date()))().toISOString();
-  await deps.client.execute(report.id, "main", [
+  const written = await deps.client.write.execute(report.id, "main", [
     actions.generateReport({
       generatedAt: now,
       generatedBy: "knowledge-vault-web",
@@ -61,5 +61,6 @@ export async function writeHealthReport(deps: {
       }),
     ),
   ]);
+  await written.readable;
   return health;
 }

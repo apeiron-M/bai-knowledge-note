@@ -147,11 +147,11 @@ function hostDocuments(
       return folder.id;
     },
     async mutate(documentId, actions) {
-      await client.execute(documentId, "main", actions.map(toAction) as never);
+      await (await client.write.execute(documentId, "main", actions.map(toAction) as never)).readable;
     },
     async remove(documentId, driveId) {
       if (driveId) await client.drives.removeNode(driveId, documentId);
-      else await client.deleteDocument(documentId);
+      else await (await client.write.deleteDocument(documentId)).readable;
     },
   };
 }

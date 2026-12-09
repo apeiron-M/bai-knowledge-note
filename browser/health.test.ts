@@ -60,9 +60,12 @@ describe("writeHealthReport", () => {
           { id: "f", kind: "folder" },
         ] } },
       }),
-      execute: (id: string, _branch: string, actions: { type: string; input: Record<string, unknown> }[]) => {
-        executed.push({ id, actions });
-        return Promise.resolve({});
+      write: {
+        // A write handle whose result can be read at once.
+        execute: (id: string, _branch: string, actions: { type: string; input: Record<string, unknown> }[]) => {
+          executed.push({ id, actions });
+          return Promise.resolve({ readable: Promise.resolve() });
+        },
       },
     };
     const knowledgeGraph = { execute: () => Promise.resolve({ data: { knowledgeGraphNodes: nodes.slice(0, 2), knowledgeGraphEdges: edges.slice(0, 3) } }) };
@@ -82,7 +85,7 @@ describe("writeHealthReport", () => {
 
   it("writes nothing when the drive has no health report", async () => {
     const executed: unknown[] = [];
-    const client = { get: () => Promise.resolve({ state: { global: { nodes: [] } } }), execute: (...a: unknown[]) => Promise.resolve(executed.push(a)) };
+    const client = { get: () => Promise.resolve({ state: { global: { nodes: [] } } }), write: { execute: (...a: unknown[]) => Promise.resolve(executed.push(a)) } };
     const knowledgeGraph = { execute: () => Promise.resolve({ data: { knowledgeGraphNodes: [], knowledgeGraphEdges: [] } }) };
     expect(await writeHealthReport({ client: client as never, knowledgeGraph, driveId: "drive" })).toBeNull();
     expect(executed).toEqual([]);
