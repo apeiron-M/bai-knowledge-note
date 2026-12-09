@@ -16,7 +16,7 @@
  *  - `/graphql`   — namespaced `createDocument` (e.g. `Source {
  *    createDocument }`), the only path that materialises header +
  *    initial state + drive node in one call.
- *  - `/graphql/r` — `mutateDocument` / `deleteDocument`.
+ *  - `/graphql/r` — `execute` / `deleteDocument`.
  *
  * Every mutation ends by announcing itself on the window event the
  * `GraphQLClientDocumentCache` listens for, so any open editor showing
@@ -92,7 +92,7 @@ export type VaultAction = {
 };
 
 /**
- * Fill in the envelope fields `mutateDocument` requires but callers
+ * Fill in the envelope fields an `ActionInput` requires but callers
  * shouldn't have to invent. An action persisted without an `id` breaks
  * the sync stream for every client (non-nullable `Action.id`), which is
  * exactly the incident the Python tooling guards against — keep the two
@@ -154,8 +154,10 @@ export async function mutateDocumentRemote(
   }
   await gqlRequest(
     resolveReactorReadEndpoint(),
-    `mutation VaultMutate($id: String!, $actions: [JSONObject!]!) {
-       mutateDocument(documentIdentifier: $id, actions: $actions) { documentType }
+    // `execute`, not `mutateDocument`: that one takes untyped actions under a
+    // deprecated argument name, and Powerhouse 6.3 marks it for removal.
+    `mutation VaultMutate($id: String!, $actions: [ActionInput!]!) {
+       execute(documentIdOrSlug: $id, actions: $actions) { id }
      }`,
     { id: documentId, actions: actions.map(toEnvelope) },
   );
