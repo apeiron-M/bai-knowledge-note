@@ -54,9 +54,17 @@ Switchboard logged `Replaced /graphql/http subgraph`.
   the error in the Switchboard log and the last version that loaded keeps
   serving. If a change seems to have no effect, read the log for the load error
   before debugging the code.
+- **A REST route is replaced with its subgraph only when the old instance
+  disposed it.** `HttpSubgraph.onDisconnect` disposes the routes
+  `registerHttpRoutes` returned; before 1.0.54-dev.67 it did not, the new
+  instance's registration threw (`[http] route registration skipped: Route …
+  is already registered`), and the old handlers kept serving the old code. A
+  subgraph that registers routes keeps their handles and disposes them the same
+  way. The convert subgraph registers its routes once per scope on purpose
+  (`registerConvertRoutes`): a change to a convert route needs a restart.
 
-Only the subgraph reload was run. The second point and the watcher for
-`processors/` come from reading the loader
+The subgraph reload and the route reload were run. The second point and the
+watcher for `processors/` come from reading the loader
 (`@powerhousedao/reactor-api`, `dist/src/packages/vite-loader.mjs`).
 
 `bun run build` is still needed for whatever reads `dist/`:
@@ -69,6 +77,52 @@ Only the subgraph reload was run. The second point and the watcher for
   `dist/node/document-models`.
 - **The piece** in `pieces/`: `pieces/index.ts` names its module as
   `dist/node/pieces/knowledge-vault/index.mjs`.
+
+## ⚠️ Reactor client: write through `write`; check the caller the stack's way
+
+Since Powerhouse 6.3 the reactor client's own write methods (`create`,
+`execute`, `executeBatch`, `createDocumentInDrive`, `deleteDocument(s)`,
+`rename`, the relationship methods) are deprecated: each logs
+`IReactorClient.<name> is deprecated` once per process. A write goes through
+the write half and returns a handle:
+
+```ts
+const doc = await (await client.write.create(draft)).document();          // was client.create(draft)
+const added = await (await client.write.drives.addFile(driveId, draft, folderId)).document();
+await (await client.write.execute(id, "main", actions)).readable;         // was client.execute(...)
+const handles = await client.write.deleteDocuments(ids);
+await Promise.all(handles.map((handle) => handle.readable));              // was client.deleteDocuments(ids)
+```
+
+`executeAsync`, `waitForJob`, the reads and `client.drives` are not deprecated.
+The page for this is
+`node_modules/@powerhousedao/ph-cli/dist/docs/03-documents-and-drives/02-reactor-client-reference.md`.
+
+Where this package's code gets its client:
+
+| Code | Reads | Writes |
+| --- | --- | --- |
+| REST routes (`subgraphs/http`) | `deps.reactorClient` | `deps.reactorClient.write`. A route runs outside a GraphQL request, so it has no `request.clients`; the subgraph's `reactorClient` is the only client that can write there. |
+| GraphQL resolvers (`subgraphs/knowledge-graph`) | `readerOf(subgraph)` (helpers/db.ts) | none |
+| The graph indexer's automation | the host module's client | its `write.execute`, awaiting `readable` |
+| Editors | reactor-browser's hooks, or `editors/shared/remote-reactor.ts` | the same; over GraphQL the mutation is `execute(documentIdOrSlug, actions: [ActionInput!]!)`, not `mutateDocument` |
+
+How a caller is checked:
+
+- **GraphQL resolvers** call `subgraph.assertCanRead` / `assertCanWrite` on the
+  drive, through `withDriveGuards` (`subgraphs/knowledge-graph/resolvers.ts`).
+  That is the stack's own check and it is right under every policy
+  (`OPEN`, `ADMIN_ONLY`, `DOCUMENT_PERMISSIONS`).
+- **REST routes** have no `assertCan*` (they run outside a GraphQL request).
+  They check with `subgraphs/http/lib/authorize.ts`: a verified bearer, then
+  `authorizationService.canRead` / `canWrite` / `canManage` on the canonical
+  id.
+- **Do not filter rows with `subgraph.indexAccess` / `readableFilter` /
+  `applyReadableFilter` yet.** They read the stack's readable-documents read
+  model, which does not start under `DOCUMENT_PERMISSIONS` on 6.3.0-dev.20 and
+  then matches no row for anyone but a listed admin
+  (`docs/upstream-bugs-6.3.0-dev.20.md`). The vault grants access on the drive,
+  and its guards check the drive.
 
 ## ⚠️ The browser vault (`browser/`) is for knowledge-vault-landing only
 
