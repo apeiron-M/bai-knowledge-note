@@ -7,7 +7,7 @@
  * authorization.
  */
 import type { BaseSubgraph } from "@powerhousedao/reactor-api";
-import type { IHttpScope } from "@powerhousedao/shared/processors";
+import type { IHttpScope, ScopedRouteHandle } from "@powerhousedao/shared/processors";
 import { currentUser } from "./lib/authorize.js";
 import { getQuery, getWritableDb } from "../knowledge-graph/helpers/db.js";
 import { sourceRowStore } from "../knowledge-graph/helpers/source-timeline.js";
@@ -34,7 +34,45 @@ import { loadDriveChanges } from "../knowledge-graph/helpers/changes-scope.js";
 import { createSearchRoute } from "./routes/search.js";
 import { timedRoute } from "./lib/slow.js";
 
-export function registerHttpRoutes(http: IHttpScope, subgraph: BaseSubgraph): void {
+const REGISTERING = new Set(["get", "post", "put", "patch", "delete", "head", "route", "nodeRoute"]);
+
+/** `http`, remembering every route registered through it. */
+function rememberingRoutes(http: IHttpScope): { scope: IHttpScope; routes: ScopedRouteHandle[] } {
+  const routes: ScopedRouteHandle[] = [];
+  const scope = new Proxy(http, {
+    get(target, property) {
+      const member: unknown = Reflect.get(target, property, target);
+      if (typeof property !== "string" || !REGISTERING.has(property) || typeof member !== "function") return member;
+      return (...args: unknown[]) => {
+        const route = (member as (...a: unknown[]) => ScopedRouteHandle).apply(target, args);
+        routes.push(route);
+        return route;
+      };
+    },
+  });
+  return { scope, routes };
+}
+
+/**
+ * Registers the routes and returns them, for the caller to dispose. The
+ * Switchboard replaces a subgraph when its code changes, and a route the old
+ * instance left registered makes the new instance's registration of the same
+ * path throw: the old handler then keeps serving the code that was replaced.
+ * When a registration fails, the routes registered before it are taken back, so
+ * the surface is never half there.
+ */
+export function registerHttpRoutes(http: IHttpScope, subgraph: BaseSubgraph): ScopedRouteHandle[] {
+  const { scope, routes } = rememberingRoutes(http);
+  try {
+    registerOn(scope, subgraph);
+  } catch (error) {
+    for (const route of routes.splice(0)) route.dispose();
+    throw error;
+  }
+  return routes;
+}
+
+function registerOn(http: IHttpScope, subgraph: BaseSubgraph): void {
   const deps = buildHttpRouteDeps(subgraph);
   http.get("ping", { auth: "renown" }, timedRoute("GET ping", (_request, ctx) =>
     Response.json({

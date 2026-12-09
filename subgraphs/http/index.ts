@@ -4,16 +4,19 @@ import {
   type SchemaBuilder,
   type SubgraphSchemaEntry,
 } from "@powerhousedao/reactor-api";
+import type { ScopedRouteHandle } from "@powerhousedao/shared/processors";
 import { ph } from "document-model";
 import { HttpQueries } from "./schema.js";
 
 export class HttpSubgraph extends Subgraph {
   static override readonly subgraphName = "http";
   additionalContextFields = {};
+  /** The routes this instance registered: disposed when the Switchboard replaces it. */
+  private routes: ScopedRouteHandle[] = [];
 
   async onSetup(): Promise<void> {
     try {
-      registerHttpRoutes(this.http, this);
+      this.routes = registerHttpRoutes(this.http, this);
     } catch (error) {
       // An UnroutableScope throws here; the GraphQL surface must survive it.
       console.warn(
@@ -22,7 +25,10 @@ export class HttpSubgraph extends Subgraph {
     }
   }
 
-  async onDisconnect(): Promise<void> {}
+  onDisconnect(): Promise<void> {
+    for (const route of this.routes.splice(0)) route.dispose();
+    return Promise.resolve();
+  }
 
   static override getSchema(
     schema: SchemaBuilder<HttpSubgraph>,
