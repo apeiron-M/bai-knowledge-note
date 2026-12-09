@@ -10,74 +10,7 @@ import { decidingHeavyRows } from "../../processors/graph-indexer/changes-query.
 import { buildChanges, type OperationRow } from "../../processors/graph-indexer/changes.js";
 import { SOURCE_ROW_VERSION } from "../../processors/graph-indexer/source-timeline.js";
 import { fixtureContext, loadChangesFixture } from "../fixtures/changes/load.js";
-
-type TestDb = Awaited<ReturnType<typeof createTestDb>>;
-
-const T = "2026-11-01T00:00:00.000Z";
-
-async function insertOps(db: TestDb["db"], rows: OperationRow[], prefix = "r"): Promise<void> {
-  const values = rows.map((r, i) => ({
-    id: `${prefix}${i}`,
-    document_id: r.documentId,
-    document_type: r.documentType,
-    operation_type: r.operationType,
-    timestamp: r.timestamp,
-    index: r.index,
-    scope: "global",
-    summary: null,
-    input_json: r.inputJson,
-    signer_address: r.signerAddress,
-    signer_app: null,
-    signer_key: null,
-    signature: null,
-  }));
-  for (let i = 0; i < values.length; i += 500) await db.insertInto("graph_operations").values(values.slice(i, i + 500)).execute();
-}
-
-async function insertNode(db: TestDb["db"], id: string, title: string, documentType = "bai/knowledge-note", noteType: string | null = null): Promise<void> {
-  await db
-    .insertInto("graph_nodes")
-    .values({
-      id,
-      document_id: id,
-      title,
-      description: null,
-      note_type: noteType,
-      status: documentType === "bai/moc" ? "MOC" : "CANONICAL",
-      content: null,
-      author: null,
-      source_origin: null,
-      created_at: null,
-      added_at: null,
-      updated_at: T,
-      document_type: documentType,
-    })
-    .onConflict((oc) => oc.column("document_id").doNothing())
-    .execute();
-}
-
-async function insertEdge(db: TestDb["db"], source: string, target: string, type: string, reason?: string): Promise<void> {
-  await db
-    .insertInto("graph_edges")
-    .values({
-      id: `${source}-${target}-${type}`,
-      source_document_id: source,
-      target_document_id: target,
-      link_type: type,
-      target_title: null,
-      updated_at: T,
-      metadata: reason ? JSON.stringify({ reason }) : null,
-    })
-    .onConflict((oc) => oc.column("id").doNothing())
-    .execute();
-}
-
-async function insertSource(db: TestDb["db"], id: string, title: string, claimIds: string[], addedAt: string | null): Promise<void> {
-  await db
-    .insertInto("graph_sources")
-    .values({ document_id: id, row_json: JSON.stringify({ id, title, claimIds, addedAt }), revision: 1, version: SOURCE_ROW_VERSION, updated_at: T })
-    .execute();
-}
+import { T, insertEdge, insertNode, insertOps, insertSource, type TestDb } from "./graph-changes.helpers.js";
 
 describe("graph query: changes()", () => {
   let harness: TestDb;
@@ -321,30 +254,6 @@ describe("graph query: changes()", () => {
     expect(decidingHeavyRows([...created, raw("t2", "SET_TITLE", { title: "Delivery is at-least-once" }, "2026-11-03T10:00:01.000Z", 5)])).toEqual(["b1", "b2"]);
   });
 
-  it("answers a window of 1,000 notes created and re-saved later without reading their bodies, in seconds", async () => {
-    const db = harness.db;
-    const body = (n: number, v: number) => `claim ${n} v${v}\n${"body line of a long note\n".repeat(1200)}`;
-    const rows: OperationRow[] = [];
-    const at = (base: string, s: number) => new Date(Date.parse(base) + s * 1000).toISOString();
-    for (let n = 0; n < 1000; n++) {
-      const doc = `n${n}`;
-      const note = (operationType: string, input: unknown, timestamp: string, index: number): OperationRow => ({ documentId: doc, documentType: "bai/knowledge-note", operationType, timestamp, index, inputJson: JSON.stringify(input), signerAddress: null });
-      rows.push(
-        note("CREATE_DOCUMENT", {}, at("2026-09-02T10:00:00.000Z", n), 0),
-        note("SET_TITLE", { title: `Claim ${n}` }, at("2026-09-02T10:00:01.000Z", n), 1),
-        note("SET_CONTENT", { content: body(n, 1) }, at("2026-09-02T10:00:02.000Z", n), 2),
-        note("SET_TITLE", { title: `Claim ${n}` }, at("2026-11-03T10:00:00.000Z", n), 3),
-        note("SET_CONTENT", { content: body(n, 2) }, at("2026-11-03T10:00:01.000Z", n), 4),
-      );
-    }
-    await insertOps(db, rows);
-    const started = performance.now();
-    const d = await createGraphQuery(db).changes({ since: "2026-09-01T00:00:00.000Z", until: "2026-11-04T00:00:00.000Z" }, {}, {});
-    const elapsed = performance.now() - started;
-    expect(d.totals.created).toBe(1000);
-    // Measured ~0.3 s here (bodies of 30 KB each, 2,000 of them, before and after the fix alike on PGlite).
-    expect(elapsed).toBeLessThan(1500);
-  }, 120_000);
 
   it("reports the vault's first recorded activity: the earliest operation or added_at (Addendum C2)", async () => {
     const db = harness.db;
@@ -455,77 +364,4 @@ describe("graph query: changes()", () => {
     expect((d.events ?? []).map((e) => e.documentId).sort()).toEqual(["n1", "n2"]);
     expect(d.thenVsNow).toBeDefined();
   });
-
-  it("answers a sync-sized window — large sources and notes with baselines — in seconds, not minutes", async () => {
-    const db = harness.db;
-    const before = "2026-10-01T00:00:00.000Z";
-    const during = (i: number) => new Date(Date.parse("2026-11-03T01:00:00.000Z") + i * 1000).toISOString();
-    // A source like the monorepo's: ~1,500 lines, a few hundred changed between refs.
-    const sourceText = (s: number, v: number) =>
-      Array.from({ length: 1500 }, (_, l) => (l % 7 === 0 && v === 2 ? `revised ${s}:${l} ${"y".repeat(30)}` : `line ${s}:${l} ${"x".repeat(30)}`)).join("\n");
-    const noteBody = (n: number, v: number) => Array.from({ length: 60 }, (_, l) => (l % 10 === 0 && v === 2 ? `edited ${n}:${l}` : `claim ${n}:${l} ${"z".repeat(40)}`)).join("\n");
-    const rows: OperationRow[] = [];
-    for (let s = 0; s < 300; s++) {
-      for (const [v, at] of [[1, before], [2, during(s)]] as const) {
-        rows.push({ documentId: `s${s}`, documentType: "bai/source", operationType: "INGEST_SOURCE", timestamp: at, index: v, inputJson: JSON.stringify({ title: `Source ${s}`, content: sourceText(s, v), method: `git:v${v}` }), signerAddress: null });
-      }
-      // Re-ingested twice in the window, so the first and last ingestion both count.
-      rows.push({ documentId: `s${s}`, documentType: "bai/source", operationType: "INGEST_SOURCE", timestamp: during(s + 1), index: 3, inputJson: JSON.stringify({ title: `Source ${s}`, content: sourceText(s, 2), method: "git:v3" }), signerAddress: null });
-    }
-    for (let n = 0; n < 1000; n++) {
-      rows.push({ documentId: `n${n}`, documentType: "bai/knowledge-note", operationType: "SET_CONTENT", timestamp: before, index: 0, inputJson: JSON.stringify({ content: noteBody(n, 1) }), signerAddress: null });
-      for (let k = 0; k < 3; k++) rows.push({ documentId: `n${n}`, documentType: "bai/knowledge-note", operationType: "SET_CONTENT", timestamp: during(n * 3 + k), index: 1 + k, inputJson: JSON.stringify({ content: noteBody(n, k === 2 ? 2 : 1) }), signerAddress: null });
-    }
-    for (let i = 0; i < 300; i++) await insertSource(db, `s${i}`, `Source ${i}`, Array.from({ length: 40 }, (_, k) => `n${(i * 3 + k) % 1000}`), "2026-08-01T00:00:00.000Z");
-    await insertOps(db, rows);
-
-    const window = { since: "2026-11-03T00:00:00.000Z", until: "2026-11-04T00:00:00.000Z" };
-    const started = performance.now();
-    const summary = await createGraphQuery(db).changes(window, {}, {});
-    const page = await createGraphQuery(db).changes(window, { types: ["bai/source"], documentIds: Array.from({ length: 300 }, (_, i) => `s${i}`) }, { limit: 50 });
-    const elapsed = performance.now() - started;
-
-    expect(summary.totals).toMatchObject({ revised: 1000, sourcesRevised: 300 });
-    expect(page.events).toHaveLength(50);
-    const e = page.events?.[0];
-    expect(e?.source).toMatchObject({ refBefore: "v1", refAfter: "v3", added: 215, removed: 215 });
-    expect(e?.source?.hunks.length).toBeGreaterThan(0);
-    // Measured: ~0.8 s here, against ~16 s when every event was LCS-diffed
-    // and every body read. Events past the page are counted, not diffed.
-    expect(elapsed).toBeLessThan(3000);
-  }, 120_000);
-
-  it("answers a window of 20,000 operations in under two seconds", async () => {
-    const db = harness.db;
-    const rows: OperationRow[] = [];
-    const types = ["ADD_RELATIONSHIP", "SET_METADATA_FIELD", "ADD_TOPIC", "APPROVE_NOTE", "SET_CONTENT"];
-    for (let i = 0; i < 20_000; i++) {
-      const doc = `n${i % 1000}`;
-      const type = types[Math.floor(i / 1000) % types.length];
-      const input =
-        type === "SET_CONTENT"
-          ? { content: `claim ${i}\n${"body line\n".repeat(20)}` }
-          : type === "SET_METADATA_FIELD"
-            ? { field: i % 2 ? "version" : "filePath", value: `v${i}` }
-            : type === "ADD_RELATIONSHIP"
-              ? { sourceId: doc, targetId: `n${(i + 1) % 1000}`, relationshipType: "RELATES_TO", metadata: { reason: "x".repeat(200) } }
-              : { name: "t" };
-      rows.push({
-        documentId: doc,
-        documentType: "bai/knowledge-note",
-        operationType: type,
-        timestamp: new Date(Date.parse("2026-11-03T00:00:00.000Z") + i * 1000).toISOString(),
-        index: i,
-        inputJson: JSON.stringify(input),
-        signerAddress: "0xabc",
-      });
-    }
-    await insertOps(db, rows);
-    const started = performance.now();
-    const d = await createGraphQuery(db).changes({ since: "2026-11-03T00:00:00.000Z", until: "2026-11-04T00:00:00.000Z" }, {}, {});
-    const elapsed = performance.now() - started;
-    expect(d.totals.operations).toBe(20_000);
-    expect(d.totals.documents).toBe(1000);
-    expect(elapsed).toBeLessThan(2000);
-  }, 60_000);
 });
