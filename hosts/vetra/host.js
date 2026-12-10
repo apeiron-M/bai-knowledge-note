@@ -93,6 +93,12 @@ export default {
               url: { $output: { host: "switchboard", path: ["drives", "vetra", "url"] } },
             },
           },
+          {
+            slug: "knowledge-vault",
+            remote: {
+              url: { $output: { host: "switchboard", path: ["drives", "knowledge-vault", "url"] } },
+            },
+          },
         ],
       },
     },

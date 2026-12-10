@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+/**
+ * Run the file conversion service for local development.
+ *
+ *   bun run converter          start it on http://127.0.0.1:5011
+ *   bun run converter:models   fetch the PDF and image models (~700 MB, once)
+ *
+ * The vault does not ship the converter (subgraphs/convert/lib/probe.ts says
+ * why): it reaches one by URL, `CONVERT_SERVICE_URL`. In production that is a
+ * container beside the Switchboard. On a developer's machine nothing provides
+ * it, and "Add sources" cannot take a file. This script is that provider.
+ *
+ * It keeps a checkout of the service (github.com/liberuum/docling) at a pinned
+ * commit in `.converter/service`, installs its dependencies there, and runs
+ * its server under Node. Nothing is added to this package's dependencies, and
+ * `bun run vetra` does not start it: once it has read a PDF the service holds
+ * about 1.4 GB.
+ *
+ * Without the models the service converts Markdown, HTML, DOCX, CSV and EPUB.
+ * PDFs and images need `converter:models`. (The service's own hint names
+ * `npm run fetch-models`; here that is `bun run converter:models`.)
+ *
+ * Environment:
+ *   CONVERT_SERVICE_DIR  use this checkout of the service, not the pinned one
+ *   CONVERT_SERVICE_URL  the port is read from it (default 5011)
+ *   DOCLING_RS_HOME      where the models live (default .converter/models)
+ */
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SERVICE_REPO = "https://github.com/liberuum/docling.git";
+/** The service commit this vault is run against. Move it on purpose, with a test. */
+const SERVICE_COMMIT = "1be7fca566a96f2355118b5cb86459a407d3b2d2";
+const DEFAULT_PORT = 5011;
+/** The service runs TypeScript with Node's own type stripping. */
+const MIN_NODE_MAJOR = 24;
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const home = join(root, ".converter");
+const command = process.argv[2] ?? "start";
+
+function fail(message) {
+  console.error(`[converter] ${message}`);
+  process.exit(1);
+}
+
+function run(cmd, args, cwd) {
+  const result = spawnSync(cmd, args, { cwd, stdio: "inherit" });
+  if (result.error) fail(`could not run ${cmd}: ${result.error.message}`);
+  if (result.status !== 0) fail(`${cmd} ${args.join(" ")} exited with ${result.status}`);
+}
+
+/** The port named in CONVERT_SERVICE_URL (the shell's, or .env's), so the vault and the service agree. */
+function port() {
+  let url = process.env.CONVERT_SERVICE_URL;
+  if (!url && existsSync(join(root, ".env"))) {
+    const line = readFileSync(join(root, ".env"), "utf8")
+      .split("\n")
+      .find((l) => /^\s*CONVERT_SERVICE_URL\s*=/.test(l));
+    url = line?.split("=").slice(1).join("=").trim().replace(/^["']|["']$/g, "");
+  }
+  if (!url) return DEFAULT_PORT;
+  try {
+    return Number(new URL(url).port) || DEFAULT_PORT;
+  } catch {
+    return DEFAULT_PORT;
+  }
+}
+
+/** A checkout of the service with its dependencies installed. */
+function serviceDir() {
+  const own = process.env.CONVERT_SERVICE_DIR;
+  if (own) {
+    const dir = resolve(own);
+    if (!existsSync(join(dir, "src", "server.ts"))) {
+      fail(`CONVERT_SERVICE_DIR=${own} has no src/server.ts`);
+    }
+    if (!existsSync(join(dir, "node_modules"))) run("bun", ["install"], dir);
+    return dir;
+  }
+  const dir = join(home, "service");
+  const stamp = join(home, "service.commit");
+  const have = existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
+  if (have !== SERVICE_COMMIT || !existsSync(join(dir, "src", "server.ts"))) {
+    console.log(`[converter] fetching the service at ${SERVICE_COMMIT.slice(0, 7)} into .converter/service`);
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    run("git", ["init", "--quiet"], dir);
+    run("git", ["fetch", "--quiet", "--depth", "1", SERVICE_REPO, SERVICE_COMMIT], dir);
+    run("git", ["checkout", "--quiet", "FETCH_HEAD"], dir);
+    run("bun", ["install", "--frozen-lockfile"], dir);
+    writeFileSync(stamp, `${SERVICE_COMMIT}\n`);
+  }
+  return dir;
+}
+
+const major = Number(process.versions.node.split(".")[0]);
+if (major < MIN_NODE_MAJOR) {
+  fail(`the conversion service needs Node ${MIN_NODE_MAJOR} or newer; this is ${process.versions.node}`);
+}
+if (command !== "start" && command !== "models") {
+  fail(`unknown command "${command}": use "start" or "models"`);
+}
+
+const dir = serviceDir();
+const models = resolve(process.env.DOCLING_RS_HOME ?? join(home, "models"));
+mkdirSync(models, { recursive: true });
+const env = { ...process.env, DOCLING_RS_HOME: models, CONVERT_SERVICE_PORT: String(port()) };
+
+if (command === "models") {
+  console.log(`[converter] fetching the models into ${models} (about 700 MB)`);
+  const result = spawnSync(process.execPath, ["src/fetch-models.mjs"], { cwd: dir, env, stdio: "inherit" });
+  process.exit(result.status ?? 1);
+}
+
+console.log(
+  `[converter] starting on http://127.0.0.1:${port()} (models: ${models})\n` +
+    `[converter] the vault uses it when CONVERT_SERVICE_URL=http://127.0.0.1:${port()} is in .env`,
+);
+const child = spawn(process.execPath, ["src/server.ts"], { cwd: dir, env, stdio: "inherit" });
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
+child.on("exit", (code, signal) => process.exit(code ?? (signal ? 0 : 1)));

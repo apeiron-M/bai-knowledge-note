@@ -41,8 +41,11 @@ export default {
     // the drive is OWNED in exactly one place.
     drives: [
       {
-        slug: "powerhouse",
+        slug: "knowledge-vault",
         name: "Knowledge Vault",
+        // A path from the project root; the host inlines it as a data URI
+        // (limit 64 kB, so the 128 px variant, not vault-icon.png).
+        icon: "vault-icon_128x128.png",
         preferredEditor: "knowledge-vault",
       },
     ],

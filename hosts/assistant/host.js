@@ -34,7 +34,7 @@ export default {
         // from ../switchboard/outputs.js). A literal drive address
         // (<switchboard>/d/<slug>) attaches to an external switchboard.
         remote: {
-          url: { $output: { host: "switchboard", path: ["drives", "powerhouse", "url"] } },
+          url: { $output: { host: "switchboard", path: ["drives", "knowledge-vault", "url"] } },
         },
       },
     },

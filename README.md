@@ -78,9 +78,19 @@ bun run vetra
 ```
 
 - **Connect:** `http://localhost:3001` | **Switchboard:** `http://localhost:4001/graphql` (REST: `/api/@powerhousedao/knowledge-note`)
-- **Preconfigured drives:** **Knowledge Vault** (`powerhouse`), **Vetra Preview** (`vetra-preview`), and **Vault workflows** (`workflows`) are created automatically. Opening a fresh vault drive initializes its folders and singletons automatically.
+- **Preconfigured drives:** **Knowledge Vault** (`knowledge-vault`), **Vetra Preview** (`vetra-preview`), and **Vault workflows** (`workflows`, with its icon) are created and attached to Connect automatically. Opening a fresh vault drive initializes its folders and singletons automatically.
 - **Hot reload:** Edits in `document-models/`, `editors/`, `processors/`, and `subgraphs/` reload from source (no build needed; only `subgraphs/convert` routes require a restart).
-- **Test with authorization locally:** Switchboard reads `.env` at startup. Copy [.env.example](.env.example) to `.env`, uncomment the `AUTH_*` / `ADMINS` flags, set your Renown ETH address in `ADMINS`, and restart `bun run vetra`.
+- **Test with authorization or local workflows:** Switchboard reads `.env` at startup. Copy [.env.example](.env.example) to `.env`:
+  - For **Renown auth locally**: uncomment `AUTH_ENABLED`, `ADMINS` (your Renown ETH address), `DOCUMENT_PERMISSIONS_ENABLED`, and `DEFAULT_PROTECTION`, then restart `bun run vetra`.
+  - For **local workflows calling your local Switchboard** (e.g. Confluence → Knowledge Vault): uncomment `PH_WORKFLOWS_EGRESS_ALLOW_ADDRESSES=127.0.0.1/32,::1/128` in `.env`, and mint a Renown bearer token for the Knowledge Vault connection with `bunx ph-cli login` followed by `bunx ph-cli access-token --expiry 90d`.
+- **Add files as sources (PDF, DOCX, HTML, …):** the vault converts files through a separate service that `bun run vetra` does not start. With `.env` copied from [.env.example](.env.example) (it sets `CONVERT_SERVICE_URL=http://127.0.0.1:5011`), run it in a second terminal:
+
+  ```bash
+  bun run converter          # needs Node 24+; first run fetches the service into .converter/
+  bun run converter:models   # once, about 700 MB: needed for PDFs and images
+  ```
+
+  Without the models it converts Markdown, HTML, DOCX, CSV and EPUB. It is opt-in because it holds about 1.4 GB of memory once it has read a PDF. Restart `bun run vetra` after first adding `CONVERT_SERVICE_URL` to `.env`.
 
 Before committing:
 
@@ -106,7 +116,7 @@ This registers the package in that project's `powerhouse.config.json`, and Conne
 
 ### Deploy to production
 
-The [Dockerfile](Dockerfile) and [docker/](docker/) build two images (`switchboard` and `connect`). The Switchboard container copies [hosts/switchboard/host.js](hosts/switchboard/host.js) and starts via `ph run switchboard`, so on first boot it automatically seeds the **Knowledge Vault** (`powerhouse`, `preferredEditor: "knowledge-vault"`) and **Vault workflows** (`workflows`, with its icon) drives without manual creation.
+The [Dockerfile](Dockerfile) and [docker/](docker/) build two images (`switchboard` and `connect`). The Switchboard container copies [hosts/switchboard/host.js](hosts/switchboard/host.js) and starts via `ph run switchboard`, so on first boot it automatically seeds the **Knowledge Vault** (`knowledge-vault`, `preferredEditor: "knowledge-vault"`) and **Vault workflows** (`workflows`, with its icon) drives without manual creation.
 
 Set these environment variables on Switchboard (see [powerhouse.manifest.json](powerhouse.manifest.json) for the full list):
 
@@ -128,7 +138,7 @@ To have the drives appear automatically in Connect as soon as a user signs in wi
   "connect": {
     "drives": {
       "defaultDrives": [
-        { "url": "https://switchboard.your-domain.com/d/powerhouse", "name": "Knowledge Vault" },
+        { "url": "https://switchboard.your-domain.com/d/knowledge-vault", "name": "Knowledge Vault" },
         { "url": "https://switchboard.your-domain.com/d/workflows", "name": "Vault workflows" }
       ],
       "preserveStrategy": "preserve-by-url-and-detach"

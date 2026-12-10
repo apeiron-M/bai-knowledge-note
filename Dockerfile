@@ -126,6 +126,8 @@ WORKDIR /app/project
 
 # Copy host config (preconfigures Knowledge Vault + Vault workflows drives)
 COPY hosts/switchboard/host.js /app/project/hosts/switchboard/host.js
+# The Knowledge Vault drive's icon, which host.js names by path.
+COPY vault-icon_128x128.png /app/project/vault-icon_128x128.png
 
 # Copy entrypoint
 COPY docker/switchboard-entrypoint.sh /app/entrypoint.sh

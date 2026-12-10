@@ -53,7 +53,7 @@ export default {
           sb: {
             kind: "remote",
             remote: {
-              url: { $output: { host: "switchboard", path: ["drives", "powerhouse", "url"] } },
+              url: { $output: { host: "switchboard", path: ["drives", "knowledge-vault", "url"] } },
             },
           },
         },
