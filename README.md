@@ -66,40 +66,32 @@ Knowledge Vault is built on [Powerhouse](https://powerhouse.inc/). Four concepts
 - **Switchboard** — the backend server (`http://localhost:4001`). It runs the reactor (storage + operation replay), **processors** (the graph indexer + semantic embeddings), **subgraphs** (GraphQL + REST APIs), and **workflows**.
 - **Connect** — the browser app (`http://localhost:3001` in Vetra Studio, `:3000` standalone) that renders drive apps and document editors. **Vetra** (`bun run vetra`) runs Switchboard and Connect together for local development.
 
-### Run locally (from this repo)
+### Develop locally
 
-All you need is [Bun](https://bun.sh) — you do **not** need a global `ph` install or `ph install` from the registry to run this repository. Use `bun` for all local installs and scripts (`bun.lock` is the sole lockfile; do not run `npm install` or `pnpm install`).
+Requires [Bun](https://bun.sh) only — no global `ph` CLI or registry install needed (`bun.lock` is the sole lockfile; don't use `npm` or `pnpm`).
 
 ```bash
 git clone https://github.com/apeiron-M/bai-knowledge-note.git
 cd bai-knowledge-note
 bun install
-bun run vetra           # starts local Switchboard + Connect (Vetra Studio)
+bun run vetra
 ```
 
-> If you already have the global `ph` CLI installed, `ph vetra` runs the same stack.
+- **Connect:** `http://localhost:3001` | **Switchboard:** `http://localhost:4001/graphql` (REST: `/api/@powerhousedao/knowledge-note`)
+- **Preconfigured drives:** **Knowledge Vault** (`powerhouse`), **Vetra Preview** (`vetra-preview`), and **Vault workflows** (`workflows`) are created automatically. Opening a fresh vault drive initializes its folders and singletons automatically.
+- **Hot reload:** Edits in `document-models/`, `editors/`, `processors/`, and `subgraphs/` reload from source (no build needed; only `subgraphs/convert` routes require a restart).
+- **Test with authorization locally:** Switchboard reads `.env` at startup. Copy [.env.example](.env.example) to `.env`, uncomment the `AUTH_*` / `ADMINS` flags, set your Renown ETH address in `ADMINS`, and restart `bun run vetra`.
 
-Once it starts:
-
-1. **Open Connect** at `http://localhost:3001` (Switchboard GraphQL is at `http://localhost:4001/graphql` and REST at `http://localhost:4001/api/@powerhousedao/knowledge-note`).
-2. **Open the Knowledge Vault drive** in the sidebar:
-   - **Vetra Preview** (`vetra-preview`) and the default **Knowledge Vault** drive (`powerhouse`) are preconfigured with `preferredEditor: "knowledge-vault"`, so you don't need to create a drive manually.
-   - **Vault workflows** (`workflows`) is also created automatically for local workflow automation.
-   - The first time you open a fresh Knowledge Vault drive, the app automatically initializes its folder structure (`/knowledge`, `/sources`, `/projects`, `/ops`, `/self`) and singleton documents (`VaultConfig`, `PipelineQueue`, `HealthReport`).
-3. **Create extra vaults (optional):** click **Add Drive → Create Drive** in Connect and pick **Knowledge Vault** as the Drive App.
-
-**Live reload:** in `bun run vetra` dev mode, changes under `document-models/`, `editors/`, `processors/`, and `subgraphs/` load from source and hot-reload automatically (subgraphs reload in ~5s; only `subgraphs/convert` route changes require a restart). Run `bun run build` only when testing `dist/` consumers (`pieces/`, `scripts/audit-replay-drift.mjs`, or publishing).
-
-Before you commit:
+Before committing:
 
 ```bash
-bunx ph-cli model check # validate all document models
-bun run tsc             # type check (app + hosts)
-bun run lint:fix        # lint
-bun run test:coverage   # tests — document model reducers stay at 95%+ coverage
+bunx ph-cli model check   # validate document models
+bun run tsc               # type check (app + hosts)
+bun run lint:fix          # lint
+bun run test:coverage     # tests (95%+ reducer coverage)
 ```
 
-> See [CLAUDE.md](CLAUDE.md) for the full contributor rules (including testing Connect in replicating mode with `?reactorClient=in-process`, browser vault isolation, and versioning document models).
+> Full contributor rules (replicating mode `?reactorClient=in-process`, browser vault isolation, model versioning): [CLAUDE.md](CLAUDE.md).
 
 ### Add it to another Powerhouse project
 
