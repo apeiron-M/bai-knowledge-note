@@ -39,7 +39,7 @@ import { fileURLToPath } from "node:url";
 
 const SERVICE_REPO = "https://github.com/liberuum/docling.git";
 /** The service commit this vault is run against. Move it on purpose, with a test. */
-const SERVICE_COMMIT = "1be7fca566a96f2355118b5cb86459a407d3b2d2";
+const SERVICE_COMMIT = "197ebdcce92cfc24b08fa8f9acc5565edf924fff";
 const DEFAULT_PORT = 5011;
 /** The service runs TypeScript with Node's own type stripping. */
 const MIN_NODE_MAJOR = 24;
