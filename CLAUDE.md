@@ -102,9 +102,9 @@ Where this package's code gets its client:
 
 | Code | Reads | Writes |
 | --- | --- | --- |
-| REST routes (`subgraphs/http`) | `deps.reactorClient` | `deps.reactorClient.write`. A route runs outside a GraphQL request, so it has no `request.clients`; the subgraph's `reactorClient` is the only client that can write there. |
+| REST routes (`subgraphs/http`) | `deps.reactorClient` | `deps.reactorClient.write`. A route runs outside a GraphQL request, so it has no `request.clients`; the subgraph's deprecated `reactorClient` is the only client that can write there (`docs/upstream-bugs-6.3.0-dev.20.md` #2). |
 | GraphQL resolvers (`subgraphs/knowledge-graph`) | `readerOf(subgraph)` (helpers/db.ts) | none |
-| The graph indexer's automation | the host module's client | its `write.execute`, awaiting `readable` |
+| The graph indexer (factory and automation) | `module.read` | `module.dispatch` (`execute`, `createInDrive`): it answers once the write is accepted, so the automation waits on `read.waitForJob` |
 | Editors | reactor-browser's hooks, or `editors/shared/remote-reactor.ts` | the same; over GraphQL the mutation is `execute(documentIdOrSlug, actions: [ActionInput!]!)`, not `mutateDocument` |
 
 How a caller is checked:
