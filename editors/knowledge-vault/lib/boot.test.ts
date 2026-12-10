@@ -34,9 +34,39 @@ vi.mock("./remote-first.js", () => ({
 vi.mock("../hooks/subgraph-endpoint.js", () => ({
   resolveReactorEndpoint: resolveReactorEndpointMock,
 }));
+const openMock = vi.hoisted(() => vi.fn());
+const refreshDriveMembershipMock = vi.hoisted(() =>
+  vi.fn((_client: unknown) => Promise.resolve()),
+);
+const subscribePHStoreMock = vi.hoisted(() =>
+  vi.fn((_store: unknown, _listener: () => void, _key?: string) => () => {}),
+);
+const addRemoteDriveMock = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const trackDriveArrivalMock = vi.hoisted(() =>
+  vi.fn((arrival: Promise<void>) => arrival),
+);
+type Listed = { header: { id: string; slug?: string } };
 vi.mock("@powerhousedao/reactor-browser", () => ({
   setDrives: setDrivesMock,
   DriveCollectionId: { forDrive: forDriveMock },
+  addRemoteDrive: addRemoteDriveMock,
+  trackDriveArrival: trackDriveArrivalMock,
+  getPHNavigation: () => ({ open: openMock }),
+  getPHStore: () => (globalThis as unknown as { ph?: unknown }).ph,
+  subscribePHStore: subscribePHStoreMock,
+  refreshDriveMembership: refreshDriveMembershipMock,
+  ambientRenownTokenProvider: () =>
+    (
+      globalThis as unknown as {
+        ph?: { renown?: { getBearerToken?: () => Promise<string> } };
+      }
+    ).ph?.renown?.getBearerToken?.(),
+  extractDriveSlugFromPath: (path: string) => /^\/d\/([^/]+)/.exec(path)?.[1],
+  extractNodeSlugFromPath: (path: string) =>
+    /^\/d\/[^/]+\/([^/]+)/.exec(path)?.[1],
+  extractDriveIdFromSlug: () => undefined,
+  findDriveBySlug: (drives: Listed[] | undefined, ref: string) =>
+    drives?.find((d) => d.header.slug === ref || d.header.id === ref),
 }));
 
 type FakeRemote = {
@@ -294,5 +324,279 @@ describe("startRemoteFirstBoot / adopt", () => {
     } finally {
       delete (globalThis as Record<string, unknown>).__knowledgeVaultHost;
     }
+  });
+
+  describe("a drive link Connect could not open", () => {
+    const SLUG = "my-vault";
+
+    afterEach(() => {
+      // clearAllMocks keeps implementations; these two must not reach the next test.
+      openMock.mockReset();
+      setDrivesMock.mockReset();
+      subscribePHStoreMock.mockClear();
+    });
+
+    /** Connect's drive list, as `setDrives` would keep it. */
+    function keepDriveList() {
+      setDrivesMock.mockImplementation((drives: unknown) => {
+        (globalThis as unknown as { ph: { drives?: unknown } }).ph.drives =
+          drives;
+      });
+    }
+
+    /** A session that can mint a bearer, as after a Renown sign-in. */
+    function signIn() {
+      (
+        globalThis as unknown as {
+          ph: { renown: { getBearerToken?: () => Promise<string> } };
+        }
+      ).ph.renown.getBearerToken = () => Promise.resolve("token");
+    }
+
+    /** Connect selects the drive when its route loader finds it. */
+    function connectOpensTheDrive() {
+      openMock.mockImplementation(() => {
+        (
+          globalThis as unknown as { ph: { selectedDriveId?: string } }
+        ).ph.selectedDriveId = DRIVE_ID;
+      });
+    }
+
+    function readsDriveWithSlug() {
+      enableRemoteFirstMock.mockReturnValue({
+        remoteClient: {
+          get: vi.fn(() =>
+            Promise.resolve({
+              header: {
+                id: DRIVE_ID,
+                slug: SLUG,
+                meta: { preferredEditor: VAULT_APP },
+              },
+            }),
+          ),
+        },
+        restore: vi.fn(),
+      });
+    }
+
+    it("REPLICATING: reopens the link, with its query, once the drive is listed", async () => {
+      stubVaultLookup(VAULT_APP);
+      keepDriveList();
+      readsDriveWithSlug();
+      connectOpensTheDrive();
+      vi.stubGlobal("location", {
+        pathname: `/d/${SLUG}/a-note`,
+        search: "?code=abc",
+      });
+      await bootWith(makeSync(makeRemote([SENTINEL])));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(openMock).toHaveBeenCalledTimes(1);
+      expect(openMock).toHaveBeenCalledWith(
+        { driveSlug: SLUG, nodeSlug: "a-note" },
+        { replace: true, search: { code: "abc" } },
+      );
+    });
+
+    it("leaves a link alone when Connect has the drive open", async () => {
+      stubVaultLookup(VAULT_APP);
+      keepDriveList();
+      readsDriveWithSlug();
+      vi.stubGlobal("location", { pathname: `/d/${SLUG}`, search: "" });
+      const sync = makeSync(makeRemote([SENTINEL]));
+      vi.stubGlobal("window", globalThis);
+      await bootWith(sync);
+      (
+        globalThis as unknown as { ph: { selectedDriveId?: string } }
+      ).ph.selectedDriveId = DRIVE_ID;
+      openMock.mockClear();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(openMock).not.toHaveBeenCalled();
+    });
+
+    it("leaves a page that is not on a drive link alone", async () => {
+      stubVaultLookup(VAULT_APP);
+      keepDriveList();
+      readsDriveWithSlug();
+      vi.stubGlobal("location", { pathname: "/", search: "" });
+      await bootWith(makeSync(makeRemote([SENTINEL])));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(openMock).not.toHaveBeenCalled();
+      expect(addRemoteDriveMock).not.toHaveBeenCalled();
+    });
+
+    it("NEVER ADDED: adds a vault the link names, when the session can read it", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() =>
+          Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                data: {
+                  document: {
+                    document: { id: DRIVE_ID, preferredEditor: VAULT_APP },
+                  },
+                },
+              }),
+          }),
+        ),
+      );
+      vi.stubGlobal("location", { pathname: `/d/${SLUG}`, search: "" });
+      const sync = makeSync(makeRemote([SENTINEL]));
+      sync.list.mockReturnValue([]);
+      await bootWith(sync);
+      signIn();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(addRemoteDriveMock).toHaveBeenCalledTimes(1);
+      expect(addRemoteDriveMock).toHaveBeenCalledWith(
+        `http://switchboard.test/d/${DRIVE_ID}`,
+      );
+      expect(openMock).not.toHaveBeenCalled();
+    });
+
+    it("NEVER ADDED: adds nothing for a drive that is not a vault", async () => {
+      stubVaultLookup("some-other-app");
+      vi.stubGlobal("location", { pathname: `/d/${SLUG}`, search: "" });
+      const sync = makeSync(makeRemote([SENTINEL]));
+      sync.list.mockReturnValue([]);
+      await bootWith(sync);
+      signIn();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetch).toHaveBeenCalled();
+      expect(addRemoteDriveMock).not.toHaveBeenCalled();
+      expect(openMock).not.toHaveBeenCalled();
+    });
+
+    describe("when Connect refreshes its drive list", () => {
+      type Store = { ph: { drives?: { header: { id: string } }[] } };
+      const listed = () =>
+        ((globalThis as unknown as Store).ph.drives ?? []).map(
+          (d) => d.header.id,
+        );
+
+      /** Boots on the home page with the vault adopted, and returns Connect's "drives changed" listener. */
+      async function adoptedVault(sync: ReturnType<typeof makeSync>) {
+        stubVaultLookup(VAULT_APP);
+        keepDriveList();
+        readsDriveWithSlug();
+        vi.stubGlobal("location", { pathname: "/", search: "" });
+        await bootWith(sync);
+        expect(listed()).toEqual([DRIVE_ID]);
+        const call = subscribePHStoreMock.mock.calls.find(
+          (c) => c[2] === "drives",
+        );
+        expect(call).toBeDefined();
+        return call![1];
+      }
+
+      it("puts the vault back when the refresh dropped it", async () => {
+        const drivesChanged = await adoptedVault(
+          makeSync(makeRemote([SENTINEL])),
+        );
+        // refreshDriveMembership: only what the local replica holds.
+        (globalThis as unknown as Store).ph.drives = [
+          { header: { id: "another-drive" } },
+        ];
+        drivesChanged();
+        expect(listed()).toEqual(["another-drive", DRIVE_ID]);
+      });
+
+      it("lets the vault go once its remote is removed", async () => {
+        const sync = makeSync(makeRemote([SENTINEL]));
+        const drivesChanged = await adoptedVault(sync);
+        sync.list.mockReturnValue([]); // the user removed the drive in Connect
+        (globalThis as unknown as Store).ph.drives = [];
+        drivesChanged();
+        expect(listed()).toEqual([]);
+      });
+    });
+
+    it("gives up on a link that Connect keeps refusing", async () => {
+      stubVaultLookup(VAULT_APP);
+      keepDriveList();
+      readsDriveWithSlug();
+      vi.stubGlobal("location", { pathname: `/d/${SLUG}`, search: "" });
+      await bootWith(makeSync(makeRemote([SENTINEL])));
+      // Seven timed looks follow the first; the link is opened three times at most.
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(openMock).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  describe("the drive list after a sign-in", () => {
+    /**
+     * Boots with a window that takes listeners, and returns a function that
+     * fires `ph:renownUpdated` as a Renown sign-in does.
+     */
+    async function bootListening(ph: Record<string, unknown>) {
+      const listeners: Record<string, (() => void)[]> = {};
+      vi.stubGlobal("window", globalThis);
+      vi.stubGlobal("addEventListener", (type: string, fn: () => void) => {
+        (listeners[type] ??= []).push(fn);
+      });
+      vi.stubGlobal("location", { pathname: "/", search: "" });
+      vi.stubGlobal("ph", ph);
+      const { startRemoteFirstBoot } = await import("./boot.js");
+      startRemoteFirstBoot();
+      return () => {
+        for (const fn of listeners["ph:renownUpdated"] ?? []) fn();
+      };
+    }
+
+    /** Connect's remote client: it describes its routing and has no local reactor module. */
+    const remoteClient = { describeRouting: () => ({}), get: vi.fn() };
+    const signedIn = {
+      user: { address: "0xabc" },
+      getBearerToken: () => Promise.resolve("token"),
+    };
+
+    it("REMOTE CLIENT: reads the membership again, once for a burst of updates", async () => {
+      const renownUpdated = await bootListening({
+        renown: signedIn,
+        reactorClient: remoteClient,
+      });
+      renownUpdated();
+      renownUpdated();
+      renownUpdated();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(refreshDriveMembershipMock).toHaveBeenCalledTimes(1);
+      expect(refreshDriveMembershipMock).toHaveBeenCalledWith(remoteClient);
+    });
+
+    it("REMOTE CLIENT: reads nothing while there is no session", async () => {
+      const renownUpdated = await bootListening({
+        renown: { user: undefined },
+        reactorClient: remoteClient,
+      });
+      renownUpdated();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(refreshDriveMembershipMock).not.toHaveBeenCalled();
+    });
+
+    it("REMOTE CLIENT: a refresh that fails is not thrown at the page", async () => {
+      refreshDriveMembershipMock.mockRejectedValueOnce(new Error("offline"));
+      const renownUpdated = await bootListening({
+        renown: signedIn,
+        reactorClient: remoteClient,
+      });
+      renownUpdated();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(refreshDriveMembershipMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("REPLICATING: leaves the list to the replica, which would drop the vault", async () => {
+      const sync = makeSync(makeRemote([SENTINEL]));
+      sync.list.mockReturnValue([]);
+      const renownUpdated = await bootListening({
+        renown: signedIn,
+        reactorClient: remoteClient,
+        reactorClientModule: {
+          reactorModule: { syncModule: { syncManager: sync } },
+        },
+      });
+      renownUpdated();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(refreshDriveMembershipMock).not.toHaveBeenCalled();
+    });
   });
 });

@@ -69,7 +69,12 @@ import {
   extractDriveIdFromSlug,
   extractDriveSlugFromPath,
   extractNodeSlugFromPath,
+  findDriveBySlug,
   getPHNavigation,
+  getPHStore,
+  setDrives,
+  subscribePHStore,
+  trackDriveArrival,
 } from "@powerhousedao/reactor-browser";
 
 const POLL_MS = 400;
@@ -372,6 +377,65 @@ async function driveChangedSince(driveId: string): Promise<boolean> {
   }
 }
 
+/** The last snapshot of each adopted drive, to put back when Connect drops it. */
+const kept = new Map<string, DriveLike>();
+let keeping = false;
+let restoring = false;
+
+/** Does the sync manager still hold a remote for this drive? False once the user removes the drive. */
+function stillRegistered(driveId: string): boolean {
+  try {
+    return (
+      syncManager()
+        ?.list()
+        .some((r) => r.meta?.collectionId?.driveId === driveId) ?? false
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Put back an adopted drive that Connect has just dropped from its list.
+ *
+ * Connect brings its list in line with the drives its reactor holds whenever a
+ * drive is created or deleted (reactor-browser's `refreshDriveMembership`: "a
+ * drive no longer listed is dropped"). A remote-first vault is never in the
+ * local replica, so that refresh removes it: another drive arriving (the
+ * default drives after a first sign-in, a drive a colleague shares) left the
+ * vault's link on "Loading editor" or "not found" until a reload. The drive
+ * is kept for as long as its sync remote is registered, so removing the drive
+ * in Connect still removes it.
+ */
+function restoreDroppedDrives(): void {
+  if (restoring) return;
+  const current = currentDrives();
+  const dropped: DriveLike[] = [];
+  for (const [driveId, snapshot] of kept) {
+    const listed = current.find((d) => d.header.id === driveId);
+    if (listed) kept.set(driveId, listed); // the editor's hydrator may have refreshed it
+    else if (stillRegistered(driveId)) dropped.push(snapshot);
+    else kept.delete(driveId);
+  }
+  if (dropped.length === 0) return;
+  restoring = true;
+  try {
+    setDrives([...current, ...dropped] as never);
+  } finally {
+    restoring = false;
+  }
+  driveListed();
+}
+
+function keepListed(drive: DriveLike): void {
+  kept.set(drive.header.id, drive);
+  if (keeping) return;
+  const store = getPHStore();
+  if (!store) return;
+  keeping = true;
+  subscribePHStore(store, restoreDroppedDrives, "drives");
+}
+
 async function hydrateDriveSnapshot(
   driveId: string,
   client: { get: (id: string) => Promise<unknown> },
@@ -379,7 +443,6 @@ async function hydrateDriveSnapshot(
   const serverDrive = (await client.get(driveId)) as {
     header: { id: string; meta?: Record<string, unknown> };
   };
-  const { setDrives } = await import("@powerhousedao/reactor-browser");
   const current = currentDrives();
   const prior = current.find((d) => d.header.id === driveId);
   const merged = {
@@ -397,6 +460,7 @@ async function hydrateDriveSnapshot(
     ? current.map((d) => (d.header.id === driveId ? merged : d))
     : [...current, merged];
   setDrives(next as never);
+  keepListed(merged as unknown as DriveLike);
   // Keep the drive's presentation (nodes stripped) so it can still be shown
   // as a tile on a later boot that cannot read it — see drive-stub.ts.
   remoteMemory().rememberPresentation(
@@ -406,6 +470,7 @@ async function hydrateDriveSnapshot(
   console.info(
     `[RemoteFirst] Drive snapshot hydrated from the Switchboard for ${driveId.slice(0, 8)}.`,
   );
+  driveListed();
 }
 
 /** Connect's in-memory drive list, as the vault app and the tiles read it. */
@@ -420,11 +485,11 @@ function currentDrives(): DriveLike[] {
  * the sweep may call it on every tick; and a real hydration later REPLACES the
  * entry by the same id, so the stub never outlives the drive being readable.
  */
-async function showStub(drive: DriveLike): Promise<void> {
+function showStub(drive: DriveLike): void {
   const current = currentDrives();
   if (hasDrive(current, drive.header.id)) return;
-  const { setDrives } = await import("@powerhousedao/reactor-browser");
   setDrives([...current, drive] as never);
+  driveListed();
   if (!stubbed.has(drive.header.id)) {
     stubbed.add(drive.header.id);
     console.info(
@@ -434,9 +499,9 @@ async function showStub(drive: DriveLike): Promise<void> {
 }
 
 /** Locked tiles for every remembered drive this session cannot read. */
-async function showStubsFor(remotes: RememberedRemote[]): Promise<void> {
+function showStubsFor(remotes: RememberedRemote[]): void {
   for (const r of remotes) {
-    if (r.presentation) await showStub(stubFromPresentation(r.presentation));
+    if (r.presentation) showStub(stubFromPresentation(r.presentation));
   }
 }
 
@@ -467,7 +532,7 @@ async function showShareLinkStub(url: string): Promise<void> {
   shareLinkStubbed = true;
   const info = await fetchDriveInfo(url);
   if (!info || !isVaultDriveInfo(info)) return;
-  await showStub(stubFromDriveInfo(info, new Date().toISOString()));
+  showStub(stubFromDriveInfo(info, new Date().toISOString()));
 }
 
 type ReadVerdict = "readable" | "refused" | "unreachable";
@@ -526,7 +591,7 @@ async function recover(sync: SyncManager): Promise<void> {
         const id = r.meta?.collectionId?.driveId;
         if (id) listedNow.push(id);
       }
-      await showStubsFor(mem.missing(listedNow));
+      showStubsFor(mem.missing(listedNow));
       const pending = mem.pendingDriveUrl();
       if (pending) await showShareLinkStub(pending);
       return;
@@ -565,7 +630,7 @@ async function recover(sync: SyncManager): Promise<void> {
           // AuthGate's "not yet granted" screen with the address to hand an
           // administrator — far better than the drive silently not existing.
           refused.add(r.driveId);
-          if (r.presentation) await showStub(stubFromPresentation(r.presentation));
+          if (r.presentation) showStub(stubFromPresentation(r.presentation));
           console.info(
             `[RemoteFirst] Drive ${r.driveId.slice(0, 8)} is not readable by this account.`,
           );
@@ -712,65 +777,200 @@ function sweep(startedAt: number, timer: ReturnType<typeof setInterval>): void {
 }
 
 /** Waits before each look at a drive link Connect could not open: about 25 s in all. */
-const ROUTE_RETRY_DELAYS_MS = [1_000, 1_500, 2_500, 4_000, 6_000, 10_000];
+const ROUTE_RETRY_DELAYS_MS = [250, 750, 1_500, 2_500, 4_000, 6_000, 10_000];
+/** How long Connect's route loader is asked to wait for a drive this browser knows. */
+const ROUTE_HOLD_MS = 15_000;
+/** A link is reopened at most this often per page, so a loader that keeps refusing cannot loop. */
+const MAX_REOPENS = 3;
 let routeRetry = 0;
+let reopens = 0;
+let reopening = false;
+let linkLookedUp = false;
+
+type RouteView = {
+  ph?: {
+    selectedDriveId?: string;
+    reactorClient?: { get(id: string): Promise<unknown> };
+  };
+  location?: { pathname?: string; search?: string };
+};
+
+/** The drive slug in the address bar while Connect has no drive open for it. */
+function unopenedDriveSlug(): string | undefined {
+  const view = window as unknown as RouteView;
+  if (view.ph?.selectedDriveId) return undefined;
+  return extractDriveSlugFromPath(view.location?.pathname ?? "") || undefined;
+}
+
+/** The id of the drive a slug names, among `drives`: Connect's own matching. */
+function idOf(driveSlug: string, drives: DriveLike[]): string | undefined {
+  return findDriveBySlug(drives as never, driveSlug)?.header.id;
+}
+
+function listedDrive(driveSlug: string): DriveLike | undefined {
+  const drives: DriveLike[] = currentDrives();
+  return drives.find((d) => d.header.id === idOf(driveSlug, drives));
+}
 
 /**
- * A page loaded straight on a drive link, under Connect's remote client: the
- * return from OpenRouter's sign-in, a reload, a bookmark. Connect's route
- * loader asks the Switchboard for the drive once (reactor-browser's
- * `resolveDriveRoute`). When that request leaves before the Renown session is
- * restored it is anonymous, a protected drive answers as if it did not exist,
- * and Connect shows "Drive … not found" for good: nothing asks again when the
- * session arrives.
+ * The id of a vault drive on the Switchboard, for a link to a drive this
+ * browser has never added. Null when it is not there, not a vault, or not
+ * readable by this session.
+ */
+async function lookUpVaultDrive(ref: string): Promise<string | null> {
+  const res = await fetch(`${resolveReactorEndpoint()}/r`, {
+    method: "POST",
+    headers: await authHeaders(),
+    body: JSON.stringify({
+      query:
+        "query($id:String!){ document(idOrSlug:$id){ document { id ... on PHDocument { preferredEditor } } } }",
+      variables: { id: ref },
+    }),
+  });
+  if (!res.ok) return null;
+  const json = (await res.json()) as {
+    data?: {
+      document?: {
+        document?: { id?: string; preferredEditor?: string | null } | null;
+      } | null;
+    };
+  };
+  const found = json.data?.document?.document;
+  return found?.id && found.preferredEditor === VAULT_APP_ID ? found.id : null;
+}
+
+/**
+ * Under the replicating client, a link to a vault this browser has never added
+ * (a colleague's link, or site data that was cleared). Connect only knows the
+ * drives in its own list, so ask the Switchboard once, and add the drive when
+ * it is a vault this session can read. The sweep then adopts it like any other.
+ */
+async function addDriveFromLink(driveSlug: string): Promise<void> {
+  if (linkLookedUp || connectRunsRemoteClient()) return;
+  if (!(await getBearerToken())) return;
+  const remembered = remoteMemory()
+    .recall()
+    .flatMap((r) => (r.presentation ? [r.presentation] : []));
+  if (idOf(driveSlug, remembered)) return; // recover() restores it
+  if (remoteMemory().pendingDriveUrl()) return; // so does the share link
+  linkLookedUp = true;
+  try {
+    const driveId = await lookUpVaultDrive(
+      extractDriveIdFromSlug(driveSlug) ?? driveSlug,
+    );
+    if (!driveId) return;
+    const origin = resolveReactorEndpoint().replace(/\/graphql$/, "");
+    const url = `${origin || window.location.origin}/d/${driveId}`;
+    const { addRemoteDrive } = await import("@powerhousedao/reactor-browser");
+    await addRemoteDrive(url);
+    console.info(`[RemoteFirst] Added the vault at ${url}: the link named a drive this browser did not have.`);
+  } catch (error) {
+    console.warn("[RemoteFirst] Could not add the drive the link names:", error);
+  }
+}
+
+/**
+ * A page loaded straight on a drive link: the return from OpenRouter's
+ * sign-in, a reload, a bookmark. Connect's route loader looks for the drive
+ * once (reactor-browser's `resolveDriveRoute`): in its list, then with one
+ * read. Both come up empty when the Renown session is restored after that:
  *
- * So ask again. Once the drive can be read, the link is opened a second time,
- * in place and with its query (OpenRouter's `?code` among it), which runs the
- * loader with the session. True when there is nothing left to do.
+ *  - under the remote client the read is anonymous, and a protected drive
+ *    answers as if it did not exist;
+ *  - under the replicating client the sync manager dropped the drive's remote
+ *    at its tokenless start, and `recover` puts it back seconds later.
+ *
+ * Connect then shows "Drive … not found" for good: nothing asks again when
+ * the drive turns up. So this does. Once the drive is listed (or can be
+ * read), the link is opened a second time, in place and with its query
+ * (OpenRouter's `?code` among it). True when there is nothing left to do:
+ * the link is open, there is no link, or it was reopened MAX_REOPENS times.
  */
 async function reopenUnresolvedDrive(): Promise<boolean> {
-  if (!connectRunsRemoteClient()) return false;
-  const view = (
-    window as unknown as {
-      ph?: {
-        selectedDriveId?: string;
-        reactorClient?: { get(id: string): Promise<unknown> };
-      };
-      location?: { pathname?: string; search?: string };
-    }
-  );
-  if (view.ph?.selectedDriveId) return true;
-  const pathname = view.location?.pathname ?? "";
-  const driveSlug = extractDriveSlugFromPath(pathname);
-  if (!driveSlug) return true;
-  let drive: DriveLike;
+  if (reopening) return false;
+  reopening = true;
   try {
-    const found = (await view.ph?.reactorClient?.get(
-      extractDriveIdFromSlug(driveSlug) ?? driveSlug,
-    )) as DriveLike | undefined;
-    if (!found?.header?.id) return false;
-    drive = found;
-  } catch {
-    return false; // still refused: no session yet, or no access at all
+    const driveSlug = unopenedDriveSlug();
+    if (!driveSlug || reopens >= MAX_REOPENS) return true;
+    const view = window as unknown as RouteView;
+    let drive = listedDrive(driveSlug);
+    // Only the remote client is asked directly. Under the replicating client
+    // the drive is listed by `hydrateDriveSnapshot` (or as a locked tile), and
+    // a link reopened on a drive read any earlier, without the header that
+    // hydration merges in, stays on "Loading editor".
+    if (!drive && connectRunsRemoteClient()) {
+      try {
+        const found = (await view.ph?.reactorClient?.get(
+          extractDriveIdFromSlug(driveSlug) ?? driveSlug,
+        )) as DriveLike | undefined;
+        if (found?.header.id) drive = found;
+      } catch {
+        // Not readable yet: no session, no access, or not replicated.
+      }
+    }
+    if (!drive) {
+      await addDriveFromLink(driveSlug);
+      return false;
+    }
+    if (unopenedDriveSlug() !== driveSlug) return true;
+    // Connect listed its drives before the session too; without the drive in
+    // its list the route resolves and the app waits on "Loading editor".
+    if (!hasDrive(currentDrives(), drive.header.id)) {
+          setDrives([...currentDrives(), drive] as never);
+    }
+    const pathname = view.location?.pathname ?? "";
+    reopens += 1;
+    getPHNavigation().open(
+      { driveSlug, nodeSlug: extractNodeSlugFromPath(pathname) || undefined },
+      {
+        replace: true,
+        search: Object.fromEntries(
+          new URLSearchParams(view.location?.search ?? ""),
+        ),
+      },
+    );
+    console.info(
+      `[RemoteFirst] Reopened /d/${driveSlug}: the drive was asked for before it could be read.`,
+    );
+    // Not done until Connect has the drive open: the next look confirms it.
+    return false;
+  } finally {
+    reopening = false;
   }
-  if (view.ph?.selectedDriveId) return true;
-  // Connect listed its drives before the session too, so its list lacks this
-  // one; without it the route resolves and the app waits on "Loading editor".
-  if (!currentDrives().some((d) => d.header.id === drive.header.id)) {
-    const { setDrives } = await import("@powerhousedao/reactor-browser");
-    setDrives([...currentDrives(), drive] as never);
-  }
-  getPHNavigation().open(
-    { driveSlug, nodeSlug: extractNodeSlugFromPath(pathname) || undefined },
-    {
-      replace: true,
-      search: Object.fromEntries(new URLSearchParams(view.location?.search ?? "")),
-    },
-  );
-  console.info(
-    `[RemoteFirst] Reopened /d/${driveSlug}: the drive was asked for before the session was ready.`,
-  );
-  return true;
+}
+
+/** A drive has just been listed: open the link that was waiting for it. */
+function driveListed(): void {
+  if (!started || typeof window === "undefined") return;
+  void reopenUnresolvedDrive().catch(() => false);
+}
+
+let listRefresh: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Under the remote client, Connect lists its drives once, at load. When the
+ * Renown session is restored after that, the list was read anonymously and a
+ * protected vault is missing from the home page until a reload. Read the
+ * membership again once a bearer exists. (The replicating client lists what
+ * its replica holds; `recover` and `restoreDroppedDrives` cover it.)
+ */
+function refreshDriveListOnSignIn(): void {
+  if (!connectRunsRemoteClient()) return;
+  if (listRefresh) clearTimeout(listRefresh);
+  listRefresh = setTimeout(() => {
+    listRefresh = null;
+    void (async () => {
+      if (!(await getBearerToken())) return;
+      const client = (window as unknown as { ph?: { reactorClient?: unknown } })
+        .ph?.reactorClient;
+      if (!client) return;
+      const { refreshDriveMembership } = await import(
+        "@powerhousedao/reactor-browser"
+      );
+      await refreshDriveMembership(client as never);
+      driveListed();
+    })().catch(() => {});
+  }, SESSION_RECOVERY_DEBOUNCE_MS);
 }
 
 /** Looks a few times, further apart each time; a sign-in starts it over. */
@@ -791,6 +991,40 @@ function scheduleRouteRetry(): void {
 }
 
 /**
+ * Ask Connect's route loader to wait for a drive this browser is about to
+ * list again, so a reload shows the vault and not "not found" first. The
+ * loader waits while a drive is being added (`trackDriveArrival`); a vault
+ * that `recover` restores is exactly that, but Connect cannot know it. Ends
+ * when the drive is listed or after ROUTE_HOLD_MS, whichever is first.
+ * `reopenUnresolvedDrive` covers a loader that had already answered.
+ */
+function holdRouteForKnownDrive(): void {
+  if (connectRunsRemoteClient()) return;
+  const driveSlug = unopenedDriveSlug();
+  if (!driveSlug || listedDrive(driveSlug)) return;
+  const mem = remoteMemory();
+  const remembered = mem
+    .recall()
+    .flatMap((r) => (r.presentation ? [r.presentation] : []));
+  if (!idOf(driveSlug, remembered) && !mem.pendingDriveUrl()) return;
+  const startedAt = Date.now();
+  void trackDriveArrival(
+    new Promise<void>((resolve) => {
+      const timer = setInterval(() => {
+        if (
+          !listedDrive(driveSlug) &&
+          Date.now() - startedAt < ROUTE_HOLD_MS
+        ) {
+          return;
+        }
+        clearInterval(timer);
+        resolve();
+      }, 100);
+    }),
+  );
+}
+
+/**
  * Begin watching for vault drives and neutralising their sync channels.
  * Safe to call more than once; only the first call does anything.
  */
@@ -805,8 +1039,8 @@ export function startRemoteFirstBoot(): void {
   if (typeof window.addEventListener === "function") {
     window.addEventListener("ph:renownUpdated", scheduleSessionRecovery);
     window.addEventListener("ph:renownUpdated", scheduleRouteRetry);
+    window.addEventListener("ph:renownUpdated", refreshDriveListOnSignIn);
   }
-  scheduleRouteRetry();
   // A share link's `driveUrl` survives the Renown redirect since 6.2.3-dev.4
   // (the return URL keeps the query string), but the `addRemoteDrive` Connect
   // fires for it at boot can still run before the session is restored; the
@@ -819,6 +1053,10 @@ export function startRemoteFirstBoot(): void {
     (window as { location?: { search?: string } }).location?.search ?? "",
   );
   if (driveUrl) remoteMemory().stashDriveUrl(driveUrl);
+  if (typeof window.setTimeout === "function") {
+    holdRouteForKnownDrive();
+    scheduleRouteRetry();
+  }
   const startedAt = Date.now();
   const timer = setInterval(() => sweep(startedAt, timer), POLL_MS);
   // Also sweep immediately: on a warm reload the sync manager already exists.
