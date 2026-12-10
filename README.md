@@ -83,10 +83,10 @@ bun run vetra
 - **Test with authorization or local workflows:** Switchboard reads `.env` at startup. Copy [.env.example](.env.example) to `.env`:
   - For **Renown auth locally**: uncomment `AUTH_ENABLED`, `ADMINS` (your Renown ETH address), `DOCUMENT_PERMISSIONS_ENABLED`, and `DEFAULT_PROTECTION`, then restart `bun run vetra`.
   - For **local workflows calling your local Switchboard** (e.g. Confluence → Knowledge Vault): uncomment `PH_WORKFLOWS_EGRESS_ALLOW_ADDRESSES=127.0.0.1/32,::1/128` in `.env`, and mint a Renown bearer token for the Knowledge Vault connection with `bunx ph-cli login` followed by `bunx ph-cli access-token --expiry 90d`.
-- **Add files as sources (PDF, DOCX, HTML, …):** the vault converts files through a separate service that `bun run vetra` does not start. With `.env` copied from [.env.example](.env.example) (it sets `CONVERT_SERVICE_URL=http://127.0.0.1:5011`), run it in a second terminal:
+- **Add files as sources (PDF, DOCX, HTML, …):** the vault converts files through a separate service that `bun run vetra` does not start. Copy [.env.example](.env.example) to `.env` first: it sets `CONVERT_SERVICE_URL=http://127.0.0.1:5011`, and `KNOWLEDGE_VAULT_OPEN_MODE=1`, without which the conversion and REST routes answer 401 on a Switchboard that has authentication off. Then run the service in a second terminal:
 
   ```bash
-  bun run converter          # needs Node 24+; first run fetches the service into .converter/
+  bun run converter          # needs Node 24+; first run fetches the service into your cache folder
   bun run converter:models   # once, about 700 MB: needed for PDFs and images
   ```
 

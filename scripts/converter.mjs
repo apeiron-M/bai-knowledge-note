@@ -11,10 +11,15 @@
  * it, and "Add sources" cannot take a file. This script is that provider.
  *
  * It keeps a checkout of the service (github.com/liberuum/docling) at a pinned
- * commit in `.converter/service`, installs its dependencies there, and runs
- * its server under Node. Nothing is added to this package's dependencies, and
- * `bun run vetra` does not start it: once it has read a PDF the service holds
- * about 1.4 GB.
+ * commit, installs its dependencies there, and runs its server under Node.
+ * Nothing is added to this package's dependencies, and `bun run vetra` does
+ * not start it: once it has read a PDF the service holds about 1.4 GB.
+ *
+ * The checkout and the models live in the user's cache folder
+ * (`~/.cache/knowledge-vault-converter` on Linux), not in the project. Inside
+ * the project, Vite watched the checkout: its `tsconfig.json` appearing made a
+ * running `bun run vetra` clear its cache and reload every page. Outside it,
+ * every clone on the machine also shares one 700 MB set of models.
  *
  * Without the models the service converts Markdown, HTML, DOCX, CSV and EPUB.
  * PDFs and images need `converter:models`. (The service's own hint names
@@ -23,10 +28,12 @@
  * Environment:
  *   CONVERT_SERVICE_DIR  use this checkout of the service, not the pinned one
  *   CONVERT_SERVICE_URL  the port is read from it (default 5011)
- *   DOCLING_RS_HOME      where the models live (default .converter/models)
+ *   CONVERT_HOME         where the checkout and the models are kept
+ *   DOCLING_RS_HOME      where the models live (default <CONVERT_HOME>/models)
  */
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -38,7 +45,17 @@ const DEFAULT_PORT = 5011;
 const MIN_NODE_MAJOR = 24;
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const home = join(root, ".converter");
+/** The user's cache folder for this tool: outside the project, so no dev server watches it. */
+function cacheHome() {
+  if (process.env.CONVERT_HOME) return resolve(process.env.CONVERT_HOME);
+  const name = "knowledge-vault-converter";
+  if (process.platform === "darwin") return join(homedir(), "Library", "Caches", name);
+  if (process.platform === "win32") {
+    return join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), name);
+  }
+  return join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), name);
+}
+const home = cacheHome();
 const command = process.argv[2] ?? "start";
 
 function fail(message) {
@@ -84,7 +101,7 @@ function serviceDir() {
   const stamp = join(home, "service.commit");
   const have = existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
   if (have !== SERVICE_COMMIT || !existsSync(join(dir, "src", "server.ts"))) {
-    console.log(`[converter] fetching the service at ${SERVICE_COMMIT.slice(0, 7)} into .converter/service`);
+    console.log(`[converter] fetching the service at ${SERVICE_COMMIT.slice(0, 7)} into ${dir}`);
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     run("git", ["init", "--quiet"], dir);
