@@ -57,21 +57,60 @@ The chat can only read. It has no way to run code or change your vault.
 
 ## Run it yourself
 
-### Add it to your own Powerhouse setup
+### How Powerhouse fits together (if you're new here)
 
-First install the Powerhouse CLI, which gives you the `ph` command:
+Knowledge Vault is built on [Powerhouse](https://powerhouse.inc/). Four concepts explain the whole repo:
+
+- **Document models (`document-models/`)** — typed, event-sourced data schemas (notes, MoCs, sources, tensions, etc.). Every edit is a signed operation replayed through pure reducers.
+- **Drives** — folders of documents that sync as a unit. A Knowledge Vault is a drive whose `preferredEditor` is `knowledge-vault`.
+- **Switchboard** — the backend server (`http://localhost:4001`). It runs the reactor (storage + operation replay), **processors** (the graph indexer + semantic embeddings), **subgraphs** (GraphQL + REST APIs), and **workflows**.
+- **Connect** — the browser app (`http://localhost:3001` in Vetra Studio, `:3000` standalone) that renders drive apps and document editors. **Vetra** (`bun run vetra`) runs Switchboard and Connect together for local development.
+
+### Run locally (from this repo)
+
+All you need is [Bun](https://bun.sh) — you do **not** need a global `ph` install or `ph install` from the registry to run this repository. Use `bun` for all local installs and scripts (`bun.lock` is the sole lockfile; do not run `npm install` or `pnpm install`).
+
+```bash
+git clone https://github.com/apeiron-M/bai-knowledge-note.git
+cd bai-knowledge-note
+bun install
+bun run vetra           # starts local Switchboard + Connect (Vetra Studio)
+```
+
+> If you already have the global `ph` CLI installed, `ph vetra` runs the same stack.
+
+Once it starts:
+
+1. **Open Connect** at `http://localhost:3001` (Switchboard GraphQL is at `http://localhost:4001/graphql` and REST at `http://localhost:4001/api/@powerhousedao/knowledge-note`).
+2. **Open the Knowledge Vault drive** in the sidebar:
+   - **Vetra Preview** (`vetra-preview`) and the default **Knowledge Vault** drive (`powerhouse`) are preconfigured with `preferredEditor: "knowledge-vault"`, so you don't need to create a drive manually.
+   - **Vault workflows** (`workflows`) is also created automatically for local workflow automation.
+   - The first time you open a fresh Knowledge Vault drive, the app automatically initializes its folder structure (`/knowledge`, `/sources`, `/projects`, `/ops`, `/self`) and singleton documents (`VaultConfig`, `PipelineQueue`, `HealthReport`).
+3. **Create extra vaults (optional):** click **Add Drive → Create Drive** in Connect and pick **Knowledge Vault** as the Drive App.
+
+**Live reload:** in `bun run vetra` dev mode, changes under `document-models/`, `editors/`, `processors/`, and `subgraphs/` load from source and hot-reload automatically (subgraphs reload in ~5s; only `subgraphs/convert` route changes require a restart). Run `bun run build` only when testing `dist/` consumers (`pieces/`, `scripts/audit-replay-drift.mjs`, or publishing).
+
+Before you commit:
+
+```bash
+bunx ph-cli model check # validate all document models
+bun run tsc             # type check (app + hosts)
+bun run lint:fix        # lint
+bun run test:coverage   # tests — document model reducers stay at 95%+ coverage
+```
+
+> See [CLAUDE.md](CLAUDE.md) for the full contributor rules (including testing Connect in replicating mode with `?reactorClient=in-process`, browser vault isolation, and versioning document models).
+
+### Add it to another Powerhouse project
+
+If you're **not** cloning this repo and instead want to add Knowledge Vault as a package to a separate Powerhouse project (created with `ph init`), install the Powerhouse CLI and pull `@powerhousedao/knowledge-note` from [registry.vetra.io](https://registry.vetra.io):
 
 ```bash
 bun install -g ph-cmd @powerhousedao/ph-cli
-```
-
-The package is published to the Powerhouse registry at [registry.vetra.io](https://registry.vetra.io) as `@powerhousedao/knowledge-note`. From your Powerhouse project:
-
-```bash
 ph install @powerhousedao/knowledge-note --registry https://registry.vetra.io
 ```
 
-This registers the package in `powerhouse.config.json`, and Connect loads it from the registry at runtime. Add `--local` to also install it into `node_modules` and bundle it into your Connect build.
+This registers the package in that project's `powerhouse.config.json`, and Connect loads it from the registry at runtime. Add `--local` to also install it into `node_modules` and bundle it into your Connect build.
 
 ### Deploy to production
 
@@ -109,53 +148,6 @@ To have the drives appear automatically in Connect as soon as a user signs in wi
 With auth enabled:
 - **Admins** (`ADMINS`) see and open the **Knowledge Vault** drive immediately after signing in with Renown; opening it the first time auto-initializes its folders and singletons.
 - **Other users** see the drive once an admin grants them access in the vault's **Access** tab — no manual drive URL setup needed.
-
-
-
-
-### How Powerhouse fits together (if you're new here)
-
-Knowledge Vault is built on [Powerhouse](https://powerhouse.inc/). Four concepts explain the whole repo:
-
-- **Document models (`document-models/`)** — typed, event-sourced data schemas (notes, MoCs, sources, tensions, etc.). Every edit is a signed operation replayed through pure reducers.
-- **Drives** — folders of documents that sync as a unit. A Knowledge Vault is a drive whose `preferredEditor` is `knowledge-vault`.
-- **Switchboard** — the backend server (`http://localhost:4001`). It runs the reactor (storage + operation replay), **processors** (the graph indexer + semantic embeddings), **subgraphs** (GraphQL + REST APIs), and **workflows**.
-- **Connect** — the browser app (`http://localhost:3001` in Vetra Studio, `:3000` standalone) that renders drive apps and document editors. **Vetra** (`bun run vetra`) runs Switchboard and Connect together for local development.
-
-### Develop locally
-
-You need [Bun](https://bun.sh) (use `bun` for all local installs and scripts — `bun.lock` is the sole lockfile; do not run `npm install` or `pnpm install`).
-
-```bash
-git clone https://github.com/apeiron-M/bai-knowledge-note.git
-cd bai-knowledge-note
-bun install
-bun run vetra           # starts local Switchboard + Connect (Vetra Studio)
-```
-
-> If you have the global `ph` CLI installed (`bun install -g ph-cmd @powerhousedao/ph-cli`), `ph vetra` runs the same stack.
-
-Once it starts:
-
-1. **Open Connect** at `http://localhost:3001` (Switchboard GraphQL is at `http://localhost:4001/graphql` and REST at `http://localhost:4001/api/@powerhousedao/knowledge-note`).
-2. **Open the Knowledge Vault drive** in the sidebar:
-   - **Vetra Preview** (`vetra-preview`) and the default **Knowledge Vault** drive (`powerhouse`) are preconfigured with `preferredEditor: "knowledge-vault"`, so you don't need to create a drive manually.
-   - **Vault workflows** (`workflows`) is also created automatically for local workflow automation.
-   - The first time you open a fresh Knowledge Vault drive, the app automatically initializes its folder structure (`/knowledge`, `/sources`, `/projects`, `/ops`, `/self`) and singleton documents (`VaultConfig`, `PipelineQueue`, `HealthReport`).
-3. **Create extra vaults (optional):** click **Add Drive → Create Drive** in Connect and pick **Knowledge Vault** as the Drive App.
-
-**Live reload:** in `bun run vetra` dev mode, changes under `document-models/`, `editors/`, `processors/`, and `subgraphs/` load from source and hot-reload automatically (subgraphs reload in ~5s; only `subgraphs/convert` route changes require a restart). Run `bun run build` only when testing `dist/` consumers (`pieces/`, `scripts/audit-replay-drift.mjs`, or publishing).
-
-Before you commit:
-
-```bash
-bunx ph-cli model check # validate all document models
-bun run tsc             # type check (app + hosts)
-bun run lint:fix        # lint
-bun run test:coverage   # tests — document model reducers stay at 95%+ coverage
-```
-
-> See [CLAUDE.md](CLAUDE.md) for the full contributor rules (including testing Connect in replicating mode with `?reactorClient=in-process`, browser vault isolation, and versioning document models).
 
 ## What's in this repository
 
