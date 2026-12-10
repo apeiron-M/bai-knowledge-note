@@ -10,7 +10,8 @@ import type {
   ProcessorRecord,
 } from "@powerhousedao/reactor-browser";
 import type { PHDocumentHeader } from "document-model";
-import type { IReactorClient } from "@powerhousedao/reactor";
+import type { IReactorReadClient } from "@powerhousedao/reactor";
+import type { IProcessorDispatch } from "@powerhousedao/shared/processors";
 import { GraphIndexerProcessor } from "./index.js";
 import { INDEXED_DOCUMENT_TYPES } from "./project.js";
 import { SOURCE_DOCUMENT_TYPE } from "./source-timeline.js";
@@ -77,7 +78,7 @@ export function judgeDrive(
  * the truth through the client when the header is silent.
  */
 async function resolveDrive(
-  client: IReactorClient | undefined,
+  client: Pick<IReactorReadClient, "get"> | undefined,
   driveHeader: PHDocumentHeader,
 ): Promise<{
   preferredEditor: string | null | undefined;
@@ -119,9 +120,18 @@ export const graphIndexerFactoryBuilder = (module: IProcessorHostModule) => {
     // membership inside the processor — keeps the instances we do create
     // from indexing each other's drives.
     //
-    // `client` is typed on the host module; guard structurally anyway so an
-    // older host that lacks it degrades to header-only identification.
-    const client = (module as { client?: IReactorClient }).client;
+    // The host module's read client and its dispatch (its `client`, the
+    // facade over both, is deprecated since Powerhouse 6.3). Typed on the
+    // host module; taken structurally anyway, so an older host degrades: one
+    // with only the facade still reads through it, and one with neither is
+    // identified by its header alone.
+    const host = module as {
+      read?: IReactorReadClient;
+      client?: IReactorReadClient;
+      dispatch?: IProcessorDispatch;
+    };
+    const client = host.read ?? host.client;
+    const dispatch = host.dispatch;
     const { preferredEditor, nodes } = await resolveDrive(client, driveHeader);
     const verdict = judgeDrive(driveHeader.id, preferredEditor, nodes);
     if (!verdict.index) {
@@ -167,10 +177,11 @@ export const graphIndexerFactoryBuilder = (module: IProcessorHostModule) => {
     const automate =
       module.processorApp !== "connect" &&
       typeof window === "undefined" &&
-      client !== undefined;
+      client !== undefined &&
+      dispatch !== undefined;
 
     const processor = new GraphIndexerProcessor(namespace, filter, store, driveHeader.id, {
-      automation: automate ? { driveId: driveHeader.id, client } : undefined,
+      automation: automate ? { driveId: driveHeader.id, read: client, dispatch } : undefined,
       // Second gate (see above). Without a client the processor cannot
       // learn who its members are and stays open, exactly as before.
       membership: client ? { driveId: driveHeader.id, client } : undefined,

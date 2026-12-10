@@ -2,8 +2,9 @@
  * The vault maintaining itself: derived documents written by the indexer.
  *
  * A processor is not only a read model. The host hands the factory an
- * `IProcessorHostModule` whose `client` is the full `IReactorClient` — the
- * same API the Switchboard's GraphQL mutations sit on. So when the indexer
+ * `IProcessorHostModule` with a read client and a `dispatch` that writes
+ * through the same reactor the Switchboard's GraphQL mutations sit on (its
+ * `client`, the facade over both, is deprecated). So when the indexer
  * observes a fact that IMPLIES a document should exist, it can create it,
  * server-side, replayably, without waiting for a human or an agent to
  * notice.
@@ -48,7 +49,8 @@
  *   instance that owns the notes is the only one that writes.
  */
 import type { Kysely } from "kysely";
-import type { IReactorClient } from "@powerhousedao/reactor";
+import type { IReactorReadClient } from "@powerhousedao/reactor";
+import type { IProcessorDispatch } from "@powerhousedao/shared/processors";
 import type { PHDocument } from "document-model";
 import {
   actions as tensionActions,
@@ -69,13 +71,13 @@ export type AutomationLogger = {
 
 export type TensionAutomationDeps = {
   driveId: string;
+  /** Reads documents, and waits for a dispatched write to finish. */
+  read: Pick<IReactorReadClient, "get" | "waitForJob">;
   /**
-   * Reads, the drive writes, and the write half for dispatching actions: the
-   * client's own `execute` is deprecated since Powerhouse 6.3.
+   * How a processor writes. A dispatch answers once the write is accepted,
+   * not once it is committed: `settled` waits for that.
    */
-  client: Pick<IReactorClient, "get" | "drives"> & {
-    write: Pick<IReactorClient["write"], "execute">;
-  };
+  dispatch: Pick<IProcessorDispatch, "execute" | "createInDrive">;
   log?: AutomationLogger;
   /** Injectable clock for tests. */
   now?: () => string;
@@ -206,20 +208,21 @@ export class TensionAutomation {
     this.now = deps.now ?? (() => new Date().toISOString());
   }
 
-  /**
-   * Dispatches the actions and waits until a read shows them, as the client's
-   * own `execute` did before it was deprecated.
-   */
+  /** Waits until a dispatched write has finished; a failed one throws. */
+  private async settled(jobId: string): Promise<void> {
+    // A write that needed no job is done already.
+    if (!jobId) return;
+    const job = await this.deps.read.waitForJob(jobId);
+    if (job.error) throw new Error(job.error.message);
+  }
+
+  /** Dispatches the actions and waits until they are applied. */
   private async execute(
     documentId: string,
-    actions: Parameters<IReactorClient["write"]["execute"]>[2],
+    actions: Parameters<IProcessorDispatch["execute"]>[2],
   ): Promise<void> {
-    const write = await this.deps.client.write.execute(
-      documentId,
-      "main",
-      actions,
-    );
-    await write.readable;
+    const job = await this.deps.dispatch.execute(documentId, "main", actions);
+    await this.settled(job.id);
   }
 
   /**
@@ -254,12 +257,14 @@ export class TensionAutomation {
 
       const doc = tensionUtils.createDocument();
       doc.header.name = title;
-      const created = await this.deps.client.drives.addFile(
+      const created = await this.deps.dispatch.createInDrive(
         this.deps.driveId,
         doc as unknown as PHDocument,
         folderId ?? undefined,
       );
-      const tensionId = created.header.id;
+      // The document exists; this waits for its place in the drive as well.
+      await this.settled(created.id);
+      const tensionId = created.documentId;
 
       await this.execute(tensionId, [
         tensionActions.createTension({
@@ -354,7 +359,7 @@ export class TensionAutomation {
     folderId: (name: string) => string | null;
   } | null> {
     try {
-      const drive = await this.deps.client.get(this.deps.driveId);
+      const drive = await this.deps.read.get(this.deps.driveId);
       const nodes = (
         drive.state as unknown as { global?: { nodes?: DriveNode[] } }
       ).global?.nodes;
@@ -395,7 +400,7 @@ export class TensionAutomation {
       .execute();
     for (const { source_document_id: mocId } of owners) {
       try {
-        const moc = await this.deps.client.get(mocId);
+        const moc = await this.deps.read.get(mocId);
         const tensions = (
           moc.state as unknown as {
             global?: { tensions?: Array<{ id: string }> };

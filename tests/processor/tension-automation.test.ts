@@ -65,37 +65,46 @@ function fakeClient(opts: {
   mocs?: Record<string, { tensions: Array<{ id: string }> }>;
   failAddFile?: boolean;
   failDriveRead?: boolean;
+  /** The create is accepted, and its job then fails. */
+  failJob?: boolean;
 }) {
   const calls: Call[] = [];
   let seq = 0;
   const members = opts.members ?? ["a", "b", "c"];
-  const client: TensionAutomationDeps["client"] = {
-    get: async (id: string) => {
-      if (id === DRIVE) {
-        if (opts.failDriveRead) throw new Error("fake: drive unreadable");
-        const nodes = [...(opts.driveNodes ?? []), ...members.map(file)];
-        return { header: { id }, state: { global: { nodes } } } as never;
-      }
-      const moc = opts.mocs?.[id];
-      if (moc) return { header: { id }, state: { global: { tensions: moc.tensions } } } as never;
-      throw new Error(`fake: no document ${id}`);
-    },
-    write: {
-      // A write handle whose result can be read at once.
+  // What a host gives a processor: a read client, and a dispatch whose writes
+  // are accepted first and finished later (`waitForJob`).
+  const client: Pick<TensionAutomationDeps, "read" | "dispatch"> = {
+    read: {
+      get: async (id: string) => {
+        if (id === DRIVE) {
+          if (opts.failDriveRead) throw new Error("fake: drive unreadable");
+          const nodes = [...(opts.driveNodes ?? []), ...members.map(file)];
+          return { header: { id }, state: { global: { nodes } } } as never;
+        }
+        const moc = opts.mocs?.[id];
+        if (moc) return { header: { id }, state: { global: { tensions: moc.tensions } } } as never;
+        throw new Error(`fake: no document ${id}`);
+      },
+      waitForJob: (job: string | { id: string }) =>
+        Promise.resolve({
+          id: typeof job === "string" ? job : job.id,
+          status: opts.failJob ? "FAILED" : "READ_READY",
+          ...(opts.failJob ? { error: { message: "fake: the job failed" } } : {}),
+        }),
+    } as never,
+    dispatch: {
       execute: (documentId: string, branch: string, actions: Array<{ type: string; input: unknown }>) => {
         calls.push({ kind: "execute", documentId, branch, types: actions.map((a) => a.type), inputs: actions.map((a) => a.input) });
-        return Promise.resolve({ written: Promise.resolve(), readable: Promise.resolve(), document: () => Promise.resolve({ header: { id: documentId } }) }) as never;
+        return Promise.resolve({ id: `job-${calls.length}`, status: "PENDING" });
       },
-    },
-    drives: {
-      addFile: async (driveId: string, document: { header: { id: string; name: string } }, parentFolder?: string) => {
-        if (opts.failAddFile) throw new Error("fake: addFile refused");
+      createInDrive: (driveId: string, document: { header: { id: string; name: string } }, parentFolder?: string) => {
+        if (opts.failAddFile) return Promise.reject(new Error("fake: addFile refused"));
         seq++;
         const id = document.header.id || `tension-${seq}`;
         calls.push({ kind: "addFile", driveId, name: document.header.name, parentFolder, id });
-        return { header: { id, name: document.header.name } } as never;
+        return Promise.resolve({ id: `job-${calls.length}`, status: "PENDING", documentId: id });
       },
-    } as never,
+    },
   };
   return { client, calls };
 }
@@ -150,7 +159,7 @@ describe("TensionAutomation.onContradiction", () => {
       ],
       mocs: { "moc-1": { tensions: [] } },
     });
-    const auto = new TensionAutomation(db, { driveId: DRIVE, client, log: quiet, now: () => T });
+    const auto = new TensionAutomation(db, { driveId: DRIVE, ...client, log: quiet, now: () => T });
 
     const id = await auto.onContradiction("a", "b");
     expect(id).toBeTruthy();
@@ -186,7 +195,7 @@ describe("TensionAutomation.onContradiction", () => {
     await edge("t-old", "a", "INVOLVES");
     await edge("t-old", "b", "INVOLVES");
     const { client, calls } = fakeClient({});
-    const auto = new TensionAutomation(db, { driveId: DRIVE, client, log: quiet });
+    const auto = new TensionAutomation(db, { driveId: DRIVE, ...client, log: quiet });
     expect(await auto.onContradiction("b", "a")).toBeNull();
     expect(calls).toHaveLength(0);
   });
@@ -199,7 +208,7 @@ describe("TensionAutomation.onContradiction", () => {
     await edge("t-ac", "a", "INVOLVES");
     await edge("t-ac", "c", "INVOLVES");
     const { client, calls } = fakeClient({});
-    const auto = new TensionAutomation(db, { driveId: DRIVE, client, log: quiet });
+    const auto = new TensionAutomation(db, { driveId: DRIVE, ...client, log: quiet });
     expect(await auto.onContradiction("a", "b")).toBeTruthy();
     expect(calls.filter((c) => c.kind === "addFile")).toHaveLength(1);
   });
@@ -208,7 +217,7 @@ describe("TensionAutomation.onContradiction", () => {
     await note("a", "A");
     await note("b", "B");
     const { client, calls } = fakeClient({});
-    const auto = new TensionAutomation(db, { driveId: DRIVE, client, log: quiet });
+    const auto = new TensionAutomation(db, { driveId: DRIVE, ...client, log: quiet });
     const [x, y] = await Promise.all([auto.onContradiction("a", "b"), auto.onContradiction("b", "a")]);
     expect([x, y].filter(Boolean)).toHaveLength(1);
     expect(calls.filter((c) => c.kind === "addFile")).toHaveLength(1);
@@ -218,7 +227,7 @@ describe("TensionAutomation.onContradiction", () => {
     await note("a", "A");
     await note("b", "B");
     const { client, calls } = fakeClient({ driveNodes: [] });
-    const auto = new TensionAutomation(db, { driveId: DRIVE, client, log: quiet });
+    const auto = new TensionAutomation(db, { driveId: DRIVE, ...client, log: quiet });
     await auto.onContradiction("a", "b");
     expect((calls[0] as Extract<Call, { kind: "addFile" }>).parentFolder).toBeUndefined();
   });
@@ -234,7 +243,7 @@ describe("TensionAutomation.onContradiction", () => {
     // again by adding a second contradiction that resolves to the same MoC.
     const mocs: Record<string, { tensions: Array<{ id: string }> }> = { "moc-1": { tensions: [] } };
     const { client, calls } = fakeClient({ mocs });
-    const auto = new TensionAutomation(db, { driveId: DRIVE, client, log: quiet });
+    const auto = new TensionAutomation(db, { driveId: DRIVE, ...client, log: quiet });
     const id = await auto.onContradiction("a", "b");
     // Simulate the MoC now holding the entry (as the reactor would after ADD_TENSION).
     mocs["moc-1"].tensions.push({ id: id! });
@@ -254,7 +263,7 @@ describe("TensionAutomation.onContradiction", () => {
     await note("x", "X");
     await note("y", "Y");
     const { client, calls } = fakeClient({ members: ["a", "b"] });
-    const auto = new TensionAutomation(db, { driveId: DRIVE, client, log: quiet });
+    const auto = new TensionAutomation(db, { driveId: DRIVE, ...client, log: quiet });
     expect(await auto.onContradiction("x", "y")).toBeNull();
     expect(calls).toHaveLength(0);
   });
@@ -263,7 +272,7 @@ describe("TensionAutomation.onContradiction", () => {
     await note("a", "A");
     await note("z", "Z");
     const { client, calls } = fakeClient({ members: ["a", "b"] });
-    const auto = new TensionAutomation(db, { driveId: DRIVE, client, log: quiet });
+    const auto = new TensionAutomation(db, { driveId: DRIVE, ...client, log: quiet });
     expect(await auto.onContradiction("a", "z")).toBeNull();
     expect(calls).toHaveLength(0);
   });
@@ -272,9 +281,21 @@ describe("TensionAutomation.onContradiction", () => {
     await note("a", "A");
     await note("b", "B");
     const { client, calls } = fakeClient({ failDriveRead: true });
-    const auto = new TensionAutomation(db, { driveId: DRIVE, client, log: quiet });
+    const auto = new TensionAutomation(db, { driveId: DRIVE, ...client, log: quiet });
     expect(await auto.onContradiction("a", "b")).toBeNull();
     expect(calls).toHaveLength(0);
+  });
+
+  it("returns null when the create was accepted and its job then failed", async () => {
+    await note("a", "A");
+    await note("b", "B");
+    const { client, calls } = fakeClient({ failJob: true });
+    const warnings: string[] = [];
+    const auto = new TensionAutomation(db, { driveId: DRIVE, ...client, log: { info: () => {}, warn: (m) => warnings.push(m) } });
+    expect(await auto.onContradiction("a", "b")).toBeNull();
+    // Stopped at the failed create: no CREATE_TENSION on a document that is not there.
+    expect(calls.filter((c) => c.kind === "execute")).toHaveLength(0);
+    expect(warnings.some((w) => w.includes("could not open a tension"))).toBe(true);
   });
 
   it("returns null and does not throw when the write fails", async () => {
@@ -282,7 +303,7 @@ describe("TensionAutomation.onContradiction", () => {
     await note("b", "B");
     const { client } = fakeClient({ failAddFile: true });
     const warnings: string[] = [];
-    const auto = new TensionAutomation(db, { driveId: DRIVE, client, log: { info: () => {}, warn: (m) => warnings.push(m) } });
+    const auto = new TensionAutomation(db, { driveId: DRIVE, ...client, log: { info: () => {}, warn: (m) => warnings.push(m) } });
     expect(await auto.onContradiction("a", "b")).toBeNull();
     expect(warnings.some((w) => w.includes("could not open a tension"))).toBe(true);
   });
@@ -310,7 +331,7 @@ describe("through the processor", () => {
       db as unknown as IRelationalDb<DB>,
       undefined,
       // The instance "started" at T, so an operation stamped T is live.
-      { embed: false, automation: { driveId: DRIVE, client, log: quiet }, now: () => Date.parse(T) },
+      { embed: false, automation: { driveId: DRIVE, ...client, log: quiet }, now: () => Date.parse(T) },
     );
     expect(processor.automationEnabled).toBe(true);
     await processor.onOperations([relOp("a", "b", "CONTRADICTS", 1), relOp("a", "c", "RELATES_TO", 2)]);
@@ -330,7 +351,7 @@ describe("through the processor", () => {
     const processor = new GraphIndexerProcessor(
       "ns", { documentType: [], scope: [], branch: [], documentId: [] },
       db as unknown as IRelationalDb<DB>, undefined,
-      { embed: false, automation: { driveId: DRIVE, client, log: quiet }, now: () => Date.parse(T) + 60 * 60_000 },
+      { embed: false, automation: { driveId: DRIVE, ...client, log: quiet }, now: () => Date.parse(T) + 60 * 60_000 },
     );
     expect(processor.isLiveOperation(T)).toBe(false);
     expect(processor.isLiveOperation(new Date(Date.parse(T) + 60 * 60_000 - 60_000).toISOString())).toBe(true); // inside the skew window
