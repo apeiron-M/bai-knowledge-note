@@ -65,6 +65,12 @@ const SYNC_NOTHING = "remote-first-sync-nothing";
 
 import { isBrowserHost, isDesktopHost } from "../../shared/host-config.js";
 import { connectRunsRemoteClient } from "../../shared/connect-client-mode.js";
+import {
+  extractDriveIdFromSlug,
+  extractDriveSlugFromPath,
+  extractNodeSlugFromPath,
+  getPHNavigation,
+} from "@powerhousedao/reactor-browser";
 
 const POLL_MS = 400;
 /** A failed adoption is retried after 1 s, 2 s, 4 s … capped at 30 s — not on the next tick. */
@@ -705,6 +711,85 @@ function sweep(startedAt: number, timer: ReturnType<typeof setInterval>): void {
   }
 }
 
+/** Waits before each look at a drive link Connect could not open: about 25 s in all. */
+const ROUTE_RETRY_DELAYS_MS = [1_000, 1_500, 2_500, 4_000, 6_000, 10_000];
+let routeRetry = 0;
+
+/**
+ * A page loaded straight on a drive link, under Connect's remote client: the
+ * return from OpenRouter's sign-in, a reload, a bookmark. Connect's route
+ * loader asks the Switchboard for the drive once (reactor-browser's
+ * `resolveDriveRoute`). When that request leaves before the Renown session is
+ * restored it is anonymous, a protected drive answers as if it did not exist,
+ * and Connect shows "Drive … not found" for good: nothing asks again when the
+ * session arrives.
+ *
+ * So ask again. Once the drive can be read, the link is opened a second time,
+ * in place and with its query (OpenRouter's `?code` among it), which runs the
+ * loader with the session. True when there is nothing left to do.
+ */
+async function reopenUnresolvedDrive(): Promise<boolean> {
+  if (!connectRunsRemoteClient()) return false;
+  const view = (
+    window as unknown as {
+      ph?: {
+        selectedDriveId?: string;
+        reactorClient?: { get(id: string): Promise<unknown> };
+      };
+      location?: { pathname?: string; search?: string };
+    }
+  );
+  if (view.ph?.selectedDriveId) return true;
+  const pathname = view.location?.pathname ?? "";
+  const driveSlug = extractDriveSlugFromPath(pathname);
+  if (!driveSlug) return true;
+  let drive: DriveLike;
+  try {
+    const found = (await view.ph?.reactorClient?.get(
+      extractDriveIdFromSlug(driveSlug) ?? driveSlug,
+    )) as DriveLike | undefined;
+    if (!found?.header?.id) return false;
+    drive = found;
+  } catch {
+    return false; // still refused: no session yet, or no access at all
+  }
+  if (view.ph?.selectedDriveId) return true;
+  // Connect listed its drives before the session too, so its list lacks this
+  // one; without it the route resolves and the app waits on "Loading editor".
+  if (!currentDrives().some((d) => d.header.id === drive.header.id)) {
+    const { setDrives } = await import("@powerhousedao/reactor-browser");
+    setDrives([...currentDrives(), drive] as never);
+  }
+  getPHNavigation().open(
+    { driveSlug, nodeSlug: extractNodeSlugFromPath(pathname) || undefined },
+    {
+      replace: true,
+      search: Object.fromEntries(new URLSearchParams(view.location?.search ?? "")),
+    },
+  );
+  console.info(
+    `[RemoteFirst] Reopened /d/${driveSlug}: the drive was asked for before the session was ready.`,
+  );
+  return true;
+}
+
+/** Looks a few times, further apart each time; a sign-in starts it over. */
+function scheduleRouteRetry(): void {
+  const run = ++routeRetry;
+  const step = (attempt: number) => {
+    if (run !== routeRetry || attempt >= ROUTE_RETRY_DELAYS_MS.length) return;
+    setTimeout(() => {
+      if (run !== routeRetry) return;
+      void reopenUnresolvedDrive()
+        .catch(() => false)
+        .then((done) => {
+          if (!done) step(attempt + 1);
+        });
+    }, ROUTE_RETRY_DELAYS_MS[attempt]);
+  };
+  step(0);
+}
+
 /**
  * Begin watching for vault drives and neutralising their sync channels.
  * Safe to call more than once; only the first call does anything.
@@ -719,7 +804,9 @@ export function startRemoteFirstBoot(): void {
   // long the page has been open.
   if (typeof window.addEventListener === "function") {
     window.addEventListener("ph:renownUpdated", scheduleSessionRecovery);
+    window.addEventListener("ph:renownUpdated", scheduleRouteRetry);
   }
+  scheduleRouteRetry();
   // A share link's `driveUrl` survives the Renown redirect since 6.2.3-dev.4
   // (the return URL keeps the query string), but the `addRemoteDrive` Connect
   // fires for it at boot can still run before the session is restored; the
