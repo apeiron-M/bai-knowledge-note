@@ -916,6 +916,28 @@ function buildVaultClient(endpoint: string): GraphQLReactorClient {
   });
 }
 
+const activeListeners = new Set<() => void>();
+
+/** Sets which drive the swap is in place for, and tells whoever watches. */
+function setActive(next: typeof active): void {
+  active = next;
+  for (const listener of [...activeListeners]) listener();
+}
+
+/** Whether the client and cache swap is in place for this drive. */
+export function remoteFirstActiveFor(driveId: string): boolean {
+  return active?.driveId === driveId;
+}
+
+/**
+ * Calls `listener` whenever the swap is put in place or taken back. With
+ * `remoteFirstActiveFor`, the pair React's `useSyncExternalStore` takes.
+ */
+export function subscribeRemoteFirst(listener: () => void): () => void {
+  activeListeners.add(listener);
+  return () => void activeListeners.delete(listener);
+}
+
 export function enableRemoteFirst(options: {
   endpoint: string;
   driveId: string;
@@ -1042,9 +1064,9 @@ export function enableRemoteFirst(options: {
       if (previousCache && slots.documentCache === vaultCache) {
         setDocumentCache(previousCache);
       }
-      if (active?.driveId === options.driveId) active = null;
+      if (active?.driveId === options.driveId) setActive(null);
     },
   };
-  active = { driveId: options.driveId, handle };
+  setActive({ driveId: options.driveId, handle });
   return handle;
 }

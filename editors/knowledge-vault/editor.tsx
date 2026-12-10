@@ -18,8 +18,10 @@ export default function Editor(props: EditorProps) {
   useEffect(() => installMetricsConsole(), []);
   // Route document reads/writes to the Switchboard and scope the sync
   // channel to the drive document — the vault corpus (1,500+ docs) is
-  // server-authoritative and must not replicate into IndexedDB.
-  useRemoteFirst();
+  // server-authoritative and must not replicate into IndexedDB. What reads
+  // documents (the explorer, and the document editor Connect passes in as
+  // `children`) mounts once that routing is in place.
+  const remoteReady = useRemoteFirst();
   useDriveInit();
   return (
     <ThemeProvider fill>
@@ -34,9 +36,11 @@ export default function Editor(props: EditorProps) {
         style={{ maxHeight: "100%", backgroundColor: "var(--bai-bg)", color: "var(--bai-text)" }}
       >
         <DebugErrorBoundary>
-          <AuthGate>
-            <DriveExplorer {...props} />
-          </AuthGate>
+          {remoteReady ? (
+            <AuthGate>
+              <DriveExplorer {...props} />
+            </AuthGate>
+          ) : null}
         </DebugErrorBoundary>
         <Notifications />
       </div>

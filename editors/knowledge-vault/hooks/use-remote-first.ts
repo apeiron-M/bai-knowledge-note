@@ -4,10 +4,15 @@
  *  1. Swap document reads/writes to the Switchboard while this drive is
  *     selected (see `lib/remote-first.ts`); restore on unmount so other
  *     drives in the same Connect session keep default local-first
- *     behaviour. The swap happens DURING render: on a deep-linked
- *     document URL, Connect renders the document editor in the same
- *     commit as this app's first render, and an effect would swap the
- *     cache one paint too late.
+ *     behaviour. The swap happens in a layout effect, and the hook says
+ *     when it is in place: the vault's readers, and the document editor
+ *     Connect hands this app as `children`, mount only then. On a
+ *     deep-linked document URL that editor would otherwise render in this
+ *     app's first commit, against the worker's empty replica. The swap
+ *     used to happen during render, which kept that order but wrote the
+ *     page's shared client and cache while React was rendering: every
+ *     other component that reads them was updated mid-render ("Cannot
+ *     update a component while rendering a different component").
  *
  *  2. Neutralise the drive's sync channel. Even syncing only the drive
  *     document is untenable here: replaying its ~3k-operation history
@@ -48,7 +53,7 @@
  */
 import { PollBehavior } from "@powerhousedao/reactor";
 import { getBearerToken } from "../../shared/authed-fetch.js";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { connectRunsRemoteClient, keepConnectRealtimeAlive } from "../../shared/connect-client-mode.js";
 import { isBrowserHost } from "../../shared/host-config.js";
 import {
@@ -64,7 +69,10 @@ import type { IDocumentCache } from "@powerhousedao/reactor-browser";
 import { createClient as createWsClient } from "graphql-ws";
 import { useVaultIdentity } from "../../shared/use-vault-identity.js";
 import { resolveReactorEndpoint } from "./subgraph-endpoint.js";
-import { enableRemoteFirst, withTransientRetry } from "../lib/remote-first.js";
+import { enableRemoteFirst, withTransientRetry,
+  remoteFirstActiveFor,
+  subscribeRemoteFirst,
+} from "../lib/remote-first.js";
 import { registerVaultHydrator } from "../../shared/vault-pull.js";
 import { closeCodeOf, refusedForMissingToken } from "../lib/live-feed-policy.js";
 import {
@@ -146,7 +154,12 @@ let anonymousRefused = false;
  */
 const SYNC_NOTHING = "remote-first-sync-nothing";
 
-export function useRemoteFirst(): void {
+/**
+ * Runs remote-first mode for the selected drive. Returns whether the vault may
+ * render what reads documents: true once the client and cache swap is in place
+ * for this drive, and at once when there is nothing to swap.
+ */
+export function useRemoteFirst(): boolean {
   const [selectedDrive] = useSelectedDrive();
   // Typed non-null upstream, but during drive-switch teardown it can be
   // momentarily absent at runtime — guard structurally, not with `?.`.
@@ -180,15 +193,27 @@ export function useRemoteFirst(): void {
   const browserHost = isBrowserHost();
   const ownsClient = connectOwnsRemote || browserHost;
 
-  // ── 1. Client + cache swap (render-time, idempotent per drive) ────
+  // ── 1. Client + cache swap (before the readers mount, idempotent per drive) ────
   const handleRef = useRef<ReturnType<typeof enableRemoteFirst> | null>(null);
-  if (driveId && !ownsClient) {
+  const needsSwap = driveId !== undefined && !ownsClient;
+  // Whether the swap is in place for this drive. It already is when boot.ts
+  // made it at package load, or when this editor remounts on the same drive
+  // (a hot update, StrictMode): the readers then render in the first commit.
+  const swapped = useSyncExternalStore(
+    subscribeRemoteFirst,
+    () => driveId !== undefined && remoteFirstActiveFor(driveId),
+  );
+  // After every commit, as the render-time call was on every render: free
+  // while the swap is in place, and it puts it back if something took it.
+  // Making it tells `swapped`, and React renders again before it paints.
+  useLayoutEffect(() => {
+    if (driveId === undefined || ownsClient) return;
     handleRef.current = enableRemoteFirst({
       endpoint: resolveReactorEndpoint(),
       driveId,
       driveSlug,
     });
-  }
+  });
   useEffect(() => {
     return () => {
       // Restore the previous client/cache ONLY when the user actually
@@ -636,4 +661,6 @@ export function useRemoteFirst(): void {
       }
     };
   }, [driveId, address, connectOwnsRemote, browserHost]);
+
+  return !needsSwap || swapped;
 }
