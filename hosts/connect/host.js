@@ -68,6 +68,12 @@ export default {
     backends: {
       main: { kind: "worker" },
     },
-    drives: [{ slug: "powerhouse", name: "knowledge-note" }],
+    drives: [
+      {
+        slug: "powerhouse",
+        name: "Knowledge Vault",
+        preferredEditor: "knowledge-vault",
+      },
+    ],
   },
 };

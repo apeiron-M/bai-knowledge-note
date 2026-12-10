@@ -73,55 +73,104 @@ ph install @powerhousedao/knowledge-note --registry https://registry.vetra.io
 
 This registers the package in `powerhouse.config.json`, and Connect loads it from the registry at runtime. Add `--local` to also install it into `node_modules` and bundle it into your Connect build.
 
-The `[Dockerfile](Dockerfile)` and `[docker/](docker/)` show how a Switchboard and Connect are built with it. A deployment sets these five variables (see `[powerhouse.manifest.json](powerhouse.manifest.json)`):
+### Deploy to production
+
+The [Dockerfile](Dockerfile) and [docker/](docker/) build two images (`switchboard` and `connect`). The Switchboard container copies [hosts/switchboard/host.js](hosts/switchboard/host.js) and starts via `ph run switchboard`, so on first boot it automatically seeds the **Knowledge Vault** (`powerhouse`, `preferredEditor: "knowledge-vault"`) and **Vault workflows** (`workflows`, with its icon) drives without manual creation.
+
+Set these environment variables on Switchboard (see [powerhouse.manifest.json](powerhouse.manifest.json) for the full list):
+
+| Variable | What it does |
+| --- | --- |
+| `DATABASE_URL` & `PH_REACTOR_DATABASE_URL` | Postgres URLs for the read-model store and reactor document store (without `PH_REACTOR_DATABASE_URL`, documents live in container-local PGlite) |
+| `PUBLIC_URL` & `PH_SWITCHBOARD_PUBLIC_URL` | Public HTTPS origin for webhook URLs and attachment downloads |
+| `PH_WORKFLOWS_SECRETS_MASTER_KEY` | 64-hex-char key used to encrypt workflow connection secrets |
+| `AUTH_ENABLED` | Sign people in with Renown and check who they are (`true`) |
+| `ADMINS` | Comma-separated admin addresses that have full access to all drives (list at least two) |
+| `DOCUMENT_PERMISSIONS_ENABLED` | Turn on per-document read / write / admin access (`true`) |
+| `DEFAULT_PROTECTION` | New documents and drives are private until someone is granted access (`true`) |
+| `REQUIRE_AUTHENTICATED_CALLER` | Refuse anonymous requests with `401` (`true`) |
+
+To have the drives appear automatically in Connect as soon as a user signs in with Renown, configure `connect.drives.defaultDrives` (via `PH_CONNECT_CONFIG_JSON` on the official Connect image, or `ph connect build --default-drives-url`):
+
+```json
+{
+  "connect": {
+    "drives": {
+      "defaultDrives": [
+        { "url": "https://switchboard.your-domain.com/d/powerhouse", "name": "Knowledge Vault" },
+        { "url": "https://switchboard.your-domain.com/d/workflows", "name": "Vault workflows" }
+      ],
+      "preserveStrategy": "preserve-by-url-and-detach"
+    }
+  }
+}
+```
+
+With auth enabled:
+- **Admins** (`ADMINS`) see and open the **Knowledge Vault** drive immediately after signing in with Renown; opening it the first time auto-initializes its folders and singletons.
+- **Other users** see the drive once an admin grants them access in the vault's **Access** tab — no manual drive URL setup needed.
 
 
-| Variable                       | What it does                                            |
-| ------------------------------ | ------------------------------------------------------- |
-| `AUTH_ENABLED`                 | Sign people in with Renown and check who they are       |
-| `ADMINS`                       | Addresses that can do everything (list at least two)    |
-| `DOCUMENT_PERMISSIONS_ENABLED` | Turn on per-document read / write / admin access        |
-| `DEFAULT_PROTECTION`           | New documents are private until someone is given access |
-| `REQUIRE_AUTHENTICATED_CALLER` | Refuse anonymous requests entirely                      |
 
 
+### How Powerhouse fits together (if you're new here)
 
+Knowledge Vault is built on [Powerhouse](https://powerhouse.inc/). Four concepts explain the whole repo:
+
+- **Document models (`document-models/`)** — typed, event-sourced data schemas (notes, MoCs, sources, tensions, etc.). Every edit is a signed operation replayed through pure reducers.
+- **Drives** — folders of documents that sync as a unit. A Knowledge Vault is a drive whose `preferredEditor` is `knowledge-vault`.
+- **Switchboard** — the backend server (`http://localhost:4001`). It runs the reactor (storage + operation replay), **processors** (the graph indexer + semantic embeddings), **subgraphs** (GraphQL + REST APIs), and **workflows**.
+- **Connect** — the browser app (`http://localhost:3001` in Vetra Studio, `:3000` standalone) that renders drive apps and document editors. **Vetra** (`bun run vetra`) runs Switchboard and Connect together for local development.
 
 ### Develop locally
 
-You need [Bun](https://bun.sh) and the Powerhouse CLI (`ph`, installed as shown [above](#add-it-to-your-own-powerhouse-setup)).
+You need [Bun](https://bun.sh) (use `bun` for all local installs and scripts — `bun.lock` is the sole lockfile; do not run `npm install` or `pnpm install`).
 
 ```bash
+git clone https://github.com/apeiron-M/bai-knowledge-note.git
+cd bai-knowledge-note
 bun install
-ph vetra --watch        # local Connect + Switchboard with live code generation
+bun run vetra           # starts local Switchboard + Connect (Vetra Studio)
 ```
 
-Connect opens at `http://localhost:3000` (or `:3001` if 3000 is taken) and the Switchboard at `http://localhost:4001/graphql`.
+> If you have the global `ph` CLI installed (`bun install -g ph-cmd @powerhousedao/ph-cli`), `ph vetra` runs the same stack.
+
+Once it starts:
+
+1. **Open Connect** at `http://localhost:3001` (Switchboard GraphQL is at `http://localhost:4001/graphql` and REST at `http://localhost:4001/api/@powerhousedao/knowledge-note`).
+2. **Open the Knowledge Vault drive** in the sidebar:
+   - **Vetra Preview** (`vetra-preview`) and the default **Knowledge Vault** drive (`powerhouse`) are preconfigured with `preferredEditor: "knowledge-vault"`, so you don't need to create a drive manually.
+   - **Vault workflows** (`workflows`) is also created automatically for local workflow automation.
+   - The first time you open a fresh Knowledge Vault drive, the app automatically initializes its folder structure (`/knowledge`, `/sources`, `/projects`, `/ops`, `/self`) and singleton documents (`VaultConfig`, `PipelineQueue`, `HealthReport`).
+3. **Create extra vaults (optional):** click **Add Drive → Create Drive** in Connect and pick **Knowledge Vault** as the Drive App.
+
+**Live reload:** in `bun run vetra` dev mode, changes under `document-models/`, `editors/`, `processors/`, and `subgraphs/` load from source and hot-reload automatically (subgraphs reload in ~5s; only `subgraphs/convert` route changes require a restart). Run `bun run build` only when testing `dist/` consumers (`pieces/`, `scripts/audit-replay-drift.mjs`, or publishing).
 
 Before you commit:
 
 ```bash
-bun run tsc             # type check
+bunx ph-cli model check # validate all document models
+bun run tsc             # type check (app + hosts)
 bun run lint:fix        # lint
 bun run test:coverage   # tests — document model reducers stay at 95%+ coverage
 ```
 
-> Changes under `subgraphs/` are served from the built output, so run `bun run build` and restart `ph vetra` to see them. See [CLAUDE.md](CLAUDE.md) for the full contributor rules.
-
-
+> See [CLAUDE.md](CLAUDE.md) for the full contributor rules (including testing Connect in replicating mode with `?reactorClient=in-process`, browser vault isolation, and versioning document models).
 
 ## What's in this repository
 
-
-| Folder                                 | What's inside                                                                                                                |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `[document-models/](document-models/)` | The data: notes, topic maps, sources, tensions, health reports and more — each with its schema and the rules for changing it |
-| `[editors/](editors/)`                 | The user interface — the Knowledge Vault app and an editor for each document type                                            |
-| `[processors/](processors/)`           | The graph indexer, which keeps a searchable copy of the vault up to date (including meaning-based search)                    |
-| `[subgraphs/](subgraphs/)`             | The APIs: a GraphQL API for querying the graph, and a REST API that agents write through                                     |
-| `[scripts/](scripts/)`                 | Import, sync and maintenance tools                                                                                           |
-| `[tests/](tests/)`                     | Unit, processor and integration tests                                                                                        |
-| `[docs/](docs/)`                       | Architecture, the HTTP API reference, plans and migration notes                                                              |
+| Folder | What's inside |
+| --- | --- |
+| [document-models/](document-models/) | The data: notes, topic maps, sources, tensions, health reports and more — each with its schema, reducers and upgrades |
+| [editors/](editors/) | The user interface — the Knowledge Vault drive app and an editor for each document type |
+| [processors/](processors/) | The graph indexer, which keeps a searchable copy of the vault up to date (including meaning-based search) |
+| [subgraphs/](subgraphs/) | The APIs: the GraphQL knowledge-graph API, the REST API for agents, and the Docling convert service |
+| [hosts/](hosts/) | Declarative host configs (`switchboard`, `connect`, `vetra`, `cli`, `desktop`) and default drives |
+| [pieces/](pieces/) | Workflow pieces (`@powerhousedao/piece-knowledge-vault`) for automating source ingestion and pipelines |
+| [browser/](browser/) | Self-contained in-page vault for the landing site's "Try on web" demo (isolated from the server build) |
+| [scripts/](scripts/) | Import, sync, migration and maintenance tools |
+| [tests/](tests/) | Unit, processor and integration tests |
+| [docs/](docs/) | Architecture, the HTTP API reference, plans and migration notes |
 
 
 

@@ -14,4 +14,4 @@ if [ -n "$DATABASE_URL" ] && echo "$DATABASE_URL" | grep -q "^postgres" && [ "$S
 fi
 
 echo "[entrypoint] Starting switchboard on port ${PORT:-3000}..."
-exec ph switchboard --port ${PORT:-3000}
+exec ph run switchboard run --port ${PORT:-3000}

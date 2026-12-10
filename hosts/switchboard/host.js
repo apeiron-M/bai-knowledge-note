@@ -39,6 +39,12 @@ export default {
     // The drive this switchboard serves. The cli/desktop compounds read this
     // list and point Connect at it (as a remote client / remote drive), so
     // the drive is OWNED in exactly one place.
-    drives: [{ slug: "powerhouse", name: "knowledge-note" }],
+    drives: [
+      {
+        slug: "powerhouse",
+        name: "Knowledge Vault",
+        preferredEditor: "knowledge-vault",
+      },
+    ],
   },
 };

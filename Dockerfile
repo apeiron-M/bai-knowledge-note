@@ -124,6 +124,9 @@ COPY --from=base /app/project /app/project
 
 WORKDIR /app/project
 
+# Copy host config (preconfigures Knowledge Vault + Vault workflows drives)
+COPY hosts/switchboard/host.js /app/project/hosts/switchboard/host.js
+
 # Copy entrypoint
 COPY docker/switchboard-entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
