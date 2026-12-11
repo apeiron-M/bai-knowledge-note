@@ -1,4 +1,4 @@
-![Knowledge Vault — turns what you read into ideas you can find.](docs/assets/header.png)
+![Knowledge Vault — turns what you read into ideas you can find.](.github/assets/header.png)
 
 # Knowledge Vault
 
@@ -168,17 +168,14 @@ With auth enabled:
 | [hosts/](hosts/) | Declarative host configs (`switchboard`, `connect`, `vetra`, `cli`, `desktop`) and default drives |
 | [pieces/](pieces/) | Workflow pieces (`@powerhousedao/piece-knowledge-vault`) for automating source ingestion and pipelines |
 | [browser/](browser/) | Self-contained in-page vault for the landing site's "Try on web" demo (isolated from the server build) |
-| [scripts/](scripts/) | Import, sync, migration and maintenance tools |
+| [scripts/](scripts/) | Build, migration and maintenance tools |
 | [tests/](tests/) | Unit, processor and integration tests |
-| [docs/](docs/) | Architecture, the HTTP API reference, plans and migration notes |
 
 
 
 
 ## Learn more
 
-- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — every document model, the indexer, the GraphQL queries, the chat's tools, and how they fit together.
-- **[docs/http-api.md](docs/http-api.md)** — the REST API: every route, request and response.
 - **[powerhouse-knowledge](https://github.com/liberuum/powerhouse-knowledge)** — the Claude Code plugin agents use to work with a vault.
 
 Knowledge Vault is a Powerhouse port of **Ars Contexta**, a personal knowledge method built on markdown files and wiki links, rebuilt here as shared, signed documents that a whole team can work in.

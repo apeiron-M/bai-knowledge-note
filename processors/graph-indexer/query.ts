@@ -330,9 +330,8 @@ export function createGraphQuery(db: GraphReadDb) {
 
     /**
      * Every knowledge edge in the drive. Backs `knowledgeGraphEdges`, which
-     * the graph views and the drive-sync/atlas exporters read — none of them
-     * has any use for a drive→document containment row (atlas-sync went as far
-     * as filtering `child` out on its own side). `knowledgeGraphDebug` remains
+     * the graph views read — none of them has any use for a drive→document
+     * containment row. `knowledgeGraphDebug` remains
      * the unfiltered escape hatch onto the raw table.
      */
     async allEdges(): Promise<GraphEdgeResult[]> {

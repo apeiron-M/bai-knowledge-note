@@ -10,8 +10,7 @@
  * failed persists and ~40k `Document not found` warnings in 16 minutes
  * on a clean profile).
  *
- * Writes here use the same two GraphQL surfaces the (extensively
- * proven) `scripts/drive-sync/lib/gql.py` uses:
+ * Writes here use two GraphQL surfaces:
  *
  *  - `/graphql`   — namespaced `createDocument` (e.g. `Source {
  *    createDocument }`), the only path that materialises header +
