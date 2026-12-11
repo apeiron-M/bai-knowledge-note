@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { dragCarriesFiles, droppedFiles } from "./drop-files.js";
 import { DEFAULT_MAX_UPLOAD_BYTES, formatUploadLimit } from "../../lib/intake-model.js";
+import type { ConvertProblem } from "../../hooks/use-convert-health.js";
 
 /**
  * Drop files anywhere in the vault: the whole window becomes the drop target
@@ -108,9 +109,24 @@ function formatsLine(formats: readonly string[], maxUploadBytes: number): string
     : `${list}, ${cap}`;
 }
 
+/** The overlay's short form of the Sources landing's reason (IntakeLanding.tsx). */
+function unavailableBody(problem: ConvertProblem | null): string {
+  switch (problem) {
+    case "signed-out":
+      return "This Switchboard takes files only from someone signed in. On your own Switchboard with sign-in off, set KNOWLEDGE_VAULT_OPEN_MODE=1 in its .env and restart it.";
+    case "converter-down":
+      return "Its file converter isn't answering. You can still paste text in Sources.";
+    case "no-answer":
+      return "The Switchboard didn't answer. Check that it's running.";
+    default:
+      return "This vault can't read files yet. You can still paste text in Sources.";
+  }
+}
+
 export function FileDropOverlay({
   ready,
   settled,
+  problem,
   formats,
   maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES,
   inBatch,
@@ -118,6 +134,8 @@ export function FileDropOverlay({
 }: {
   ready: boolean;
   settled: boolean;
+  /** Why files can't be taken, once the check has answered. */
+  problem: ConvertProblem | null;
   formats: readonly string[];
   /** This vault's cap for one file (`convert/health`). */
   maxUploadBytes?: number;
@@ -128,14 +146,16 @@ export function FileDropOverlay({
   const headline = ready
     ? "Drop to add sources"
     : settled
-      ? "This vault can't read files yet"
+      ? problem === "signed-out"
+        ? "Sign in to add files"
+        : "This vault can't read files yet"
       : "Checking what this vault can read…";
   const body = ready
     ? inBatch > 0
       ? `They join the ${inBatch} file${inBatch === 1 ? "" : "s"} already being added, and are read in turn while you work.`
       : "Each file is read in the background and split into sections. Nothing is added until you say so."
     : settled
-      ? "This vault can't read files yet. You can still paste text in Sources."
+      ? unavailableBody(problem)
       : "One moment, then drop again.";
 
   return (

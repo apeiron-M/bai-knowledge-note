@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
+import type { ConvertProblem } from "../../hooks/use-convert-health.js";
 import { formatsSentence } from "../../lib/intake-model.js";
 import { LandingStage } from "../chat/LandingStage.js";
 import { DropZone } from "./DropZone.js";
@@ -15,6 +16,7 @@ export function IntakeLanding({
   maxUploadBytes,
   configured,
   settled,
+  problem,
   ocrEngine,
   onFiles,
 }: {
@@ -24,6 +26,8 @@ export function IntakeLanding({
   maxUploadBytes?: number;
   configured: boolean;
   settled: boolean;
+  /** Why files can't be taken, once the check has answered. */
+  problem: ConvertProblem | null;
   /** From the service's health: `null` when scans can't be read on this machine. */
   ocrEngine?: "tesseract" | "docling" | null;
   onFiles: (files: File[]) => void;
@@ -63,16 +67,9 @@ export function IntakeLanding({
                 color: "var(--bai-text-tertiary)",
               }}
             >
-              {settled ? (
-                <>
-                  This vault can't read files yet. Set{" "}
-                  <code>CONVERT_SERVICE_URL</code> (or{" "}
-                  <code>CONVERT_SERVICE_AUTOSTART</code>) and restart the
-                  Switchboard. You can still use Paste text.
-                </>
-              ) : (
-                "Checking what this vault can read…"
-              )}
+              {settled
+                ? unavailableReason(problem)
+                : "Checking what this vault can read…"}
             </div>
           )}
         </div>
@@ -89,4 +86,37 @@ export function IntakeLanding({
       </div>
     </LandingStage>
   );
+}
+
+/** What stops this vault taking files, and the fix for that cause. */
+function unavailableReason(problem: ConvertProblem | null): ReactNode {
+  switch (problem) {
+    case "signed-out":
+      return (
+        <>
+          This Switchboard takes files and pasted text only from someone
+          signed in. Sign in, or, if the Switchboard is yours and runs with
+          sign-in off, add <code>KNOWLEDGE_VAULT_OPEN_MODE=1</code> to its{" "}
+          <code>.env</code> and restart it.
+        </>
+      );
+    case "converter-down":
+      return (
+        <>
+          This vault's file converter isn't answering. If you run the vault
+          yourself, start it with <code>bun run converter</code>. You can still
+          use Paste text.
+        </>
+      );
+    case "no-answer":
+      return "The Switchboard didn't answer. Check that it's running, then reload this page.";
+    default:
+      return (
+        <>
+          This vault can't read files yet. Set{" "}
+          <code>CONVERT_SERVICE_URL</code> and restart the Switchboard. You can
+          still use Paste text.
+        </>
+      );
+  }
 }

@@ -627,6 +627,7 @@ export function SourceList({
               maxUploadBytes={convert.maxUploadBytes}
               configured={convert.configured}
               settled={convert.settled}
+              problem={convert.problem}
               ocrEngine={convert.ocrEngine}
               onFiles={intake.onFiles}
             />

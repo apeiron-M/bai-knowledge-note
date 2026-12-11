@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { DEFAULT_MAX_UPLOAD_BYTES } from "../lib/intake-model.js";
-import { createVaultApi } from "../lib/vault-api.js";
+import { createVaultApi, VaultApiFailure } from "../lib/vault-api.js";
 
 export type ConvertHealth = {
   configured: boolean;
@@ -30,6 +30,40 @@ export type ConvertHealth = {
   modelExtensions?: string[];
 };
 
+/**
+ * Why this vault cannot take files, once the health check has answered.
+ *
+ * - `signed-out`: the Switchboard refused an anonymous caller (401). Its REST
+ *   routes need a verified bearer unless it declares `KNOWLEDGE_VAULT_OPEN_MODE`,
+ *   so Paste text (`POST sources`) is refused too.
+ * - `unconfigured`: no conversion service is configured (`CONVERT_SERVICE_URL`).
+ * - `converter-down`: one is configured, and it did not answer.
+ * - `no-answer`: the Switchboard itself could not be asked.
+ *
+ * These need different fixes. Reporting all four as "not configured" sent
+ * people to set a URL that was already set.
+ */
+export type ConvertProblem =
+  | "signed-out"
+  | "unconfigured"
+  | "converter-down"
+  | "no-answer";
+
+/** `null` when files can be taken. `failure` is what the health request threw, when it threw. */
+export function convertProblem(
+  health: ConvertHealth | null,
+  failure: unknown,
+): ConvertProblem | null {
+  if (health) {
+    if (health.configured !== true) return "unconfigured";
+    return health.ok ? null : "converter-down";
+  }
+  if (failure instanceof VaultApiFailure && failure.status === 401) {
+    return "signed-out";
+  }
+  return "no-answer";
+}
+
 /** One stable empty list, so a consumer's effect does not re-run on every render. */
 const NO_EXTENSIONS: readonly string[] = [];
 
@@ -43,6 +77,7 @@ const NO_EXTENSIONS: readonly string[] = [];
  */
 export function useConvertHealth() {
   const [health, setHealth] = useState<ConvertHealth | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const [settled, setSettled] = useState(false);
   const [checking, setChecking] = useState(true);
 
@@ -56,10 +91,14 @@ export function useConvertHealth() {
     const check = () => {
       void api
         .get<ConvertHealth>("/convert/health")
-        .catch(() => null)
-        .then((result) => {
+        .then(
+          (result) => ({ result, error: null as unknown }),
+          (error: unknown) => ({ result: null, error }),
+        )
+        .then(({ result, error }) => {
           if (cancelled) return;
           setHealth(result);
+          setFailure(error);
           setSettled(true);
           attempts += 1;
           const ready = result?.configured === true && result.ok;
@@ -80,6 +119,8 @@ export function useConvertHealth() {
     checking,
     /** A backend is configured and answered. */
     configured: health?.configured === true && health.ok,
+    /** Why files can't be taken; `null` while still asking, or when they can. */
+    problem: settled ? convertProblem(health, failure) : null,
     /** Its models are present, so PDFs and images convert too. */
     ready: health?.ready === true,
     formats: health?.formats ?? [],

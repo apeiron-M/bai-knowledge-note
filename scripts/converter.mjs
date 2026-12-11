@@ -32,7 +32,7 @@
  *   DOCLING_RS_HOME      where the models live (default <CONVERT_HOME>/models)
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,6 +86,40 @@ function port() {
   }
 }
 
+/** The keys a dotenv file sets (comments and blank lines skipped); null when there is no file. */
+function envKeys(file) {
+  if (!existsSync(file)) return null;
+  const keys = readFileSync(file, "utf8")
+    .split("\n")
+    .map((line) => /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)?.[1])
+    .filter(Boolean);
+  return new Set(keys);
+}
+
+/**
+ * Say what the vault's `.env` lacks, here, where the developer is looking.
+ *
+ * Copying `.env.example` is a one-off: a setting added to it later never
+ * reaches a `.env` copied before. Without `KNOWLEDGE_VAULT_OPEN_MODE`, "Add
+ * sources" reported that the vault could not read files while this service
+ * was running and `CONVERT_SERVICE_URL` was set.
+ */
+function checkEnv() {
+  const have = envKeys(join(root, ".env"));
+  if (have === null) {
+    console.warn(
+      "[converter] there is no .env: copy .env.example to .env and restart `bun run vetra`, or the vault will not use this service",
+    );
+    return;
+  }
+  const missing = [...(envKeys(join(root, ".env.example")) ?? [])].filter((key) => !have.has(key));
+  if (missing.length > 0) {
+    console.warn(
+      `[converter] .env lacks ${missing.join(", ")}, which .env.example sets: copy ${missing.length === 1 ? "that line" : "those lines"} over and restart \`bun run vetra\``,
+    );
+  }
+}
+
 /** A checkout of the service with its dependencies installed. */
 function serviceDir() {
   const own = process.env.CONVERT_SERVICE_DIR;
@@ -136,6 +170,12 @@ console.log(
   `[converter] starting on http://127.0.0.1:${port()} (models: ${models})\n` +
     `[converter] the vault uses it when CONVERT_SERVICE_URL=http://127.0.0.1:${port()} is in .env`,
 );
+checkEnv();
+if (readdirSync(models).length === 0) {
+  console.warn(
+    "[converter] no models yet: Markdown, HTML, DOCX, CSV and EPUB convert; PDFs and images need `bun run converter:models` (about 700 MB, once)",
+  );
+}
 const child = spawn(process.execPath, ["src/server.ts"], { cwd: dir, env, stdio: "inherit" });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
 child.on("exit", (code, signal) => process.exit(code ?? (signal ? 0 : 1)));

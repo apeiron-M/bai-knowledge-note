@@ -1037,6 +1037,7 @@ export function DriveExplorer({ children }: EditorProps) {
           <FileDropOverlay
             ready={convert.configured}
             settled={convert.settled}
+            problem={convert.problem}
             formats={convert.formats}
             maxUploadBytes={convert.maxUploadBytes}
             inBatch={
