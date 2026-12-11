@@ -21,6 +21,11 @@
  * where `rows` are the in-window operations and `baseline` the last
  * pre-window value of each tracked field per document.
  *
+ * A source with no operation in the window keeps only its title, the one
+ * field the digest reads from it. A source active in the window keeps its
+ * text, because the digest diffs it, so read what you recorded before you
+ * commit it.
+ *
  * Usage:
  *   node scripts/record-changes-fixture.mjs \
  *     --endpoint https://switchboard.knowledge-vault.vetra.io/graphql \
@@ -193,6 +198,15 @@ for (const [id, type] of docs) {
 }
 const strip = ({ scope: _scope, ...r }) => r;
 
+// The text of a source the window never touches: see the header.
+const active = new Set(rows.map((r) => r.documentId));
+const redact = (r) => {
+  if (r.documentType !== "bai/source" || r.operationType !== "INGEST_SOURCE" || active.has(r.documentId)) return r;
+  const input = JSON.parse(r.inputJson);
+  for (const k of ["content", "description", "url", "author"]) if (k in input) input[k] = k === "content" ? "(redacted: not read by the digest)" : "";
+  return { ...r, inputJson: JSON.stringify(input) };
+};
+
 const mocsByNote = [];
 for (const e of edges) {
   if (e.linkType !== "CORE_IDEA" || !members.has(e.targetDocumentId)) continue;
@@ -210,7 +224,7 @@ const fixture = {
   window: { since, until },
   moc: { id: moc.documentId, title: moc.title },
   rows: rows.map(strip).sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.documentId.localeCompare(b.documentId) || a.index - b.index),
-  baseline: baseline.map(strip),
+  baseline: baseline.map(strip).map(redact),
   context: {
     nodes: nodes
       .filter((x) => ids.has(x.documentId))

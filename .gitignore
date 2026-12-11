@@ -2,18 +2,10 @@ dist
 coverage
 node_modules
 .eslintcache
-.env.local
-.env
+tsconfig.tsbuildinfo
 
 .ph
-projects-import.js
-.keypair.json
-
-# Local-only artifacts
-database-export-*.sql
-tsconfig.tsbuildinfo
-vault-fix-scripts/
-
+.serena
 
 # superpowers SDD scratch workspaces
 .superpowers/
@@ -27,22 +19,53 @@ __pycache__/
 .models/
 .pdfium/
 
-# drive-sync run artifacts (resume markers, never commit)
-scripts/drive-sync/data/*/id-map.json
-
-.serena
-# Full snapshot of the production vault (scripts/drive-sync/download.py). The
-# repo is public and the vault holds internal content (meeting notes), so the
-# snapshot stays local; regenerate it with download.py (see its README).
-scripts/drive-sync/data/powerhouse-knowledge/
+# An older `bun run converter` kept its checkout here; it now uses the user's cache folder.
+.converter/
 
 # Design explorations (HTML mockups): kept local
 docs/design/
 # Design system reference site (docs/design-system/): kept local for now
 docs/design-system/
 
-# An older `bun run converter` kept its checkout here; it now uses the user's cache folder.
-.converter/
+# ---------------------------------------------------------------------------
+# Local data. Nothing matched below belongs in the repository: a file deleted
+# later still stays in the git history.
+# ---------------------------------------------------------------------------
 
-# Personal setup for the Confluence integration, kept out of the repository.
+# Credentials, signing keys and personal settings.
+.env
+.env.*
+!.env.example
+.keypair.json
+.renown.json
+*.pem
+*.key
+.claude/settings.local.json
 integrations/confluence/
+
+# Spreadsheet and CRM exports, and import scripts built around them. Keep such
+# files outside the repository and pass their path to the script.
+*.csv
+*.tsv
+*.xls
+*.xlsx
+scripts/lead-import/
+
+# Vault snapshots, dumps and exports. A snapshot carries everything its vault
+# holds, so every snapshot folder is ignored. Add one with `git add -f`, and
+# only after reading it.
+scripts/drive-sync/data/*/
+scripts/atlas-sync/data/*/
+**/vault-dump*/
+**/remote-knowledge-vault/
+vault-fix-scripts/
+projects-import.js
+database-export-*.sql
+*.dump
+*.bundle
+*.phd
+!backup-documents/*.phd
+
+# Test fixtures recorded from a live vault cannot be ignored: the tests need
+# them. scripts/record-changes-fixture.mjs keeps only what the digest reads;
+# read any other recorded fixture before committing it.
