@@ -68,29 +68,35 @@ Knowledge Vault is built on [Powerhouse](https://powerhouse.inc/). Four concepts
 
 ### Develop locally
 
-Requires [Bun](https://bun.sh) only — no global `ph` CLI or registry install needed (`bun.lock` is the sole lockfile; don't use `npm` or `pnpm`).
+You need [Bun](https://bun.sh). Adding files as sources also needs [Node.js](https://nodejs.org) 24 or newer, which runs the file converter. Turning sources into notes needs an API key for an LLM (see *The vault pipeline* below). No global `ph` CLI or registry install is needed. `bun.lock` is the only lockfile, so don't use `npm` or `pnpm`.
 
 ```bash
 git clone https://github.com/apeiron-M/bai-knowledge-note.git
 cd bai-knowledge-note
 bun install
+cp .env.example .env   # local settings, read by the Switchboard when it starts
 bun run vetra
 ```
 
 - **Connect:** `http://localhost:3001` | **Switchboard:** `http://localhost:4001/graphql` (REST: `/api/@powerhousedao/knowledge-note`)
 - **Preconfigured drives:** **Knowledge Vault** (`knowledge-vault`), **Vetra Preview** (`vetra-preview`), and **Vault workflows** (`workflows`, with its icon) are created and attached to Connect automatically. Opening a fresh vault drive initializes its folders and singletons automatically.
 - **Hot reload:** Edits in `document-models/`, `editors/`, `processors/`, and `subgraphs/` reload from source (no build needed; only `subgraphs/convert` routes require a restart).
-- **Test with authorization or local workflows:** Switchboard reads `.env` at startup. Copy [.env.example](.env.example) to `.env`:
-  - For **Renown auth locally**: uncomment `AUTH_ENABLED`, `ADMINS` (your Renown ETH address), `DOCUMENT_PERMISSIONS_ENABLED`, and `DEFAULT_PROTECTION`, then restart `bun run vetra`.
-  - For **local workflows calling your local Switchboard** (e.g. Confluence → Knowledge Vault): uncomment `PH_WORKFLOWS_EGRESS_ALLOW_ADDRESSES=127.0.0.1/32,::1/128` in `.env`, and mint a Renown bearer token for the Knowledge Vault connection with `bunx ph-cli login` followed by `bunx ph-cli access-token --expiry 90d`.
-- **Add files as sources (PDF, DOCX, HTML, …):** the vault converts files through a separate service that `bun run vetra` does not start. Copy [.env.example](.env.example) to `.env` first: it sets `CONVERT_SERVICE_URL=http://127.0.0.1:5011`, and `KNOWLEDGE_VAULT_OPEN_MODE=1`, without which the conversion and REST routes answer 401 on a Switchboard that has authentication off. Then run the service in a second terminal:
+- **Harmless startup noise:** `Failed to load source map for …/node_modules/@powerhousedao/devtools/dist/mount.js` (and `input-group-…js`, `es-…js`, `schema-diagram-…js`) in the `bun run vetra` output is not an error in the vault. The Powerhouse devtools package points to source maps that it leaves out of its published files; Vite warns once per file, and everything still works.
+- **Your `.env`:** the Switchboard reads it only when it starts, so restart `bun run vetra` after any change. Settings added to [.env.example](.env.example) later do not reach a `.env` you copied earlier: after pulling, compare the two (`diff .env.example .env`). `bun run converter` also names any setting your `.env` lacks.
+- **Use the vault without signing in:** `.env.example` sets `KNOWLEDGE_VAULT_OPEN_MODE=1`. With sign-in off, the vault's REST routes and file conversion still refuse anyone who is not signed in, unless the Switchboard declares itself open; without this line, "Add sources", Paste text and the REST API answer 401. Keep in mind that a Switchboard with sign-in off is open to anyone who can reach port 4001, and it listens on every network interface, not only on your own computer; open mode adds the REST routes and file conversion to what they can use. On a shared network, block the port or turn sign-in on (next item).
+- **Test with Renown sign-in:** in `.env`, uncomment `AUTH_ENABLED`, `ADMINS` (your Renown ETH address), `DOCUMENT_PERMISSIONS_ENABLED` and `DEFAULT_PROTECTION`, then restart `bun run vetra`. `KNOWLEDGE_VAULT_OPEN_MODE` is ignored once `AUTH_ENABLED=true`.
+- **The vault pipeline:** on first start, `bun run vetra` creates the **Vault pipeline (auto)** workflow and its **Knowledge Vault** connection in the **Vault workflows** drive, from [the same template](pieces/knowledge-vault/templates/pipeline.json) the desktop app uses. Every source queued for extraction then goes through extract → connect → place in MoCs → verify → vault health. The one thing it needs from you is a key for an OpenAI-compatible LLM API, OpenRouter by default (<https://openrouter.ai/keys>; give the key a spending limit). In Workflow Studio, open the **Knowledge Vault** connection in the **Vault workflows** drive, paste the key into **LLM API key**, **Save**, and test the connection: it says whether the provider accepts the key and what its limit is. The key is stored encrypted and needs no restart. The workflow is on from the start; until the connection has a key, every source fails at its first model call, at most three times. For sources queued before the key, switch the workflow off and on.
+  - It is created only with sign-in off and `KNOWLEDGE_VAULT_OPEN_MODE=1`, where the connection needs no Renown token. With sign-in on, build the connection in Workflow Studio with a token from `bunx ph-cli login` followed by `bunx ph-cli access-token --expiry 90d`.
+  - The workflow runtime calls the vault on `localhost`, which `PH_WORKFLOWS_EGRESS_ALLOW_ADDRESSES=127.0.0.1/32,::1/128` in `.env` allows.
+  - A pipeline you delete is not created again; `node scripts/seed-vault-pipeline.mjs --force` brings it back. `KNOWLEDGE_VAULT_SEED_PIPELINE=0` turns the whole thing off.
+- **Add files as sources (PDF, DOCX, HTML, …):** the vault converts files through a separate service that `bun run vetra` does not start. Run it in a second terminal:
 
   ```bash
-  bun run converter          # needs Node 24+; first run fetches the service into your cache folder
   bun run converter:models   # once, about 700 MB: needed for PDFs and images
+  bun run converter          # needs Node 24+; the first run fetches the service into your cache folder
   ```
 
-  Without the models it converts Markdown, HTML, DOCX, CSV and EPUB. It is opt-in because it holds about 1.4 GB of memory once it has read a PDF. Restart `bun run vetra` after first adding `CONVERT_SERVICE_URL` to `.env`.
+  Without the models it converts Markdown, HTML, DOCX, CSV and EPUB. It is opt-in because it holds about 1.4 GB of memory once it has read a PDF. The vault finds it through `CONVERT_SERVICE_URL=http://127.0.0.1:5011`, which `.env.example` sets. When the Sources view says the vault can't take files, it also says why: you are not signed in (see `KNOWLEDGE_VAULT_OPEN_MODE` above), `CONVERT_SERVICE_URL` is not set, or the converter is not answering.
 
 Before committing:
 
