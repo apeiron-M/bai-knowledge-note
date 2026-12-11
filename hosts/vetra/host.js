@@ -27,6 +27,9 @@ export default {
         plugins: [
           ...switchboard.runner.plugins,
           { module: "@powerhousedao/vetra-studio/switchboard", verbs: ["dev"] },
+          // The vault's pipeline workflow, created on a fresh local vault (here only:
+          // the desktop host inherits the switchboard host's plugins and builds its own).
+          "./hosts/vetra/plugins/vault-pipeline.js",
         ],
       },
       // The switchboard host's own drives plus the studio drives, declared

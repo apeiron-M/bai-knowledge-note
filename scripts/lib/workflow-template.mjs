@@ -116,3 +116,69 @@ export function templatize(docs, ids = deriveIds(docs)) {
   template.placeholders = [...new Set(JSON.stringify(template).match(/\{\{[A-Z_]+\}\}/g) ?? [])].sort();
   return template;
 }
+
+/** Our placeholders only; the runtime's own expressions (`{{trigger.payload.x}}`) are lower-case paths. */
+const PLACEHOLDER = /\{\{([A-Z_]+)\}\}/g;
+
+/**
+ * Replace each placeholder inside every string of `value` with `values[NAME]`,
+ * walking the value instead of round-tripping it through JSON text, so a value
+ * that holds a quote or a backslash cannot break the result.
+ *
+ * @param {unknown} value
+ * @param {Record<string, string>} values
+ * @returns {unknown}
+ */
+function fill(value, values) {
+  if (typeof value === "string") {
+    return value.replace(PLACEHOLDER, (whole, /** @type {string} */ name) => values[name] ?? whole);
+  }
+  if (Array.isArray(value)) return value.map((item) => fill(item, values));
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fill(item, values)]));
+  }
+  return value;
+}
+
+/**
+ * A template's operations with its placeholders filled: the reverse of `templatize`.
+ *
+ * `values` maps each placeholder's name, without braces, to its value. A secret
+ * that has no value drops its `SET_SECRET_REF`, so the connection asks for it in
+ * Workflow Studio instead of holding a reference to nothing. `enable: false` drops
+ * the final `SET_WORKFLOW_STATUS`: the workflow is published but stays off.
+ *
+ * @param {{ connection: { operations: Array<{ type: string, input: unknown }> }, workflow: { operations: Array<{ type: string, input: unknown }> } }} template
+ * @param {Record<string, string>} values
+ * @param {{ enable?: boolean }} [options]
+ * @returns {{ connection: Array<{ type: string, input: unknown }>, workflow: Array<{ type: string, input: unknown }> }}
+ * @throws {Error} naming every placeholder the remaining operations use without a value
+ */
+export function instantiate(template, values, options = {}) {
+  const enable = options.enable ?? true;
+  const given = (/** @type {string} */ name) => typeof values[name] === "string" && values[name] !== "";
+  const refName = (/** @type {{ type: string, input: unknown }} */ o) => {
+    const ref = /** @type {{ ref?: unknown }} */ (o.input)?.ref;
+    const match = typeof ref === "string" ? /^\{\{([A-Z_]+)\}\}$/.exec(ref) : null;
+    return match ? match[1] : undefined;
+  };
+
+  const connection = template.connection.operations.filter((o) => {
+    if (o.type !== "SET_SECRET_REF") return true;
+    const name = refName(o);
+    return name === undefined || given(name);
+  });
+  let workflow = template.workflow.operations;
+  if (!enable) {
+    const last = workflow.map((o) => o.type).lastIndexOf("SET_WORKFLOW_STATUS");
+    if (last !== -1) workflow = workflow.filter((_, index) => index !== last);
+  }
+
+  const filled = {
+    connection: connection.map((o) => ({ type: o.type, input: fill(o.input, values) })),
+    workflow: workflow.map((o) => ({ type: o.type, input: fill(o.input, values) })),
+  };
+  const missing = [...new Set([...JSON.stringify(filled).matchAll(PLACEHOLDER)].map((m) => m[1]))].sort();
+  if (missing.length > 0) throw new Error(`No value for ${missing.map((name) => `{{${name}}}`).join(", ")}`);
+  return filled;
+}

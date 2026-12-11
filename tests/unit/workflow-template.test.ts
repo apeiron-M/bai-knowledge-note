@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { deriveIds, RUN_POLICY, templatize, TRIGGER_POLL_SECONDS } from "../../scripts/lib/workflow-template.mjs";
+import { deriveIds, instantiate, RUN_POLICY, templatize, TRIGGER_POLL_SECONDS } from "../../scripts/lib/workflow-template.mjs";
+import type { PipelineTemplate } from "../../scripts/lib/workflow-template.mjs";
 
 const ORIGIN = "https://switchboard.knowledge-vault.vetra.io";
 const DRIVE = "c5893e1b-854b-49b1-b8aa-6b133ab87969";
@@ -99,5 +100,51 @@ describe("templatize", () => {
     expect(t.version).toBe(1);
     expect(t.connection.documentType).toBe("powerhouse/connection");
     expect(t.workflow.documentType).toBe("powerhouse/workflow");
+  });
+});
+
+describe("instantiate", () => {
+  const template = JSON.parse(readFileSync("pieces/knowledge-vault/templates/pipeline.json", "utf8")) as PipelineTemplate;
+  const values = {
+    CONNECTION_ID: "conn-1",
+    CONNECTION_NAME: "Knowledge Vault",
+    DRIVE_ID: "drive-1",
+    LLM_BASE_URL: "https://openrouter.ai/api/v1",
+    LLM_MODEL: "openai/gpt-6-luna",
+    LLM_SECRET_REF: "secret://v1:llm",
+    NOW: "2026-12-10T00:00:00.000Z",
+    PIECE_VERSION: "1.0.54-dev.69",
+    SWITCHBOARD_ORIGIN: "http://localhost:4001",
+    TOKEN_SECRET_REF: "secret://v1:token",
+    WORKFLOW_NAME: "Vault pipeline (auto)",
+  };
+
+  it("fills every placeholder of the pipeline template and keeps the runtime's own expressions", () => {
+    const { connection, workflow } = instantiate(template, values);
+    const text = JSON.stringify({ connection, workflow });
+    expect(text).not.toMatch(/\{\{[A-Z_]+\}\}/);
+    expect(text).toContain("{{trigger.payload.source_id}}");
+    const config = connection.find((o) => o.type === "SET_CONFIG")?.input as { config: Record<string, string> };
+    expect(config.config).toEqual({ base_url: "http://localhost:4001", llm_default_model: "openai/gpt-6-luna", llm_base_url: "https://openrouter.ai/api/v1" });
+    expect(connection.filter((o) => o.type === "SET_SECRET_REF").map((o) => (o.input as { ref: string }).ref)).toEqual(["secret://v1:token", "secret://v1:llm"]);
+    expect(workflow.at(-1)).toEqual({ type: "SET_WORKFLOW_STATUS", input: { status: "ENABLED" } });
+  });
+
+  it("drops the reference of a secret that has no value, and leaves the workflow off when asked", () => {
+    const { LLM_SECRET_REF: _omitted, ...withoutLlm } = values;
+    const { connection, workflow } = instantiate(template, withoutLlm, { enable: false });
+    expect(connection.filter((o) => o.type === "SET_SECRET_REF").map((o) => (o.input as { name: string }).name)).toEqual(["token"]);
+    expect(workflow.some((o) => o.type === "SET_WORKFLOW_STATUS")).toBe(false);
+    expect(workflow.at(-1)?.type).toBe("PUBLISH_WORKFLOW");
+  });
+
+  it("names every placeholder left without a value", () => {
+    const { DRIVE_ID: _a, PIECE_VERSION: _b, ...partial } = values;
+    expect(() => instantiate(template, partial)).toThrow("No value for {{DRIVE_ID}}, {{PIECE_VERSION}}");
+  });
+
+  it("puts a value with quotes and backslashes in as text", () => {
+    const { connection } = instantiate(template, { ...values, CONNECTION_NAME: 'Vault "local" \\ test' });
+    expect(connection.find((o) => o.type === "SET_CONNECTION_NAME")?.input).toEqual({ name: 'Vault "local" \\ test' });
   });
 });

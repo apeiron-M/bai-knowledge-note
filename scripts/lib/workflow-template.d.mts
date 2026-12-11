@@ -20,3 +20,8 @@ export const TRIGGER_POLL_SECONDS: 10;
 export const RUN_POLICY: Readonly<{ concurrency: "PARALLEL"; runTimeoutSeconds: 0; onFailure: "NOTIFY" }>;
 export function deriveIds(docs: { workflow: HistoryOp[]; connection: HistoryOp[] }): TemplateIds;
 export function templatize(docs: { workflow: HistoryOp[]; connection: HistoryOp[] }, ids?: TemplateIds): PipelineTemplate;
+export function instantiate(
+  template: { connection: { operations: TemplateOp[] }; workflow: { operations: TemplateOp[] } },
+  values: Record<string, string>,
+  options?: { enable?: boolean },
+): { connection: TemplateOp[]; workflow: TemplateOp[] };
