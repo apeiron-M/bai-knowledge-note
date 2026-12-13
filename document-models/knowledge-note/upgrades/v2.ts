@@ -56,7 +56,7 @@ function migrateGlobal(global: StateV1["global"]): StateV2["global"] {
     ...global,
     noteType: canonicalNoteType(global.noteType),
     updatedAt: null,
-  } as StateV2["global"];
+  };
 }
 
 function upgradeReducer(
@@ -70,7 +70,7 @@ function upgradeReducer(
       ...document.initialState,
       global: migrateGlobal(document.initialState.global),
     },
-  } as PHDocument<StateV2>;
+  };
 }
 
 export const v2: UpgradeTransition = {
