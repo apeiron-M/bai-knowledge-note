@@ -25,6 +25,7 @@ import { authedGraphQLFetch } from "./authed-fetch.js";
 import { getHostConfig } from "./host-config.js";
 import { notify, notifyGraphQLError } from "./notify.js";
 import { resolveReactorEndpoint } from "./subgraph-endpoint.js";
+import { toEnvelopes } from "./action-envelope.js";
 
 /** Reactor read/mutate endpoint (`/graphql/r`) for the current host. */
 export function resolveReactorReadEndpoint(): string {
@@ -91,23 +92,6 @@ export type VaultAction = {
 };
 
 /**
- * Fill in the envelope fields an `ActionInput` requires but callers
- * shouldn't have to invent. An action persisted without an `id` breaks
- * the sync stream for every client (non-nullable `Action.id`), which is
- * exactly the incident the Python tooling guards against — keep the two
- * implementations in lockstep.
- */
-function toEnvelope(action: VaultAction): Record<string, unknown> {
-  return {
-    id: crypto.randomUUID(),
-    timestampUtcMs: new Date().toISOString(),
-    scope: action.scope ?? "global",
-    type: action.type,
-    input: action.input,
-  };
-}
-
-/**
  * Tell the GraphQL document cache (and through it, any open editor)
  * that a document changed server-side. Uses the exact window events
  * `GraphQLClientDocumentCache` subscribes to.
@@ -158,7 +142,7 @@ export async function mutateDocumentRemote(
     `mutation VaultMutate($id: String!, $actions: [ActionInput!]!) {
        execute(documentIdOrSlug: $id, actions: $actions) { id }
      }`,
-    { id: documentId, actions: actions.map(toEnvelope) },
+    { id: documentId, actions: toEnvelopes(actions) },
   );
   announceDocumentMutation(documentId);
 }

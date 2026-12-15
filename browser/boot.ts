@@ -23,6 +23,7 @@ import type { DocumentModelLib, DocumentModelModule, PHDocument } from "document
 import { documentModels } from "../document-models/document-models.js";
 import { upgradeManifests } from "../document-models/upgrade-manifests.js";
 import { editors } from "../editors/editors.js";
+import { toEnvelopes } from "../editors/shared/action-envelope.js";
 import { setHostConfig, type KnowledgeVaultHostDocuments } from "../editors/shared/host-config.js";
 import { debounced, onVaultRemoteChange } from "../editors/shared/vault-live.js";
 import { KnowledgeVaultClient } from "../pieces/knowledge-vault/lib/common/client.js";
@@ -118,15 +119,6 @@ const vaultLibrary = {
   upgradeManifests,
 } as unknown as DocumentModelLib;
 
-function toAction(action: { type: string; input: Record<string, unknown>; scope?: string }) {
-  return {
-    id: crypto.randomUUID(),
-    timestampUtcMs: new Date().toISOString(),
-    scope: action.scope ?? "global",
-    type: action.type,
-    input: action.input,
-  };
-}
 
 /** The document writes the vault's helpers hand to the browser host. */
 function hostDocuments(
@@ -147,7 +139,7 @@ function hostDocuments(
       return folder.id;
     },
     async mutate(documentId, actions) {
-      await (await client.write.execute(documentId, "main", actions.map(toAction) as never)).readable;
+      await (await client.write.execute(documentId, "main", toEnvelopes(actions))).readable;
     },
     async remove(documentId, driveId) {
       if (driveId) await client.drives.removeNode(driveId, documentId);

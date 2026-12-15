@@ -1,3 +1,5 @@
+import { compareCanonical } from "@powerhousedao/shared/document-model";
+import { generateActionId } from "document-model";
 import { beforeEach, describe, expect, it } from "vitest";
 import { stampActions } from "./envelope.js";
 
@@ -58,6 +60,30 @@ describe("stampActions", () => {
     expect(out).not.toBe(actions);
     expect(out[0]).not.toBe(action);
     expect(action).toEqual({ type: "X", input: {} });
+  });
+
+  it("gives every action it stamps the same timestamp, read once", () => {
+    let reads = 0;
+    const out = stampActions(
+      [{ type: "A", input: {} }, { type: "B", input: {} }, { type: "C", input: {} }],
+      () => (reads++, new Date(Date.UTC(2026, 8, 13, 12, 0, 0, reads))),
+      uuid,
+      "global",
+    );
+    expect(reads).toBe(1);
+    expect(new Set(out.map((a) => a.timestampUtcMs)).size).toBe(1);
+  });
+
+  it("is run by the reactor in the order given, with the live id source", () => {
+    const types = Array.from({ length: 300 }, (_, i) => `ACTION_${i}`);
+    const out = stampActions(types.map((type) => ({ type, input: {} })), now, generateActionId, "global");
+    // the reactor's order on base-reducer 3, worked out from the envelopes alone (reversed first, so the list position cannot help)
+    const run = out
+      .map((action) => ({ id: "", timestampUtcMs: action.timestampUtcMs, action }))
+      .reverse()
+      .sort((a, b) => compareCanonical(a as never, b as never))
+      .map((row) => row.action.type);
+    expect(run).toEqual(types);
   });
 
   it("treats an empty string id as absent", () => {

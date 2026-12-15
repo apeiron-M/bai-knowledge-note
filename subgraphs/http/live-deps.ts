@@ -1,4 +1,5 @@
 import type { BaseSubgraph } from "@powerhousedao/reactor-api";
+import { generateActionId } from "document-model";
 import {
   getEmbedding,
   searchSimilar,
@@ -18,7 +19,7 @@ export function buildHttpRouteDeps(subgraph: BaseSubgraph): HttpRouteDeps {
       subgraph.resolveCanonicalDocumentId(identifier, ctx),
     authorization: subgraph.authorizationService,
     now: () => new Date(),
-    uuid: () => crypto.randomUUID(),
+    uuid: () => generateActionId(),   // UUIDv7, increasing within this process
   };
 }
 

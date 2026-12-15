@@ -33,5 +33,6 @@ export interface HttpRouteDeps {
     "canRead" | "canWrite" | "canMutate" | "isSupremeAdmin"
   >;
   now(): Date;
+  /** A new id. Action ids come from here, so they must increase in the order they are made (see `stampActions`). */
   uuid(): string;
 }
