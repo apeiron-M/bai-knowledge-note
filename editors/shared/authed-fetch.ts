@@ -1,18 +1,20 @@
 /**
  * The one place a browser request to the reactor attaches its identity.
  *
- * Every `bai/*` write from the vault app goes through the raw GraphQL surfaces
- * (`/graphql`, `/graphql/r`) rather than Connect's authenticated reactor,
- * because remote-first exists to dodge Chrome's per-value IndexedDB cap. That
- * decision is why the bearer has to be attached by hand here rather than being
- * inherited from a client.
+ * The vault talks to the Switchboard itself rather than through Connect's
+ * reactor, because remote-first exists to dodge Chrome's per-value IndexedDB
+ * cap: its reads are raw GraphQL, and its writes go through its own
+ * `GraphQLReactorClient` (vault-client.ts), whose requests carry this bearer.
+ * That is why the bearer is attached here rather than inherited from Connect.
  *
  * Two properties are load-bearing:
  *
  * - The token carries **no `aud` claim**. The Switchboard's verifier rejects a
  *   token that declares an audience unless the server has an app address
  *   configured, so `ambientRenownTokenProvider` is used as-is rather than
- *   minting one with an audience.
+ *   minting one with an audience. Powerhouse 6.4 turns this round: its hosts
+ *   refuse a bearer that names no audience, so at that upgrade this provider
+ *   must pass the Switchboard as `target.aud`.
  * - A missing token omits the header entirely rather than sending
  *   `Bearer undefined`. `AuthService.verifyBearer` treats an absent header as
  *   an anonymous caller (no 401), while a malformed one is a hard 401 — so an

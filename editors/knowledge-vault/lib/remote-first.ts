@@ -52,19 +52,16 @@
  * is why this is a delegating hybrid rather than a wholesale
  * replacement.
  */
-import { getBearerToken } from "../../shared/authed-fetch.js";
-import { notifyRequestError } from "../../shared/notify.js";
 import {
-  GraphQLReactorClient,
+  type GraphQLReactorClient,
   isGraphQLReactorClient,
-  makeAuthMiddleware,
   addPromiseState,
   setDocumentCache,
   setReactorClient,
-  createClient,
   IDLE_OPERATIONS_ENTRY,
 } from "@powerhousedao/reactor-browser";
 import { isDesktopHost } from "../../shared/host-config.js";
+import { vaultClientFor } from "../../shared/vault-client.js";
 import type {
   IDocumentCache,
   IOperationCache,
@@ -72,30 +69,7 @@ import type {
   OperationsCacheEntry,
 } from "@powerhousedao/reactor-browser";
 import type { Operation, PHDocument } from "document-model";
-import type { DocumentModelModule } from "document-model";
-import * as vaultModels from "../../../document-models/index.js";
 import { announceDocumentMutation } from "./remote-reactor.js";
-
-/**
- * The vault's document-model modules, for the remote client to sign BATCHES.
- *
- * `GraphQLReactorClient` signs every push with the logged-in Renown user's
- * key (resolved per push from `window.ph.renown`), and signing action N+1 of
- * a batch needs the state action N leaves behind — which only the document's
- * own reducer can predict. Without the modules a multi-action dispatch from a
- * logged-in user throws before the mutation ("a batch that cannot be
- * predicted must fail, never be downgraded to unsigned"). The client gets
- * these and every model Connect has loaded — see `vaultClientModels`.
- */
-const VAULT_DOCUMENT_MODELS: readonly DocumentModelModule<any>[] = (
-  Object.values(vaultModels) as unknown[]
-).filter(
-  (m): m is DocumentModelModule<any> =>
-    typeof m === "object" &&
-    m !== null &&
-    "documentModel" in m &&
-    "reducer" in m,
-);
 
 /**
  * The `window.ph` slots this module swaps. `getGlobal`'s key union lags
@@ -870,52 +844,6 @@ function rerouteHalves(
   return { read, write };
 }
 
-/**
- * The models the vault's client signs batches with: the vault's own, then
- * every model Connect has loaded. The hybrid this client sits behind carries
- * EVERY document's writes in this Connect, not only the vault's: Workflow
- * Studio publishing a workflow in another drive sends a batch, and with the
- * vault's models alone it threw "Unknown document model version:
- * powerhouse/workflow v1 (no module for this document type)". Read on every
- * push, so a package Connect loads later counts too.
- */
-export function vaultClientModels(): readonly DocumentModelModule<any>[] {
-  const manager = (phSlots() as { vetraPackageManager?: { packages?: readonly { documentModels?: readonly DocumentModelModule<any>[] }[] } })
-    .vetraPackageManager;
-  const loaded = (manager?.packages ?? []).flatMap((pkg) => pkg.documentModels ?? []);
-  return loaded.length ? [...VAULT_DOCUMENT_MODELS, ...loaded] : VAULT_DOCUMENT_MODELS;
-}
-
-/** The vault's own Switchboard client, authenticated per request with the Renown bearer. */
-function buildVaultClient(endpoint: string): GraphQLReactorClient {
-  // Every read and push this client makes must carry the caller's identity.
-  // GraphQLReactorClient signs the *actions* it pushes with the Renown user's
-  // key, but that is provenance on the payload, not authentication of the
-  // request -- so without this middleware the client calls anonymously and a
-  // protected document answers FORBIDDEN, which is what broke boot's
-  // hydrateDriveSnapshot. The provider is resolved per request, so a login
-  // after the client was built is picked up.
-  // The SDK wrapper sees every call this client makes, which is the only place
-  // that covers all of them: each document editor dispatches through here, and
-  // a refusal surfaced by the caller is a refusal most callers swallow. Auth
-  // runs first so the request is authenticated; reporting wraps it so a
-  // rejection is announced before it propagates.
-  const withAuth = makeAuthMiddleware(getBearerToken);
-  const sdk = createClient(endpoint, async (action, op, type, vars) => {
-    try {
-      return await withAuth(action, op, type, vars);
-    } catch (err) {
-      notifyRequestError(err);
-      throw err;
-    }
-  });
-  return new GraphQLReactorClient({
-    url: endpoint,
-    graphqlClient: sdk,
-    documentModels: vaultClientModels,
-  });
-}
-
 const activeListeners = new Set<() => void>();
 
 /** Sets which drive the swap is in place for, and tells whoever watches. */
@@ -957,12 +885,12 @@ export function enableRemoteFirst(options: {
   // that declared itself (shared/host-config.ts) qualifies: a
   // GraphQLReactorClient found in the slot without a declaration keeps the
   // Connect path below, so the vault's own auth middleware and error
-  // reporting (buildVaultClient) stay in front of it.
+  // reporting (shared/vault-client.ts) stay in front of it.
   const hostClient =
     isDesktopHost() && isGraphQLReactorClient(previousClient)
       ? previousClient
       : undefined;
-  const remoteClient = hostClient ?? buildVaultClient(options.endpoint);
+  const remoteClient = hostClient ?? vaultClientFor(options.endpoint);
   // What this vault put in the client slot, if anything: restore hands the
   // slot back only while it still holds this.
   let installedClient: unknown;

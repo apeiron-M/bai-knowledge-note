@@ -105,7 +105,7 @@ Where this package's code gets its client:
 | REST routes (`subgraphs/http`) | `deps.reactorClient` | `deps.reactorClient.write`. A route runs outside a GraphQL request, so it has no `request.clients`; the subgraph's deprecated `reactorClient` is the only client that can write there (`docs/upstream-bugs-6.3.0-dev.20.md` #2). |
 | GraphQL resolvers (`subgraphs/knowledge-graph`) | `readerOf(subgraph)` (helpers/db.ts) | none |
 | The graph indexer (factory and automation) | `module.read` | `module.dispatch` (`execute`, `createInDrive`): it answers once the write is accepted, so the automation waits on `read.waitForJob` |
-| Editors | reactor-browser's hooks, or `editors/shared/remote-reactor.ts` | the same; over GraphQL the mutation is `execute(documentIdOrSlug, actions: [ActionInput!]!)`, not `mutateDocument` |
+| Editors | reactor-browser's hooks, or `editors/shared/remote-reactor.ts` | dispatches, and the helpers in `editors/shared/remote-reactor.ts`, go through the vault's `GraphQLReactorClient` (`editors/shared/vault-client.ts`), which signs each action as the signed-in user. Never send a raw GraphQL mutation from an editor: a 6.4 host refuses a caller's write nobody signed |
 
 How a caller is checked:
 
