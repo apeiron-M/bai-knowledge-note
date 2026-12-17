@@ -14,6 +14,15 @@ import {
   sourceModel,
 } from "../definition.js";
 import type { SourceStatus } from "../schema.js";
+import {
+  InvalidSourceStatusTransitionError,
+  InvalidExtractionStatsError,
+  ExtractionStatsMismatchError,
+  ClaimNotFoundError,
+  OriginalAlreadyAttachedError,
+  DuplicateAttachmentIdError,
+  AttachmentNotFoundError,
+} from "../errors.js";
 
 // Lifecycle: INBOX → EXTRACTING → EXTRACTED → ARCHIVED. The only ways back are
 // EXTRACTING → INBOX (un-queue), EXTRACTED → EXTRACTING (re-extract) and
@@ -56,13 +65,7 @@ export const sourceSourceManagement = sourceModel.module("source-management", {
     setSourceStatus: scopes.global({
       description: "Transition source status",
       input: SetSourceStatusInput,
-      errors: {
-        InvalidSourceStatusTransitionError: {
-          code: "INVALID_SOURCE_STATUS_TRANSITION",
-          description:
-            "Lifecycle is INBOX → EXTRACTING → EXTRACTED → ARCHIVED (with EXTRACTING→INBOX, EXTRACTED→EXTRACTING and ARCHIVED→INBOX as the only ways back)",
-        },
-      },
+      errors: [InvalidSourceStatusTransitionError],
       reduce(
         state,
         _input,
@@ -96,18 +99,7 @@ export const sourceSourceManagement = sourceModel.module("source-management", {
     recordExtractionStats: scopes.global({
       description: "Record extraction statistics",
       input: RecordExtractionStatsInput,
-      errors: {
-        InvalidExtractionStatsError: {
-          code: "INVALID_EXTRACTION_STATS",
-          description:
-            "Counts must be non-negative and skipRate a fraction in 0..1",
-        },
-        ExtractionStatsMismatchError: {
-          code: "EXTRACTION_STATS_MISMATCH",
-          description:
-            "claimCount must equal the number of extractedClaims already on the source",
-        },
-      },
+      errors: [InvalidExtractionStatsError, ExtractionStatsMismatchError],
       reduce(
         state,
         _input,
@@ -147,13 +139,7 @@ export const sourceSourceManagement = sourceModel.module("source-management", {
       description:
         "Remove a claim reference from extractedClaims — every occurrence, so it also repairs lists that grew duplicates before ADD_EXTRACTED_CLAIM became idempotent. Fails with CLAIM_NOT_FOUND when the ref is not listed.",
       input: RemoveExtractedClaimInput,
-      errors: {
-        ClaimNotFoundError: {
-          code: "CLAIM_NOT_FOUND",
-          description:
-            "The claim reference is not listed in this source's extractedClaims",
-        },
-      },
+      errors: [ClaimNotFoundError],
       reduce(state, _input, { action, errors: { ClaimNotFoundError } }) {
         if (!state.extractedClaims.includes(action.input.claimRef)) {
           throw new ClaimNotFoundError(
@@ -171,13 +157,7 @@ export const sourceSourceManagement = sourceModel.module("source-management", {
       description:
         "Records the original file this source was converted from, as an attachment ref.",
       input: AttachOriginalFileInput,
-      errors: {
-        OriginalAlreadyAttachedError: {
-          code: "ORIGINAL_ALREADY_ATTACHED",
-          description:
-            "The source already has a different original file attached.",
-        },
-      },
+      errors: [OriginalAlreadyAttachedError],
       reduce(
         state,
         _input,
@@ -203,12 +183,7 @@ export const sourceSourceManagement = sourceModel.module("source-management", {
       description:
         "Claim a content-addressed attachment the content refers to (a figure, a formula image, a table, a page, a clip). Idempotent per id.",
       input: AddAttachmentInput,
-      errors: {
-        DuplicateAttachmentIdError: {
-          code: "DUPLICATE_ATTACHMENT_ID",
-          description: "An attachment with this id is already on the source",
-        },
-      },
+      errors: [DuplicateAttachmentIdError],
       reduce(
         state,
         _input,
@@ -242,12 +217,7 @@ export const sourceSourceManagement = sourceModel.module("source-management", {
       description:
         "Drop an attachment from the source; the bytes stay in the store until nothing references them.",
       input: RemoveAttachmentInput,
-      errors: {
-        AttachmentNotFoundError: {
-          code: "ATTACHMENT_NOT_FOUND",
-          description: "No attachment with this id is on the source",
-        },
-      },
+      errors: [AttachmentNotFoundError],
       reduce(state, _input, { action, errors: { AttachmentNotFoundError } }) {
         const index = state.attachments.findIndex(
           (attachment) => attachment.id === action.input.id,

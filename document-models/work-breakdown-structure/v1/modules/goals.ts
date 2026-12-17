@@ -10,6 +10,11 @@ import {
   workBreakdownStructureModel,
 } from "../definition.js";
 import { collectSubtreeIds, rebuildDepthFirst } from "../tree-utils.js";
+import {
+  DuplicateGoalIdError,
+  GoalNotFoundError,
+  InvalidParentError,
+} from "../errors.js";
 
 export const workBreakdownStructureGoals = workBreakdownStructureModel.module(
   "goals",
@@ -17,16 +22,12 @@ export const workBreakdownStructureGoals = workBreakdownStructureModel.module(
     operations: (scopes) => ({
       createGoal: scopes.global({
         input: CreateGoalInput,
-        errors: {
-          DuplicateGoalIdError: {
-            code: "DUPLICATE_GOAL_ID",
-            description: "A goal with this id already exists",
-          },
-          GoalNotFoundError: {
-            code: "GOAL_NOT_FOUND",
-            description: "Referenced goal (parent or insertBefore) not found",
-          },
-        },
+        errors: [
+          DuplicateGoalIdError,
+          GoalNotFoundError.describe(
+            "Referenced goal (parent or insertBefore) not found",
+          ),
+        ],
         reduce(
           state,
           _input,
@@ -62,12 +63,7 @@ export const workBreakdownStructureGoals = workBreakdownStructureModel.module(
       }),
       updateGoalDescription: scopes.global({
         input: UpdateGoalDescriptionInput,
-        errors: {
-          GoalNotFoundError: {
-            code: "GOAL_NOT_FOUND",
-            description: "No goal with this id",
-          },
-        },
+        errors: [GoalNotFoundError],
         reduce(state, _input, { action, errors: { GoalNotFoundError } }) {
           const g = state.goals.find((g) => g.id === action.input.id);
           if (!g) throw new GoalNotFoundError("Goal not found");
@@ -76,12 +72,7 @@ export const workBreakdownStructureGoals = workBreakdownStructureModel.module(
       }),
       deleteGoal: scopes.global({
         input: DeleteGoalInput,
-        errors: {
-          GoalNotFoundError: {
-            code: "GOAL_NOT_FOUND",
-            description: "No goal with this id",
-          },
-        },
+        errors: [GoalNotFoundError],
         reduce(state, _input, { action, errors: { GoalNotFoundError } }) {
           if (!state.goals.some((g) => g.id === action.input.id))
             throw new GoalNotFoundError("Goal not found");
@@ -93,18 +84,12 @@ export const workBreakdownStructureGoals = workBreakdownStructureModel.module(
       }),
       reorder: scopes.global({
         input: ReorderInput,
-        errors: {
-          GoalNotFoundError: {
-            code: "GOAL_NOT_FOUND",
-            description:
-              "No goal with this id (or insertBefore target missing)",
-          },
-          InvalidParentError: {
-            code: "INVALID_PARENT",
-            description:
-              "parentId is the goal itself or one of its descendants",
-          },
-        },
+        errors: [
+          GoalNotFoundError.describe(
+            "No goal with this id (or insertBefore target missing)",
+          ),
+          InvalidParentError,
+        ],
         reduce(
           state,
           _input,

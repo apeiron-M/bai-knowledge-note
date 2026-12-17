@@ -23,6 +23,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Call = { half: string; method: string; args: unknown[] };
 const remoteCalls = vi.hoisted(() => [] as Call[]);
+/** What a write answers once it can be read back (6.3.0-dev.27): the job, with no action refused. */
+const RECEIPT = vi.hoisted(() => ({ documentId: "", job: { result: { actions: [] } } }));
 const announce = vi.hoisted(() => vi.fn());
 
 const VAULT = "vault-drive";
@@ -58,7 +60,7 @@ vi.mock("@powerhousedao/reactor-browser", async (importOriginal) => {
     write = {
       execute: (...args: unknown[]) => {
         this.record("write", "execute", args);
-        return Promise.resolve({ written: Promise.resolve(), readable: Promise.resolve(), document: () => Promise.resolve(sourceDocument) });
+        return Promise.resolve({ written: Promise.resolve(), readable: Promise.resolve(RECEIPT), document: () => Promise.resolve(sourceDocument) });
       },
       create: (...args: unknown[]) => Promise.resolve((this.record("write", "create", args), { document: () => Promise.resolve(sourceDocument) })),
       deleteDocument: (...args: unknown[]) => Promise.resolve((this.record("write", "deleteDocument", args), { document: () => Promise.resolve(undefined) })),

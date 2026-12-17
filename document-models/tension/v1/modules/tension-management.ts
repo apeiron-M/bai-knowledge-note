@@ -9,6 +9,7 @@ import {
   ResolveTensionInput,
   tensionModel,
 } from "../definition.js";
+import { TensionAlreadyResolvedError } from "../errors.js";
 
 export const tensionTensionManagement = tensionModel.module(
   "tension-management",
@@ -31,12 +32,7 @@ export const tensionTensionManagement = tensionModel.module(
       resolveTension: scopes.global({
         description: "Mark as resolved with explanation",
         input: ResolveTensionInput,
-        errors: {
-          TensionAlreadyResolvedError: {
-            code: "TENSION_ALREADY_RESOLVED",
-            description: "Tension is not in OPEN status",
-          },
-        },
+        errors: [TensionAlreadyResolvedError],
         reduce(
           state,
           _input,
@@ -52,12 +48,7 @@ export const tensionTensionManagement = tensionModel.module(
       dissolveTension: scopes.global({
         description: "Mark as dissolved (apparent, not real)",
         input: DissolveTensionInput,
-        errors: {
-          TensionAlreadyResolvedError: {
-            code: "TENSION_ALREADY_RESOLVED",
-            description: "Tension is not in OPEN status",
-          },
-        },
+        errors: [TensionAlreadyResolvedError],
         reduce(
           state,
           _input,

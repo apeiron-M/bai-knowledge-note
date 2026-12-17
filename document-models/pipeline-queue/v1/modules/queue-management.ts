@@ -12,6 +12,12 @@ import {
   pipelineQueueModel,
   UnblockTaskInput,
 } from "../definition.js";
+import {
+  DuplicateTaskIdError,
+  TaskNotFoundError,
+  TaskAlreadyAssignedError,
+  InvalidTaskStatusError,
+} from "../errors.js";
 
 export const pipelineQueueQueueManagement = pipelineQueueModel.module(
   "queue-management",
@@ -21,12 +27,7 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       addTask: scopes.global({
         description: "Add a new task to the pipeline",
         input: AddTaskInput,
-        errors: {
-          DuplicateTaskIdError: {
-            code: "DUPLICATE_TASK_ID",
-            description: "A task with this id already exists",
-          },
-        },
+        errors: [DuplicateTaskIdError],
         reduce(state, _input, { action, errors: { DuplicateTaskIdError } }) {
           if (state.tasks.some((t) => t.id === action.input.id)) {
             throw new DuplicateTaskIdError(
@@ -59,16 +60,7 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       assignTask: scopes.global({
         description: "Assign task to a processor or user",
         input: AssignTaskInput,
-        errors: {
-          TaskNotFoundError: {
-            code: "TASK_NOT_FOUND",
-            description: "Task not found",
-          },
-          TaskAlreadyAssignedError: {
-            code: "TASK_ALREADY_ASSIGNED",
-            description: "The task is already assigned to another actor",
-          },
-        },
+        errors: [TaskNotFoundError, TaskAlreadyAssignedError],
         reduce(
           state,
           _input,
@@ -90,12 +82,7 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       advancePhase: scopes.global({
         description: "Complete current phase, advance to next",
         input: AdvancePhaseInput,
-        errors: {
-          TaskNotFoundError: {
-            code: "TASK_NOT_FOUND",
-            description: "Task not found",
-          },
-        },
+        errors: [TaskNotFoundError],
         reduce(state, _input, { action, errors: { TaskNotFoundError } }) {
           const task = state.tasks.find((t) => t.id === action.input.taskId);
           if (!task) throw new TaskNotFoundError("Task not found");
@@ -138,12 +125,7 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       completeTask: scopes.global({
         description: "Mark task as done",
         input: CompleteTaskInput,
-        errors: {
-          TaskNotFoundError: {
-            code: "TASK_NOT_FOUND",
-            description: "Task not found",
-          },
-        },
+        errors: [TaskNotFoundError],
         reduce(state, _input, { action, errors: { TaskNotFoundError } }) {
           const task = state.tasks.find((t) => t.id === action.input.taskId);
           if (!task) throw new TaskNotFoundError("Task not found");
@@ -158,12 +140,7 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       failTask: scopes.global({
         description: "Mark task as failed",
         input: FailTaskInput,
-        errors: {
-          TaskNotFoundError: {
-            code: "TASK_NOT_FOUND",
-            description: "Task not found",
-          },
-        },
+        errors: [TaskNotFoundError],
         reduce(state, _input, { action, errors: { TaskNotFoundError } }) {
           const task = state.tasks.find((t) => t.id === action.input.taskId);
           if (!task) throw new TaskNotFoundError("Task not found");
@@ -176,12 +153,7 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       blockTask: scopes.global({
         description: "Mark task as blocked",
         input: BlockTaskInput,
-        errors: {
-          TaskNotFoundError: {
-            code: "TASK_NOT_FOUND",
-            description: "Task not found",
-          },
-        },
+        errors: [TaskNotFoundError],
         reduce(state, _input, { action, errors: { TaskNotFoundError } }) {
           const task = state.tasks.find((t) => t.id === action.input.taskId);
           if (!task) throw new TaskNotFoundError("Task not found");
@@ -192,16 +164,7 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       unblockTask: scopes.global({
         description: "Unblock a task",
         input: UnblockTaskInput,
-        errors: {
-          TaskNotFoundError: {
-            code: "TASK_NOT_FOUND",
-            description: "Task not found",
-          },
-          InvalidTaskStatusError: {
-            code: "INVALID_TASK_STATUS",
-            description: "Task is not in the expected status",
-          },
-        },
+        errors: [TaskNotFoundError, InvalidTaskStatusError],
         reduce(
           state,
           _input,

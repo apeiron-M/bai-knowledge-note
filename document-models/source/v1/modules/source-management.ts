@@ -10,6 +10,7 @@ import {
   SetSourceStatusInput,
   sourceModel,
 } from "../definition.js";
+import { ClaimNotFoundError } from "../errors.js";
 
 export const sourceSourceManagement = sourceModel.module("source-management", {
   description: "Source lifecycle and extraction tracking",
@@ -78,13 +79,7 @@ export const sourceSourceManagement = sourceModel.module("source-management", {
       description:
         "Remove a claim reference from extractedClaims — every occurrence, so it also repairs lists that grew duplicates before ADD_EXTRACTED_CLAIM became idempotent. Fails with CLAIM_NOT_FOUND when the ref is not listed.",
       input: RemoveExtractedClaimInput,
-      errors: {
-        ClaimNotFoundError: {
-          code: "CLAIM_NOT_FOUND",
-          description:
-            "The claim reference is not listed in this source's extractedClaims",
-        },
-      },
+      errors: [ClaimNotFoundError],
       reduce(state, _input, { action, errors: { ClaimNotFoundError } }) {
         if (!state.extractedClaims.includes(action.input.claimRef)) {
           throw new ClaimNotFoundError(

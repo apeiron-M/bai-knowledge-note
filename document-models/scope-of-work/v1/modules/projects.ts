@@ -18,7 +18,18 @@ import {
   UpdateProjectInput,
   UpdateProjectOwnerInput,
 } from "../definition.js";
-import { ProjectNotFoundError } from "../errors.js";
+import {
+  ProjectNotFoundError,
+  ProjectAlreadyExistsError,
+  InvalidInitialBudgetError,
+  InvalidBudgetUpdateError,
+  InvalidProjectMarginError,
+  InvalidProjectBudgetError,
+  ProjectDeliverableAlreadyExistsError,
+  InvalidExpenditureError,
+  KnowledgeRefAlreadyExistsError,
+  KnowledgeRefNotFoundError,
+} from "../errors.js";
 import type {
   Deliverable,
   DeliverablesSet,
@@ -41,18 +52,7 @@ export const scopeOfWorkProjects = scopeOfWorkModel.module("projects", {
       description:
         "Creates a project — a budget line — with an empty deliverable set. A `budget` given here fixes the project's envelope from creation (targetBudget); otherwise the budget is derived from the quotes of the deliverables the project funds.",
       input: AddProjectInput,
-      errors: {
-        ProjectAlreadyExistsError: {
-          code: "PROJECT_ALREADY_EXISTS",
-          description: "A project with this id already exists",
-          template: "Project with ID ${id} already exists",
-        },
-        InvalidInitialBudgetError: {
-          code: "INVALID_INITIAL_BUDGET",
-          description: "The initial project budget must be zero or positive",
-          template: "Budget must be zero or positive",
-        },
-      },
+      errors: [ProjectAlreadyExistsError, InvalidInitialBudgetError],
       reduce(
         state,
         _input,
@@ -106,13 +106,7 @@ export const scopeOfWorkProjects = scopeOfWorkModel.module("projects", {
       description:
         "Updates a project's descriptive fields (code, slug, title, abstract, image, budget type, currency). `budget` sets the fixed envelope: every unpinned quote margin is then derived so the lines add up to it; `budget: null` releases the envelope and the budget follows the quotes again. Null on a required field is ignored.",
       input: UpdateProjectInput,
-      errors: {
-        InvalidBudgetUpdateError: {
-          code: "INVALID_BUDGET_UPDATE",
-          description: "The project budget must be zero or positive",
-          template: "Budget must be zero or positive",
-        },
-      },
+      errors: [InvalidBudgetUpdateError],
       reduce(state, _input, { action, errors: { InvalidBudgetUpdateError } }) {
         const project = state.projects.find((p) => p.id === action.input.id);
         if (!project) {
@@ -152,13 +146,7 @@ export const scopeOfWorkProjects = scopeOfWorkModel.module("projects", {
     }),
     removeProject: scopes.global({
       input: RemoveProjectInput,
-      errors: {
-        ProjectNotFoundError: {
-          code: "PROJECT_NOT_FOUND",
-          description: "The specified project was not found",
-          template: "Project not found",
-        },
-      },
+      errors: [ProjectNotFoundError],
       reduce(state, _input, { action }) {
         const project = state.projects.find(
           (p) => p.id === action.input.projectId,
@@ -178,13 +166,7 @@ export const scopeOfWorkProjects = scopeOfWorkModel.module("projects", {
       description:
         "Sets the same margin on every quote the project funds and pins them, so a fixed budget solves around them rather than over them. Margin must be zero or positive.",
       input: SetProjectMarginInput,
-      errors: {
-        InvalidProjectMarginError: {
-          code: "INVALID_PROJECT_MARGIN",
-          description: "The margin must be zero or positive",
-          template: "Margin must be zero or positive",
-        },
-      },
+      errors: [InvalidProjectMarginError],
       reduce(state, _input, { action, errors: { InvalidProjectMarginError } }) {
         if (action.input.margin < 0) {
           throw new InvalidProjectMarginError(
@@ -225,13 +207,7 @@ export const scopeOfWorkProjects = scopeOfWorkModel.module("projects", {
       description:
         "Fixes the project's budget envelope (targetBudget). Every unpinned quote receives the single margin that makes the lines add up to the envelope; pinned margins are held. Cost above the envelope yields a negative derived margin — the over-budget signal — not an error.",
       input: SetProjectTotalBudgetInput,
-      errors: {
-        InvalidProjectBudgetError: {
-          code: "INVALID_PROJECT_BUDGET",
-          description: "The total budget must be zero or positive",
-          template: "Total budget must be zero or positive",
-        },
-      },
+      errors: [InvalidProjectBudgetError],
       reduce(state, _input, { action, errors: { InvalidProjectBudgetError } }) {
         const { totalBudget } = action.input;
         if (totalBudget < 0) {
@@ -254,13 +230,7 @@ export const scopeOfWorkProjects = scopeOfWorkModel.module("projects", {
       description:
         "Creates a deliverable funded by this project (its anchor points at the project) and adds it to the project's deliverable set. Fails if the id already exists.",
       input: AddProjectDeliverableInput,
-      errors: {
-        ProjectDeliverableAlreadyExistsError: {
-          code: "PROJECT_DELIVERABLE_ALREADY_EXISTS",
-          description: "A deliverable with this id already exists",
-          template: "Deliverable with ID ${deliverableId} already exists",
-        },
-      },
+      errors: [ProjectDeliverableAlreadyExistsError],
       reduce(
         state,
         _input,
@@ -339,13 +309,7 @@ export const scopeOfWorkProjects = scopeOfWorkModel.module("projects", {
       description:
         "Records spending against the project: `actuals` (spent so far) and/or `cap` (an optional hard limit), both zero or positive with two decimals. `expenditure.percentage` is derived — actuals over the cap when one is set, otherwise over the project budget — and kept current whenever the budget changes.",
       input: SetProjectExpenditureInput,
-      errors: {
-        InvalidExpenditureError: {
-          code: "INVALID_EXPENDITURE",
-          description: "Actuals and cap must be zero or positive",
-          template: "Actuals and cap must be zero or positive",
-        },
-      },
+      errors: [InvalidExpenditureError],
       reduce(state, _input, { action, errors: { InvalidExpenditureError } }) {
         const { actuals, cap } = action.input;
         if ((actuals ?? 0) < 0 || (cap ?? 0) < 0) {
@@ -387,13 +351,7 @@ export const scopeOfWorkProjects = scopeOfWorkModel.module("projects", {
       description:
         "Cite a vault knowledge note or map of content on a project.",
       input: AddProjectKnowledgeRefInput,
-      errors: {
-        KnowledgeRefAlreadyExistsError: {
-          code: "KNOWLEDGE_REF_ALREADY_EXISTS",
-          description: "The project already cites this knowledge document",
-          template: "Project ${projectId} already cites ${ref}",
-        },
-      },
+      errors: [KnowledgeRefAlreadyExistsError],
       reduce(
         state,
         _input,
@@ -412,13 +370,7 @@ export const scopeOfWorkProjects = scopeOfWorkModel.module("projects", {
     removeProjectKnowledgeRef: scopes.global({
       description: "Remove a knowledge citation from a project.",
       input: RemoveProjectKnowledgeRefInput,
-      errors: {
-        KnowledgeRefNotFoundError: {
-          code: "KNOWLEDGE_REF_NOT_FOUND",
-          description: "The project does not cite this knowledge document",
-          template: "Project ${projectId} does not cite ${ref}",
-        },
-      },
+      errors: [KnowledgeRefNotFoundError],
       reduce(state, _input, { action, errors: { KnowledgeRefNotFoundError } }) {
         const project = requireProject(state, action.input.projectId);
         const refs = storedKnowledgeRefs(project);

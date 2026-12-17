@@ -14,6 +14,8 @@ import type * as ReactorBrowser from "@powerhousedao/reactor-browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const remoteCalls = vi.hoisted(() => [] as string[]);
+/** What a write answers once it can be read back (6.3.0-dev.27): the job, with no action refused. */
+const RECEIPT = vi.hoisted(() => ({ documentId: "", job: { result: { actions: [] } } }));
 
 const VAULT = "vault-drive";
 const doc = (id: string, documentType: string) => ({
@@ -46,7 +48,7 @@ vi.mock("@powerhousedao/reactor-browser", async (importOriginal) => {
         ? Promise.resolve(value(id))
         : Promise.reject(new Error(`Failed to fetch document: Document not found: ${id}`));
     };
-    private handle = (id: string) => ({ written: Promise.resolve(), readable: Promise.resolve(), document: () => Promise.resolve(this.held[id]) });
+    private handle = (id: string) => ({ written: Promise.resolve(), readable: Promise.resolve(RECEIPT), document: () => Promise.resolve(this.held[id]) });
     get = this.answer("get", (id) => this.held[id]);
     getOperations = this.answer("getOperations", () => ({ results: [] }));
     read = { get: this.answer("read.get", (id) => this.held[id]), getOperations: this.answer("read.getOperations", () => ({ results: [] })), drives: {} };
@@ -66,7 +68,7 @@ function browserReactor() {
     calls.push(`${what} ${id}`);
     return id in held ? Promise.resolve(value(id)) : Promise.reject(new Error(`Document not found: ${id}`));
   };
-  const handle = (id: string) => ({ written: Promise.resolve(), readable: Promise.resolve(), document: () => Promise.resolve(held[id]) });
+  const handle = (id: string) => ({ written: Promise.resolve(), readable: Promise.resolve(RECEIPT), document: () => Promise.resolve(held[id]) });
   return {
     calls,
     client: {
