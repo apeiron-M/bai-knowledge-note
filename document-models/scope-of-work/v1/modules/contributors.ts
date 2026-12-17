@@ -8,20 +8,14 @@ import {
   RemoveAgentInput,
   scopeOfWorkModel,
 } from "../definition.js";
-import { AgentNotFoundError } from "../errors.js";
+import { AgentNotFoundError, AgentAlreadyExistsError } from "../errors.js";
 import type { Agent } from "../schema.js";
 
 export const scopeOfWorkContributors = scopeOfWorkModel.module("contributors", {
   operations: (scopes) => ({
     addAgent: scopes.global({
       input: AddAgentInput,
-      errors: {
-        AgentAlreadyExistsError: {
-          code: "AGENT_ALREADY_EXISTS",
-          description: "An agent with this id already exists",
-          template: "Agent with ID ${id} already exists",
-        },
-      },
+      errors: [AgentAlreadyExistsError],
       reduce(state, _input, { action, errors: { AgentAlreadyExistsError } }) {
         const existingAgent = state.contributors.find(
           (agent) => agent.id === action.input.id,
@@ -44,13 +38,7 @@ export const scopeOfWorkContributors = scopeOfWorkModel.module("contributors", {
     }),
     removeAgent: scopes.global({
       input: RemoveAgentInput,
-      errors: {
-        AgentNotFoundError: {
-          code: "AGENT_NOT_FOUND",
-          description: "The specified agent was not found",
-          template: "Agent with ID ${id} not found",
-        },
-      },
+      errors: [AgentNotFoundError],
       reduce(state, _input, { action }) {
         const agentIndex = state.contributors.findIndex(
           (agent) => agent.id === action.input.id,

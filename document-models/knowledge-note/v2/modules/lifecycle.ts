@@ -10,6 +10,7 @@ import {
   RestoreNoteInput,
   SubmitForReviewInput,
 } from "../definition.js";
+import { InvalidStatusTransitionError, SelfApprovalError } from "../errors.js";
 
 export const knowledgeNoteLifecycle = knowledgeNoteModel.module("lifecycle", {
   description: "Status transitions with audit trail",
@@ -17,12 +18,7 @@ export const knowledgeNoteLifecycle = knowledgeNoteModel.module("lifecycle", {
     submitForReview: scopes.global({
       description: "Transition DRAFT → IN_REVIEW",
       input: SubmitForReviewInput,
-      errors: {
-        InvalidStatusTransitionError: {
-          code: "INVALID_STATUS_TRANSITION",
-          description: "Current status doesn't allow this transition",
-        },
-      },
+      errors: [InvalidStatusTransitionError],
       reduce(
         state,
         _input,
@@ -51,16 +47,7 @@ export const knowledgeNoteLifecycle = knowledgeNoteModel.module("lifecycle", {
     approveNote: scopes.global({
       description: "Transition IN_REVIEW → CANONICAL (actor ≠ author)",
       input: ApproveNoteInput,
-      errors: {
-        InvalidStatusTransitionError: {
-          code: "INVALID_STATUS_TRANSITION",
-          description: "Current status doesn't allow this transition",
-        },
-        SelfApprovalError: {
-          code: "SELF_APPROVAL",
-          description: "Actor cannot approve their own note",
-        },
-      },
+      errors: [InvalidStatusTransitionError, SelfApprovalError],
       reduce(
         state,
         _input,
@@ -95,12 +82,7 @@ export const knowledgeNoteLifecycle = knowledgeNoteModel.module("lifecycle", {
     rejectNote: scopes.global({
       description: "Transition IN_REVIEW → DRAFT with feedback",
       input: RejectNoteInput,
-      errors: {
-        InvalidStatusTransitionError: {
-          code: "INVALID_STATUS_TRANSITION",
-          description: "Current status doesn't allow this transition",
-        },
-      },
+      errors: [InvalidStatusTransitionError],
       reduce(
         state,
         _input,
@@ -129,12 +111,7 @@ export const knowledgeNoteLifecycle = knowledgeNoteModel.module("lifecycle", {
     archiveNote: scopes.global({
       description: "Transition CANONICAL → ARCHIVED",
       input: ArchiveNoteInput,
-      errors: {
-        InvalidStatusTransitionError: {
-          code: "INVALID_STATUS_TRANSITION",
-          description: "Current status doesn't allow this transition",
-        },
-      },
+      errors: [InvalidStatusTransitionError],
       reduce(
         state,
         _input,
@@ -163,12 +140,7 @@ export const knowledgeNoteLifecycle = knowledgeNoteModel.module("lifecycle", {
     restoreNote: scopes.global({
       description: "Transition ARCHIVED → DRAFT",
       input: RestoreNoteInput,
-      errors: {
-        InvalidStatusTransitionError: {
-          code: "INVALID_STATUS_TRANSITION",
-          description: "Current status doesn't allow this transition",
-        },
-      },
+      errors: [InvalidStatusTransitionError],
       reduce(
         state,
         _input,

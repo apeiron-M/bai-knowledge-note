@@ -13,6 +13,16 @@ import {
   ReconcileCountersInput,
   UnblockTaskInput,
 } from "../definition.js";
+import {
+  DuplicateTaskIdError,
+  UnknownTaskTypeError,
+  InvalidPhaseError,
+  TaskNotFoundError,
+  TaskAlreadyAssignedError,
+  TaskNotPendingError,
+  InvalidTaskStatusError,
+  PhaseMismatchError,
+} from "../errors.js";
 
 // Status guards. `completedCount` / `activeCount` are incremented and
 // decremented by these reducers, so an operation applied to a task that is
@@ -32,21 +42,7 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       addTask: scopes.global({
         description: "Add a new task to the pipeline",
         input: AddTaskInput,
-        errors: {
-          DuplicateTaskIdError: {
-            code: "DUPLICATE_TASK_ID",
-            description: "A task with this id already exists",
-          },
-          UnknownTaskTypeError: {
-            code: "UNKNOWN_TASK_TYPE",
-            description:
-              "taskType has no entry in phaseOrder; such a task could never advance or complete",
-          },
-          InvalidPhaseError: {
-            code: "INVALID_PHASE",
-            description: "currentPhase is not a phase of the task type",
-          },
-        },
+        errors: [DuplicateTaskIdError, UnknownTaskTypeError, InvalidPhaseError],
         reduce(
           state,
           _input,
@@ -98,21 +94,11 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       assignTask: scopes.global({
         description: "Assign task to a processor or user",
         input: AssignTaskInput,
-        errors: {
-          TaskNotFoundError: {
-            code: "TASK_NOT_FOUND",
-            description: "Task not found",
-          },
-          TaskAlreadyAssignedError: {
-            code: "TASK_ALREADY_ASSIGNED",
-            description: "The task is already assigned to another actor",
-          },
-          TaskNotPendingError: {
-            code: "TASK_NOT_PENDING",
-            description:
-              "Only a PENDING task can be assigned. An IN_PROGRESS task is already being worked; a DONE or FAILED task is finished (retry it by adding a new task).",
-          },
-        },
+        errors: [
+          TaskNotFoundError,
+          TaskAlreadyAssignedError,
+          TaskNotPendingError,
+        ],
         reduce(
           state,
           _input,
@@ -149,22 +135,13 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       advancePhase: scopes.global({
         description: "Complete current phase, advance to next",
         input: AdvancePhaseInput,
-        errors: {
-          TaskNotFoundError: {
-            code: "TASK_NOT_FOUND",
-            description: "Task not found",
-          },
-          InvalidTaskStatusError: {
-            code: "INVALID_TASK_STATUS",
-            description:
-              "Only PENDING or IN_PROGRESS tasks advance; a DONE task must not be resurrected",
-          },
-          PhaseMismatchError: {
-            code: "PHASE_MISMATCH",
-            description:
-              "The handoff names a phase other than the task's current phase",
-          },
-        },
+        errors: [
+          TaskNotFoundError,
+          InvalidTaskStatusError.describe(
+            "Only PENDING or IN_PROGRESS tasks advance; a DONE task must not be resurrected",
+          ),
+          PhaseMismatchError,
+        ],
         reduce(
           state,
           _input,
@@ -227,17 +204,12 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       completeTask: scopes.global({
         description: "Mark task as done",
         input: CompleteTaskInput,
-        errors: {
-          TaskNotFoundError: {
-            code: "TASK_NOT_FOUND",
-            description: "Task not found",
-          },
-          InvalidTaskStatusError: {
-            code: "INVALID_TASK_STATUS",
-            description:
-              "Task is already DONE or FAILED; completing again double-counts completedCount",
-          },
-        },
+        errors: [
+          TaskNotFoundError,
+          InvalidTaskStatusError.describe(
+            "Task is already DONE or FAILED; completing again double-counts completedCount",
+          ),
+        ],
         reduce(
           state,
           _input,
@@ -261,17 +233,12 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       failTask: scopes.global({
         description: "Mark task as failed",
         input: FailTaskInput,
-        errors: {
-          TaskNotFoundError: {
-            code: "TASK_NOT_FOUND",
-            description: "Task not found",
-          },
-          InvalidTaskStatusError: {
-            code: "INVALID_TASK_STATUS",
-            description:
-              "Task is already DONE or FAILED; failing again decrements activeCount twice",
-          },
-        },
+        errors: [
+          TaskNotFoundError,
+          InvalidTaskStatusError.describe(
+            "Task is already DONE or FAILED; failing again decrements activeCount twice",
+          ),
+        ],
         reduce(
           state,
           _input,
@@ -293,16 +260,12 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       blockTask: scopes.global({
         description: "Mark task as blocked",
         input: BlockTaskInput,
-        errors: {
-          TaskNotFoundError: {
-            code: "TASK_NOT_FOUND",
-            description: "Task not found",
-          },
-          InvalidTaskStatusError: {
-            code: "INVALID_TASK_STATUS",
-            description: "Only PENDING or IN_PROGRESS tasks can be blocked",
-          },
-        },
+        errors: [
+          TaskNotFoundError,
+          InvalidTaskStatusError.describe(
+            "Only PENDING or IN_PROGRESS tasks can be blocked",
+          ),
+        ],
         reduce(
           state,
           _input,
@@ -322,16 +285,10 @@ export const pipelineQueueQueueManagement = pipelineQueueModel.module(
       unblockTask: scopes.global({
         description: "Unblock a task",
         input: UnblockTaskInput,
-        errors: {
-          TaskNotFoundError: {
-            code: "TASK_NOT_FOUND",
-            description: "Task not found",
-          },
-          InvalidTaskStatusError: {
-            code: "INVALID_TASK_STATUS",
-            description: "Task is not in the expected status",
-          },
-        },
+        errors: [
+          TaskNotFoundError,
+          InvalidTaskStatusError.describe("Task is not in the expected status"),
+        ],
         reduce(
           state,
           _input,

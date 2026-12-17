@@ -11,22 +11,18 @@ import {
   SetSowProjectRefInput,
   workBreakdownStructureModel,
 } from "../definition.js";
+import {
+  GoalNotFoundError,
+  DuplicateNoteIdError,
+  NoteNotFoundError,
+} from "../errors.js";
 
 export const workBreakdownStructureDocumentation =
   workBreakdownStructureModel.module("documentation", {
     operations: (scopes) => ({
       addNote: scopes.global({
         input: AddNoteInput,
-        errors: {
-          GoalNotFoundError: {
-            code: "GOAL_NOT_FOUND",
-            description: "No goal with this id",
-          },
-          DuplicateNoteIdError: {
-            code: "DUPLICATE_NOTE_ID",
-            description: "A note with this id already exists on the goal",
-          },
-        },
+        errors: [GoalNotFoundError, DuplicateNoteIdError],
         reduce(
           state,
           _input,
@@ -46,16 +42,7 @@ export const workBreakdownStructureDocumentation =
       }),
       removeNote: scopes.global({
         input: RemoveNoteInput,
-        errors: {
-          GoalNotFoundError: {
-            code: "GOAL_NOT_FOUND",
-            description: "No goal with this id",
-          },
-          NoteNotFoundError: {
-            code: "NOTE_NOT_FOUND",
-            description: "No note with this id on the goal",
-          },
-        },
+        errors: [GoalNotFoundError, NoteNotFoundError],
         reduce(
           state,
           _input,

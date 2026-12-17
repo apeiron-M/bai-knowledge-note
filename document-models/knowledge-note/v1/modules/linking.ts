@@ -10,6 +10,12 @@ import {
   RemoveTopicInput,
   UpdateLinkTypeInput,
 } from "../definition.js";
+import {
+  DuplicateLinkIdError,
+  LinkNotFoundError,
+  DuplicateTopicError,
+  TopicNotFoundError,
+} from "../errors.js";
 
 export const knowledgeNoteLinking = knowledgeNoteModel.module("linking", {
   description: "Knowledge graph edges",
@@ -17,12 +23,7 @@ export const knowledgeNoteLinking = knowledgeNoteModel.module("linking", {
     addLink: scopes.global({
       description: "Create a typed link to another note",
       input: AddLinkInput,
-      errors: {
-        DuplicateLinkIdError: {
-          code: "DUPLICATE_LINK_ID",
-          description: "A link with this OID already exists",
-        },
-      },
+      errors: [DuplicateLinkIdError],
       reduce(state, _input, { action, errors: { DuplicateLinkIdError } }) {
         const existing = state.links.find((l) => l.id === action.input.id);
         if (existing) {
@@ -39,12 +40,7 @@ export const knowledgeNoteLinking = knowledgeNoteModel.module("linking", {
     removeLink: scopes.global({
       description: "Remove a link by ID",
       input: RemoveLinkInput,
-      errors: {
-        LinkNotFoundError: {
-          code: "LINK_NOT_FOUND",
-          description: "No link with this OID",
-        },
-      },
+      errors: [LinkNotFoundError],
       reduce(state, _input, { action, errors: { LinkNotFoundError } }) {
         const index = state.links.findIndex((l) => l.id === action.input.id);
         if (index === -1) {
@@ -56,12 +52,7 @@ export const knowledgeNoteLinking = knowledgeNoteModel.module("linking", {
     updateLinkType: scopes.global({
       description: "Change a link's type",
       input: UpdateLinkTypeInput,
-      errors: {
-        LinkNotFoundError: {
-          code: "LINK_NOT_FOUND",
-          description: "No link with this OID",
-        },
-      },
+      errors: [LinkNotFoundError],
       reduce(state, _input, { action, errors: { LinkNotFoundError } }) {
         const link = state.links.find((l) => l.id === action.input.id);
         if (!link) {
@@ -73,12 +64,7 @@ export const knowledgeNoteLinking = knowledgeNoteModel.module("linking", {
     addTopic: scopes.global({
       description: "Tag the note with a topic",
       input: AddTopicInput,
-      errors: {
-        DuplicateTopicError: {
-          code: "DUPLICATE_TOPIC",
-          description: "A topic with this name already exists on this note",
-        },
-      },
+      errors: [DuplicateTopicError],
       reduce(state, _input, { action, errors: { DuplicateTopicError } }) {
         const duplicate = state.topics.find(
           (t) => t.name === action.input.name,
@@ -98,12 +84,7 @@ export const knowledgeNoteLinking = knowledgeNoteModel.module("linking", {
     removeTopic: scopes.global({
       description: "Remove a topic tag by ID",
       input: RemoveTopicInput,
-      errors: {
-        TopicNotFoundError: {
-          code: "TOPIC_NOT_FOUND",
-          description: "No topic with this OID",
-        },
-      },
+      errors: [TopicNotFoundError],
       reduce(state, _input, { action, errors: { TopicNotFoundError } }) {
         const index = state.topics.findIndex((t) => t.id === action.input.id);
         if (index === -1) {

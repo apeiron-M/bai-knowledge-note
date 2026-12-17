@@ -26,19 +26,21 @@ import {
 import { applyInvariants } from "./projects.js";
 
 import { isSet, round2 } from "../reducers/util.js";
+import {
+  DeliverableAlreadyExistsError,
+  InvalidProgressError,
+  DeliverableClosedError,
+  KeyResultAlreadyExistsError,
+  InvalidBudgetAnchorError,
+  DeliverableNotFoundError,
+} from "../errors.js";
 
 export const scopeOfWorkDeliverables = scopeOfWorkModel.module("deliverables", {
   operations: (scopes) => ({
     addDeliverable: scopes.global({
       description: "This operation is used to create a new deliverable. ",
       input: AddDeliverableInput,
-      errors: {
-        DeliverableAlreadyExistsError: {
-          code: "DELIVERABLE_ALREADY_EXISTS",
-          description: "A deliverable with this id already exists",
-          template: "Deliverable with ID ${id} already exists",
-        },
-      },
+      errors: [DeliverableAlreadyExistsError],
       reduce(
         state,
         _input,
@@ -143,20 +145,7 @@ export const scopeOfWorkDeliverables = scopeOfWorkModel.module("deliverables", {
     }),
     setDeliverableProgress: scopes.global({
       input: SetDeliverableProgressInput,
-      errors: {
-        InvalidProgressError: {
-          code: "INVALID_PROGRESS",
-          description:
-            "Percentage must be between 0 and 100; story points must be non-negative with completed not exceeding total",
-          template: "Invalid progress value",
-        },
-        DeliverableClosedError: {
-          code: "DELIVERABLE_CLOSED",
-          description:
-            "Progress cannot be recorded on a CANCELED or WONT_DO deliverable",
-          template: "Deliverable ${id} is closed",
-        },
-      },
+      errors: [InvalidProgressError, DeliverableClosedError],
       reduce(
         state,
         _input,
@@ -221,14 +210,7 @@ export const scopeOfWorkDeliverables = scopeOfWorkModel.module("deliverables", {
       description:
         "This operation allows a user to add a key result to a specific deliverable. Key results are measurable outcomes or indicators that help track progress on a deliverable. ",
       input: AddKeyResultInput,
-      errors: {
-        KeyResultAlreadyExistsError: {
-          code: "KEY_RESULT_ALREADY_EXISTS",
-          description:
-            "A key result with this id already exists on the deliverable",
-          template: "Key result with ID ${id} already exists",
-        },
-      },
+      errors: [KeyResultAlreadyExistsError],
       reduce(
         state,
         _input,
@@ -305,13 +287,7 @@ export const scopeOfWorkDeliverables = scopeOfWorkModel.module("deliverables", {
       description:
         "Updates a deliverable's quote: unit, unit cost, quantity and margin (all zero or positive, two decimals). A provided margin is pinned unless `marginPinned: false`; `marginPinned` on its own pins or releases the current margin. Budgets and progress are re-derived.",
       input: SetDeliverableBudgetAnchorProjectInput,
-      errors: {
-        InvalidBudgetAnchorError: {
-          code: "INVALID_BUDGET_ANCHOR",
-          description: "unitCost, quantity and margin must be zero or positive",
-          template: "Budget anchor values must be zero or positive",
-        },
-      },
+      errors: [InvalidBudgetAnchorError],
       reduce(state, _input, { action, errors: { InvalidBudgetAnchorError } }) {
         const foundDeliverable = state.deliverables.find(
           (deliverable) =>
@@ -360,14 +336,7 @@ export const scopeOfWorkDeliverables = scopeOfWorkModel.module("deliverables", {
       description:
         "Link (or unlink) the WBS goal whose subtree delivers this deliverable.",
       input: LinkDeliverableGoalInput,
-      errors: {
-        DeliverableNotFoundError: {
-          code: "DELIVERABLE_NOT_FOUND",
-          description:
-            "No deliverable with this id exists in the scope of work",
-          template: "Deliverable ${deliverableId} not found",
-        },
-      },
+      errors: [DeliverableNotFoundError],
       reduce(state, _input, { action, errors: { DeliverableNotFoundError } }) {
         const deliverable = state.deliverables.find(
           (d) => String(d.id) === String(action.input.deliverableId),

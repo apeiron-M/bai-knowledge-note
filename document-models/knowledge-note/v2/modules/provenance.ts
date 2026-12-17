@@ -3,6 +3,7 @@
  * Migrated from the reducers of the legacy document model by ph migrate.
  */
 import { knowledgeNoteModel, SetProvenanceInput } from "../definition.js";
+import { ProvenanceCreatedAtImmutableError } from "../errors.js";
 
 export const knowledgeNoteProvenance = knowledgeNoteModel.module("provenance", {
   description: "Source tracking",
@@ -11,13 +12,7 @@ export const knowledgeNoteProvenance = knowledgeNoteModel.module("provenance", {
       description:
         "Record author, source origin, session ID, and creation timestamp",
       input: SetProvenanceInput,
-      errors: {
-        ProvenanceCreatedAtImmutableError: {
-          code: "PROVENANCE_CREATED_AT_IMMUTABLE",
-          description:
-            "provenance.createdAt cannot change once set; author and sourceOrigin can",
-        },
-      },
+      errors: [ProvenanceCreatedAtImmutableError],
       reduce(
         state,
         _input,

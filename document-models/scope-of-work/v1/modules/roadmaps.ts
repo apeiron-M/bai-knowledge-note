@@ -12,18 +12,13 @@ import { deleteDeliverables } from "../reducers/lookup.js";
 import { applyInvariants } from "./projects.js";
 
 import { isSet } from "../reducers/util.js";
+import { RoadmapAlreadyExistsError } from "../errors.js";
 
 export const scopeOfWorkRoadmaps = scopeOfWorkModel.module("roadmaps", {
   operations: (scopes) => ({
     addRoadmap: scopes.global({
       input: AddRoadmapInput,
-      errors: {
-        RoadmapAlreadyExistsError: {
-          code: "ROADMAP_ALREADY_EXISTS",
-          description: "A roadmap with this id already exists",
-          template: "Roadmap with ID ${id} already exists",
-        },
-      },
+      errors: [RoadmapAlreadyExistsError],
       reduce(state, _input, { action, errors: { RoadmapAlreadyExistsError } }) {
         if (
           state.roadmaps.some((r) => String(r.id) === String(action.input.id))

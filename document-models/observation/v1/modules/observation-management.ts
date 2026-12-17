@@ -9,6 +9,7 @@ import {
   observationModel,
   PromoteObservationInput,
 } from "../definition.js";
+import { InvalidObservationTransitionError } from "../errors.js";
 
 export const observationObservationManagement = observationModel.module(
   "observation-management",
@@ -31,12 +32,11 @@ export const observationObservationManagement = observationModel.module(
       promoteObservation: scopes.global({
         description: "Promote to a permanent note",
         input: PromoteObservationInput,
-        errors: {
-          InvalidObservationTransitionError: {
-            code: "INVALID_OBSERVATION_TRANSITION",
-            description: "Only a PENDING observation can be promoted",
-          },
-        },
+        errors: [
+          InvalidObservationTransitionError.describe(
+            "Only a PENDING observation can be promoted",
+          ),
+        ],
         reduce(
           state,
           _input,
@@ -55,12 +55,11 @@ export const observationObservationManagement = observationModel.module(
       implementObservation: scopes.global({
         description: "Mark as implemented in system",
         input: ImplementObservationInput,
-        errors: {
-          InvalidObservationTransitionError: {
-            code: "INVALID_OBSERVATION_TRANSITION",
-            description: "Only a PROMOTED observation can be implemented",
-          },
-        },
+        errors: [
+          InvalidObservationTransitionError.describe(
+            "Only a PROMOTED observation can be implemented",
+          ),
+        ],
         reduce(
           state,
           _input,
@@ -77,12 +76,11 @@ export const observationObservationManagement = observationModel.module(
       archiveObservation: scopes.global({
         description: "Archive observation",
         input: ArchiveObservationInput,
-        errors: {
-          InvalidObservationTransitionError: {
-            code: "INVALID_OBSERVATION_TRANSITION",
-            description: "Observation is already archived",
-          },
-        },
+        errors: [
+          InvalidObservationTransitionError.describe(
+            "Observation is already archived",
+          ),
+        ],
         reduce(
           state,
           _input,

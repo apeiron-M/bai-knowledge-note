@@ -15,6 +15,7 @@ import {
   storyPointsProgress,
 } from "../reducers/progress.js";
 import { applyInvariants } from "./projects.js";
+import { SetDeliverableNotFoundError } from "../errors.js";
 
 export const scopeOfWorkDeliverablesSet = scopeOfWorkModel.module(
   "deliverables_set",
@@ -88,13 +89,7 @@ export const scopeOfWorkDeliverablesSet = scopeOfWorkModel.module(
         description:
           "Links an existing deliverable into a milestone set (when it lands) or a project set (who pays). Linking into a project makes that project fund the deliverable's quote. The deliverable must exist.",
         input: AddDeliverableInSetInput,
-        errors: {
-          SetDeliverableNotFoundError: {
-            code: "SET_DELIVERABLE_NOT_FOUND",
-            description: "The deliverable to link into the set was not found",
-            template: "Deliverable ${deliverableId} not found",
-          },
-        },
+        errors: [SetDeliverableNotFoundError],
         reduce(
           state,
           _input,
