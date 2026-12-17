@@ -177,7 +177,9 @@ describe("remote-first under Connect's read and write halves (6.2.3-dev.90)", ()
     for (const method of ["undoRedoAvailability", "undoRedoTargets", "undo", "redo"]) {
       expect(remoteCalls).toContainEqual({ half: "", method, args: ["src-1", "global"] });
     }
-    expect(local.calls).toEqual([]);
+    // The replica is asked once whether it holds the document (it does not: see
+    // remote-first.browser-only.test.ts), and never for the undo itself.
+    expect(local.calls).toEqual(["read.get"]);
     expect(announce).toHaveBeenCalledTimes(2);
     expect(announce).toHaveBeenCalledWith("src-1");
   });

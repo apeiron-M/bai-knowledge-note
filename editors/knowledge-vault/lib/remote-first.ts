@@ -45,6 +45,18 @@
  * sync channel down to just the drive document, so the local tree stays
  * live (and instant) while the corpus never replicates.
  *
+ * ## Documents the Switchboard does not hold
+ *
+ * `window.ph` has ONE client and ONE cache for every drive app in this
+ * Connect, so the two swaps carry every other drive's documents to the
+ * Switchboard as well. That is relied on (Power BD reads the server), with one
+ * exception: a document that exists in this browser and nowhere else. Billing
+ * keeps a private invoice draft that way. Its read failed with `Document not
+ * found`, and a write would have sent the draft's content to a server it must
+ * never reach. `BrowserOnlyDocuments` finds those: a document the Switchboard
+ * answers `not found` for and the browser holds is read and written in the
+ * browser, by Connect's own client and cache. Nothing else changes route.
+ *
  * NOT a global mode switch: `GraphQLReactorClient` implements only the
  * document surface (`get`/`execute`/`create`/`deleteDocument`/
  * `getOperations`/`subscribe`) — the shell's drive management, package
@@ -56,6 +68,7 @@ import {
   type GraphQLReactorClient,
   isGraphQLReactorClient,
   addPromiseState,
+  isOperationCache,
   setDocumentCache,
   setReactorClient,
   IDLE_OPERATIONS_ENTRY,
@@ -211,6 +224,126 @@ function isTransientFetchError(error: unknown): boolean {
   );
 }
 
+/** The Switchboard's answer for a document it does not hold. */
+export function isDocumentNotFound(error: unknown): boolean {
+  return /Document not found|NOT_FOUND/.test(describeError(error));
+}
+
+/**
+ * Which documents live in this browser only: the Switchboard has no such
+ * document, Connect's own reactor does. See the header.
+ *
+ * Reads ask the Switchboard first, as they always did, so a document it holds
+ * costs nothing more. Only the id goes out. Before a write, or a read of the
+ * history, of a document not placed yet, the browser is asked first: what it
+ * does not hold can only be the Switchboard's, and what it does hold is looked
+ * up on the Switchboard by id before any content is sent.
+ */
+export class BrowserOnlyDocuments {
+  private browserOnly = new Set<string>();
+  private onSwitchboard: Set<string>;
+
+  constructor(
+    private probe: {
+      switchboard: (id: string) => Promise<unknown>;
+      /** Absent on a host with no reactor of its own: nothing is browser-only. */
+      browser?: (id: string) => Promise<unknown>;
+    },
+    /**
+     * Documents that are the Switchboard's whatever it answers: the vault's
+     * drive. The browser keeps a stub of it, which must never stand in.
+     */
+    private pinned: readonly string[] = [],
+  ) {
+    this.onSwitchboard = new Set(pinned);
+  }
+
+  /** Whether `id` is known to live in this browser only. */
+  has(id: string): boolean {
+    return this.browserOnly.has(id);
+  }
+
+  /** Whether the Switchboard is known to hold `id`. */
+  isOnSwitchboard(id: string): boolean {
+    return this.onSwitchboard.has(id);
+  }
+
+  /** The Switchboard answered for `id`. */
+  sawOnSwitchboard(id: string): void {
+    this.browserOnly.delete(id);
+    this.onSwitchboard.add(id);
+  }
+
+  /**
+   * Reads `id` from the Switchboard; when it has no such document and the
+   * browser does, from the browser. A failure of any other kind, and a
+   * document neither side holds, is the Switchboard's error, as before.
+   */
+  async read<T>(
+    id: string,
+    fromSwitchboard: () => Promise<T>,
+    fromBrowser: (() => Promise<T>) | undefined,
+  ): Promise<T> {
+    if (this.pinned.includes(id)) return fromSwitchboard();
+    if (fromBrowser && this.browserOnly.has(id)) {
+      try {
+        return await fromBrowser();
+      } catch {
+        // Gone from the browser since (a draft that was published): ask again.
+        this.browserOnly.delete(id);
+      }
+    }
+    let value: T;
+    try {
+      value = await fromSwitchboard();
+    } catch (error) {
+      if (!fromBrowser || !isDocumentNotFound(error)) throw error;
+      let local: T;
+      try {
+        local = await fromBrowser();
+      } catch {
+        throw error;
+      }
+      this.onSwitchboard.delete(id);
+      this.browserOnly.add(id);
+      return local;
+    }
+    this.sawOnSwitchboard(id);
+    return value;
+  }
+
+  /**
+   * Whether a write to `id` must stay in this browser. Rejects when the
+   * browser holds the document and the Switchboard cannot be asked: sending
+   * the write there on a guess could send a private document's content.
+   */
+  async holds(id: string): Promise<boolean> {
+    if (this.browserOnly.has(id)) return true;
+    const browser = this.probe.browser;
+    if (!browser || this.onSwitchboard.has(id)) return false;
+    try {
+      await browser(id);
+    } catch {
+      return false;
+    }
+    await this.read(
+      id,
+      () => this.probe.switchboard(id),
+      () => browser(id),
+    ).catch((error: unknown) => {
+      // Neither side holds it any more: the Switchboard's error is the answer.
+      if (!isDocumentNotFound(error)) throw error;
+    });
+    return this.browserOnly.has(id);
+  }
+}
+
+/** This browser's own documents, and Connect's cache that serves them. */
+export type BrowserOnlyCache = {
+  has(id: string): boolean;
+  cache: IDocumentCache;
+};
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -316,6 +449,8 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
   constructor(
     private fetchDocument: (id: string) => Promise<PHDocument>,
     private fetchOperations?: FetchOperationsPage,
+    /** Documents served by Connect's own cache instead. See `BrowserOnlyDocuments`. */
+    private browser?: BrowserOnlyCache,
   ) {
     const onMutated = (event: Event) => {
       const identifier = (event as CustomEvent<{ identifier?: string }>)
@@ -389,7 +524,16 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
     });
   }
 
+  /** Connect's cache, when it also serves the history of a browser-only `id`. */
+  private browserOperations(id: string): IOperationCache | undefined {
+    const cache = this.browser?.has(id) ? this.browser.cache : undefined;
+    return cache && isOperationCache(cache) ? cache : undefined;
+  }
+
   get(id: string, refetch?: boolean) {
+    if (this.browser?.has(id)) {
+      return addPromiseState(this.browser.cache.get(id, refetch));
+    }
     const current = this.documents.get(id);
     if (current) {
       if (current.status === "pending" || !refetch) return current;
@@ -406,6 +550,8 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
     }
     const promise = addPromiseState(
       this.schedule(() => this.fetchWithRetry(id)).then((doc) => {
+        // Found in this browser only: Connect's cache serves it from here on.
+        if (this.browser?.has(id)) this.documents.delete(id);
         this.notify(id);
         return doc;
       }),
@@ -487,8 +633,11 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
       }
       set.add(callback);
     }
+    // A browser-only document changes in Connect's cache, not in this one.
+    const offBrowser = this.browser?.cache.subscribe(idOrIds, callback);
     return () => {
       for (const id of ids) this.listeners.get(id)?.delete(callback);
+      offBrowser?.();
     };
   }
 
@@ -536,12 +685,16 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
   // ---------------------------------------------------------------------
 
   getOperationsState(documentId: string, scope: string): OperationsCacheEntry {
+    const browser = this.browserOperations(documentId);
+    if (browser) return browser.getOperationsState(documentId, scope);
     return (
       this.operationEntries.get(documentId)?.get(scope) ?? IDLE_OPERATIONS_ENTRY
     );
   }
 
   loadOperations(documentId: string, scope: string, limit: number): void {
+    const browser = this.browserOperations(documentId);
+    if (browser) return browser.loadOperations(documentId, scope, limit);
     if (!this.fetchOperations) return;
     const current = this.getOperationsState(documentId, scope);
     if (current.status !== "idle") return;
@@ -555,6 +708,8 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
   }
 
   loadMoreOperations(documentId: string, scope: string): void {
+    const browser = this.browserOperations(documentId);
+    if (browser) return browser.loadMoreOperations(documentId, scope);
     if (!this.fetchOperations) return;
     const current = this.getOperationsState(documentId, scope);
     const request = this.operationRequests.get(documentId)?.get(scope);
@@ -575,6 +730,7 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
   }
 
   invalidateOperations(documentId: string): void {
+    this.browserOperations(documentId)?.invalidateOperations(documentId);
     const requests = this.operationRequests.get(documentId);
     if (requests) {
       for (const request of requests.values()) request.controller.abort();
@@ -592,8 +748,14 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
       this.operationListeners.set(documentId, set);
     }
     set.add(callback);
+    const cache = this.browser?.cache;
+    const offBrowser =
+      cache && isOperationCache(cache)
+        ? cache.subscribeOperations(documentId, callback)
+        : undefined;
     return () => {
       this.operationListeners.get(documentId)?.delete(callback);
+      offBrowser?.();
     };
   }
 
@@ -775,6 +937,56 @@ function announcingHandle(handle: unknown, identifier: string): unknown {
   });
 }
 
+/** A value handed on once `seen` has run: for marking a call that succeeded. */
+function tap(result: unknown, seen: () => void): unknown {
+  if (!(result instanceof Promise)) return result;
+  return (result as Promise<unknown>).then((value: unknown) => {
+    seen();
+    return value;
+  });
+}
+
+/**
+ * Runs one rerouted call where its document lives: on the Switchboard, as
+ * every such call did, unless the document is this browser's alone. A call
+ * with no identifier (`create`) is the Switchboard's.
+ */
+function routeByDocument(
+  documents: BrowserOnlyDocuments,
+  prop: string,
+  args: unknown[],
+  onSwitchboard: () => unknown,
+  inBrowser: (() => unknown) | undefined,
+): unknown {
+  const identifier = args[0];
+  if (typeof identifier !== "string" || !inBrowser) return onSwitchboard();
+  if (prop === "get") {
+    return documents.read(
+      identifier,
+      () => Promise.resolve(onSwitchboard()),
+      () => Promise.resolve(inBrowser()),
+    );
+  }
+  if (documents.has(identifier)) return inBrowser();
+  if (documents.isOnSwitchboard(identifier)) return onSwitchboard();
+  return documents.holds(identifier).then((browserOnly) =>
+    browserOnly
+      ? inBrowser()
+      : tap(onSwitchboard(), () => documents.sawOnSwitchboard(identifier)),
+  );
+}
+
+/** `holder[prop]` as a call, when the holder has it. */
+function callOn(
+  holder: AnyClient | undefined,
+  prop: string,
+  args: unknown[],
+): (() => unknown) | undefined {
+  return holder && typeof holder[prop] === "function"
+    ? () => call(holder, prop, args)
+    : undefined;
+}
+
 /**
  * The worker's read and write halves with the listed members rerouted to the
  * remote client's. Undefined for a half the worker does not have (a Connect
@@ -784,6 +996,7 @@ function rerouteHalves(
   worker: AnyClient,
   remote: AnyClient,
   isVaultDrive: (identifier: unknown) => boolean,
+  documents: BrowserOnlyDocuments,
 ): { read: unknown; write: unknown } {
   const workerRead = worker.read as AnyClient | undefined;
   const workerWrite = worker.write as AnyClient | undefined;
@@ -812,7 +1025,14 @@ function rerouteHalves(
       get(target, prop) {
         if (prop === "drives" && drives) return drives;
         if (remoteRead && listed(READ_REROUTED, prop)) {
-          return (...args: unknown[]) => call(remoteRead, prop as string, args);
+          return (...args: unknown[]) =>
+            routeByDocument(
+              documents,
+              prop as string,
+              args,
+              () => call(remoteRead, prop as string, args),
+              callOn(target, prop as string, args),
+            );
         }
         return member(target, prop);
       },
@@ -823,7 +1043,7 @@ function rerouteHalves(
     new Proxy(workerWrite, {
       get(target, prop) {
         if (!remoteWrite || !listed(WRITE_REROUTED, prop)) return member(target, prop);
-        return (...args: unknown[]) => {
+        const onSwitchboard = (args: unknown[]) => {
           const identifier = args[0];
           const result = call(remoteWrite, prop as string, args);
           if (typeof identifier !== "string" || !(result instanceof Promise)) return result;
@@ -838,6 +1058,14 @@ function rerouteHalves(
           }
           return result;
         };
+        return (...args: unknown[]) =>
+          routeByDocument(
+            documents,
+            prop as string,
+            args,
+            () => onSwitchboard(args),
+            callOn(target, prop as string, args),
+          );
       },
     });
 
@@ -891,6 +1119,22 @@ export function enableRemoteFirst(options: {
       ? previousClient
       : undefined;
   const remoteClient = hostClient ?? vaultClientFor(options.endpoint);
+  // The browser's own documents stay with Connect's client and cache. A host
+  // whose client is already the Switchboard's has none.
+  const workerClient =
+    previousClient && !hostClient
+      ? (previousClient as unknown as AnyClient)
+      : undefined;
+  const workerGet = (id: string) =>
+    callOn(workerClient?.read as AnyClient | undefined, "get", [id]) ??
+    callOn(workerClient, "get", [id]);
+  const browserGet = workerGet("probe")
+    ? (id: string) => Promise.resolve(workerGet(id)?.())
+    : undefined;
+  const documents = new BrowserOnlyDocuments(
+    { switchboard: (id) => remoteClient.get(id), browser: browserGet },
+    options.driveSlug ? [options.driveId, options.driveSlug] : [options.driveId],
+  );
   // What this vault put in the client slot, if anything: restore hands the
   // slot back only while it still holds this.
   let installedClient: unknown;
@@ -903,6 +1147,7 @@ export function enableRemoteFirst(options: {
       (identifier) =>
         identifier === options.driveId ||
         (options.driveSlug !== undefined && identifier === options.driveSlug),
+      documents,
     );
 
     const hybrid = new Proxy(worker, {
@@ -913,7 +1158,7 @@ export function enableRemoteFirst(options: {
         if (
           (REROUTED_METHODS as readonly string[]).includes(prop as string)
         ) {
-          return (...args: unknown[]) => {
+          const onSwitchboard = (args: unknown[]) => {
             const identifier = args[0];
             const fn = remote[prop] as (...a: unknown[]) => unknown;
             const result = fn.apply(remote, args);
@@ -933,6 +1178,14 @@ export function enableRemoteFirst(options: {
             }
             return result;
           };
+          return (...args: unknown[]) =>
+            routeByDocument(
+              documents,
+              prop as string,
+              args,
+              () => onSwitchboard(args),
+              callOn(target, prop as string, args),
+            );
         }
         const value = Reflect.get(target, prop, receiver);
         // Preserve `this` for pass-through methods on the worker client.
@@ -948,7 +1201,16 @@ export function enableRemoteFirst(options: {
   }
 
   const vaultCache = new VaultDocumentCache(
-    (id) => remoteClient.get(id),
+    (id) =>
+      documents.read(
+        id,
+        () => remoteClient.get(id),
+        // Connect's cache is asked only for a document its reactor holds: it
+        // keeps a failed read, and reports it as an unhandled rejection.
+        previousCache && browserGet
+          ? () => browserGet(id).then(() => previousCache.get(id))
+          : undefined,
+      ),
     // Operation history for the toolbar's revision panel. The hybrid client
     // reroutes `getOperations` to this same remote client, so history comes
     // from the Switchboard rather than the (deliberately unpopulated) local
@@ -966,6 +1228,9 @@ export function enableRemoteFirst(options: {
         nextCursor: page.nextCursor,
       };
     },
+    previousCache && browserGet
+      ? { has: (id) => documents.has(id), cache: previousCache }
+      : undefined,
   );
   setDocumentCache(vaultCache);
 
