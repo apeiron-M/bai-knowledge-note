@@ -21,6 +21,11 @@ import type {
   VocabularyKey,
   VocabularyMap,
 } from "../schema.js";
+import {
+  InvalidDimensionValueError,
+  InvalidPipelineConfigError,
+  InvalidThresholdError,
+} from "../errors.js";
 
 // The input enums map onto state keys through these tables. Because the
 // inputs are enums, an unknown key is rejected by input validation before the
@@ -76,12 +81,7 @@ export const vaultConfigConfigManagement = vaultConfigModel.module(
       updateDimension: scopes.global({
         description: "Update a dimension position",
         input: UpdateDimensionInput,
-        errors: {
-          InvalidDimensionValueError: {
-            code: "INVALID_DIMENSION_VALUE",
-            description: "Position must be 1..5 and confidence 0..1",
-          },
-        },
+        errors: [InvalidDimensionValueError],
         reduce(
           state,
           _input,
@@ -140,12 +140,7 @@ export const vaultConfigConfigManagement = vaultConfigModel.module(
       updatePipelineConfig: scopes.global({
         description: "Update pipeline settings",
         input: UpdatePipelineConfigInput,
-        errors: {
-          InvalidPipelineConfigError: {
-            code: "INVALID_PIPELINE_CONFIG",
-            description: "extractionSelectivity must be a fraction in 0..1",
-          },
-        },
+        errors: [InvalidPipelineConfigError],
         reduce(
           state,
           _input,
@@ -185,12 +180,7 @@ export const vaultConfigConfigManagement = vaultConfigModel.module(
       updateMaintenanceThreshold: scopes.global({
         description: "Update a maintenance threshold",
         input: UpdateMaintenanceThresholdInput,
-        errors: {
-          InvalidThresholdError: {
-            code: "INVALID_THRESHOLD",
-            description: "A maintenance threshold cannot be negative",
-          },
-        },
+        errors: [InvalidThresholdError],
         reduce(state, _input, { action, errors: { InvalidThresholdError } }) {
           if (action.input.threshold < 0) {
             throw new InvalidThresholdError(

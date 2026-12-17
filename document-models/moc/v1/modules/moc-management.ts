@@ -19,6 +19,13 @@ import {
   UpdateDescriptionInput,
   UpdateOrientationInput,
 } from "../definition.js";
+import {
+  DuplicateCoreIdeaError,
+  CoreIdeaNotFoundError,
+  TensionNotFoundError,
+  DuplicateChildMocError,
+  InvalidMetadataFieldError,
+} from "../errors.js";
 
 export const mocMocManagement = mocModel.module("moc-management", {
   description: "MOC lifecycle and content operations",
@@ -55,12 +62,7 @@ export const mocMocManagement = mocModel.module("moc-management", {
     addCoreIdea: scopes.global({
       description: "Add a note to Core Ideas with context phrase",
       input: AddCoreIdeaInput,
-      errors: {
-        DuplicateCoreIdeaError: {
-          code: "DUPLICATE_CORE_IDEA",
-          description: "This note is already in Core Ideas",
-        },
-      },
+      errors: [DuplicateCoreIdeaError],
       reduce(state, _input, { action, errors: { DuplicateCoreIdeaError } }) {
         const existing = state.coreIdeas.find(
           (c) => c.noteRef === action.input.noteRef,
@@ -84,12 +86,7 @@ export const mocMocManagement = mocModel.module("moc-management", {
     updateCoreIdea: scopes.global({
       description: "Update a core idea's context phrase or order",
       input: UpdateCoreIdeaInput,
-      errors: {
-        CoreIdeaNotFoundError: {
-          code: "CORE_IDEA_NOT_FOUND",
-          description: "Core idea not found",
-        },
-      },
+      errors: [CoreIdeaNotFoundError],
       reduce(state, _input, { action, errors: { CoreIdeaNotFoundError } }) {
         const idea = state.coreIdeas.find((c) => c.id === action.input.id);
         if (!idea) {
@@ -107,12 +104,7 @@ export const mocMocManagement = mocModel.module("moc-management", {
     removeCoreIdea: scopes.global({
       description: "Remove a note from Core Ideas",
       input: RemoveCoreIdeaInput,
-      errors: {
-        CoreIdeaNotFoundError: {
-          code: "CORE_IDEA_NOT_FOUND",
-          description: "Core idea not found",
-        },
-      },
+      errors: [CoreIdeaNotFoundError],
       reduce(state, _input, { action, errors: { CoreIdeaNotFoundError } }) {
         const index = state.coreIdeas.findIndex(
           (c) => c.id === action.input.id,
@@ -153,12 +145,7 @@ export const mocMocManagement = mocModel.module("moc-management", {
     removeTension: scopes.global({
       description: "Remove a resolved or dissolved tension",
       input: RemoveTensionInput,
-      errors: {
-        TensionNotFoundError: {
-          code: "TENSION_NOT_FOUND",
-          description: "Tension not found",
-        },
-      },
+      errors: [TensionNotFoundError],
       reduce(state, _input, { action, errors: { TensionNotFoundError } }) {
         const index = state.tensions.findIndex((t) => t.id === action.input.id);
         if (index === -1) {
@@ -186,12 +173,7 @@ export const mocMocManagement = mocModel.module("moc-management", {
     addChildMoc: scopes.global({
       description: "Add a child MOC reference",
       input: AddChildMocInput,
-      errors: {
-        DuplicateChildMocError: {
-          code: "DUPLICATE_CHILD_MOC",
-          description: "This child MOC is already linked",
-        },
-      },
+      errors: [DuplicateChildMocError],
       reduce(state, _input, { action, errors: { DuplicateChildMocError } }) {
         if (state.childRefs.includes(action.input.childRef)) {
           throw new DuplicateChildMocError("This child MOC is already linked");
@@ -212,13 +194,7 @@ export const mocMocManagement = mocModel.module("moc-management", {
       description:
         "Set a whitelisted string metadata field on the MoC. Currently only `version`, which records the Powerhouse stack release the MoC's knowledge is registered against.",
       input: SetMetadataFieldInput,
-      errors: {
-        InvalidMetadataFieldError: {
-          code: "INVALID_METADATA_FIELD",
-          description:
-            "The supplied field name is not a recognized string metadata field.",
-        },
-      },
+      errors: [InvalidMetadataFieldError],
       reduce(state, _input, { action, errors: { InvalidMetadataFieldError } }) {
         const STRING_METADATA_FIELDS = ["version"] as const;
         const { field, value } = action.input;

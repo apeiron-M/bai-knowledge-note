@@ -19,18 +19,16 @@ import { percentageProgress } from "../reducers/progress.js";
 import { applyInvariants } from "./projects.js";
 
 import { isSet } from "../reducers/util.js";
+import {
+  MilestoneAlreadyExistsError,
+  MilestoneDeliverableAlreadyExistsError,
+} from "../errors.js";
 
 export const scopeOfWorkMilestones = scopeOfWorkModel.module("milestones", {
   operations: (scopes) => ({
     addMilestone: scopes.global({
       input: AddMilestoneInput,
-      errors: {
-        MilestoneAlreadyExistsError: {
-          code: "MILESTONE_ALREADY_EXISTS",
-          description: "A milestone with this id already exists",
-          template: "Milestone with ID ${id} already exists",
-        },
-      },
+      errors: [MilestoneAlreadyExistsError],
       reduce(
         state,
         _input,
@@ -200,13 +198,7 @@ export const scopeOfWorkMilestones = scopeOfWorkModel.module("milestones", {
     }),
     addMilestoneDeliverable: scopes.global({
       input: AddMilestoneDeliverableInput,
-      errors: {
-        MilestoneDeliverableAlreadyExistsError: {
-          code: "MILESTONE_DELIVERABLE_ALREADY_EXISTS",
-          description: "A deliverable with this id already exists",
-          template: "Deliverable with ID ${deliverableId} already exists",
-        },
-      },
+      errors: [MilestoneDeliverableAlreadyExistsError],
       reduce(
         state,
         _input,

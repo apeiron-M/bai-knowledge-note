@@ -10,22 +10,19 @@ import {
   SetOutcomeInput,
   workBreakdownStructureModel,
 } from "../definition.js";
+import {
+  GoalNotFoundError,
+  MissingBlockReasonError,
+  DependencyNotFoundError,
+  InvalidDependencyError,
+} from "../errors.js";
 
 export const workBreakdownStructureWorkflow =
   workBreakdownStructureModel.module("workflow", {
     operations: (scopes) => ({
       setGoalStatus: scopes.global({
         input: SetGoalStatusInput,
-        errors: {
-          GoalNotFoundError: {
-            code: "GOAL_NOT_FOUND",
-            description: "No goal with this id",
-          },
-          MissingBlockReasonError: {
-            code: "MISSING_BLOCK_REASON",
-            description: "status BLOCKED requires a non-empty blockReason",
-          },
-        },
+        errors: [GoalNotFoundError, MissingBlockReasonError],
         reduce(
           state,
           _input,
@@ -48,12 +45,7 @@ export const workBreakdownStructureWorkflow =
       }),
       assignGoal: scopes.global({
         input: AssignGoalInput,
-        errors: {
-          GoalNotFoundError: {
-            code: "GOAL_NOT_FOUND",
-            description: "No goal with this id",
-          },
-        },
+        errors: [GoalNotFoundError],
         reduce(state, _input, { action, errors: { GoalNotFoundError } }) {
           const g = state.goals.find((g) => g.id === action.input.id);
           if (!g) throw new GoalNotFoundError("Goal not found");
@@ -62,12 +54,7 @@ export const workBreakdownStructureWorkflow =
       }),
       setOutcome: scopes.global({
         input: SetOutcomeInput,
-        errors: {
-          GoalNotFoundError: {
-            code: "GOAL_NOT_FOUND",
-            description: "No goal with this id",
-          },
-        },
+        errors: [GoalNotFoundError],
         reduce(state, _input, { action, errors: { GoalNotFoundError } }) {
           const g = state.goals.find((g) => g.id === action.input.id);
           if (!g) throw new GoalNotFoundError("Goal not found");
@@ -76,20 +63,11 @@ export const workBreakdownStructureWorkflow =
       }),
       addDependencies: scopes.global({
         input: AddDependenciesInput,
-        errors: {
-          GoalNotFoundError: {
-            code: "GOAL_NOT_FOUND",
-            description: "No goal with this id",
-          },
-          DependencyNotFoundError: {
-            code: "DEPENDENCY_NOT_FOUND",
-            description: "A dependency id does not exist in this WBS",
-          },
-          InvalidDependencyError: {
-            code: "INVALID_DEPENDENCY",
-            description: "A goal cannot depend on itself",
-          },
-        },
+        errors: [
+          GoalNotFoundError,
+          DependencyNotFoundError,
+          InvalidDependencyError,
+        ],
         reduce(
           state,
           _input,
@@ -116,12 +94,7 @@ export const workBreakdownStructureWorkflow =
       }),
       removeDependencies: scopes.global({
         input: RemoveDependenciesInput,
-        errors: {
-          GoalNotFoundError: {
-            code: "GOAL_NOT_FOUND",
-            description: "No goal with this id",
-          },
-        },
+        errors: [GoalNotFoundError],
         reduce(state, _input, { action, errors: { GoalNotFoundError } }) {
           const g = state.goals.find((g) => g.id === action.input.id);
           if (!g) throw new GoalNotFoundError("Goal not found");

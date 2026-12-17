@@ -30,6 +30,8 @@ const SOURCE = { id: "src-1", name: "CD Weekly Demo", kind: "file", documentType
 /** What the Switchboard says an undo or redo of the source would do. */
 const AVAILABILITY = vi.hoisted(() => ({ canUndo: true, canRedo: false }));
 const TARGETS = vi.hoisted(() => ({ undo: ["a1"], redo: [] }));
+/** What the Switchboard's job says each action of the next write did; Connect reads rejections from it. */
+const JOB_RESULT = vi.hoisted(() => ({ actions: [] as unknown[] }));
 const sourceDocument = {
   header: { id: "src-1", documentType: "bai/source", branch: "main", revision: { global: 3 } },
   state: { global: {} },
@@ -58,7 +60,8 @@ vi.mock("@powerhousedao/reactor-browser", async (importOriginal) => {
     write = {
       execute: (...args: unknown[]) => {
         this.record("write", "execute", args);
-        return Promise.resolve({ written: Promise.resolve(), readable: Promise.resolve(), document: () => Promise.resolve(sourceDocument) });
+        const receipt = Promise.resolve({ job: { id: "job-1", documentId: "src-1", status: "READ_READY", result: { actions: JOB_RESULT.actions } }, documentId: "src-1", branch: "main" });
+        return Promise.resolve({ written: receipt, readable: receipt, document: () => Promise.resolve(sourceDocument) });
       },
       create: (...args: unknown[]) => Promise.resolve((this.record("write", "create", args), { document: () => Promise.resolve(sourceDocument) })),
       deleteDocument: (...args: unknown[]) => Promise.resolve((this.record("write", "deleteDocument", args), { document: () => Promise.resolve(undefined) })),
@@ -124,6 +127,7 @@ describe("remote-first under Connect's read and write halves (6.2.3-dev.90)", ()
   beforeEach(() => {
     vi.resetModules();
     remoteCalls.length = 0;
+    JOB_RESULT.actions = [];
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -153,6 +157,18 @@ describe("remote-first under Connect's read and write halves (6.2.3-dev.90)", ()
     expect(remoteCalls.some((c) => c.half === "write" && c.method === "execute" && c.args[0] === "src-1")).toBe(true);
     expect(local.calls).not.toContain("write.execute");
     expect(announce).toHaveBeenCalledWith("src-1");
+  });
+
+  it("an action the Switchboard's reducer rejected reaches the editor's error callback (6.3.0-dev.25)", async () => {
+    const { browser } = await remoteFirstConnect();
+    JOB_RESULT.actions = [{ kind: "reducer-error", actionId: "a1", scope: "global", index: 4, message: "Description exceeds 200 characters", name: "DescriptionTooLongError", code: "DESCRIPTION_TOO_LONG" }];
+    const action = { id: "a1", type: "SET_DESCRIPTION", input: { description: "x" }, scope: "global", timestampUtcMs: new Date().toISOString() };
+    const onErrors = vi.fn();
+    await browser.dispatchActions(action as never, sourceDocument as never, onErrors);
+    expect(onErrors).toHaveBeenCalledTimes(1);
+    expect(onErrors.mock.calls[0][0]).toMatchObject([
+      { name: "OperationRejectedError", message: "Description exceeds 200 characters", documentId: "src-1", actionType: "SET_DESCRIPTION", errorCode: "DESCRIPTION_TOO_LONG" },
+    ]);
   });
 
   it("another drive's nodes, the model registry and drive writes stay on the local replica", async () => {

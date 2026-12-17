@@ -46,7 +46,9 @@ vi.mock("@powerhousedao/reactor-browser", async (importOriginal) => {
         ? Promise.resolve(value(id))
         : Promise.reject(new Error(`Failed to fetch document: Document not found: ${id}`));
     };
-    private handle = (id: string) => ({ written: Promise.resolve(), readable: Promise.resolve(), document: () => Promise.resolve(this.held[id]) });
+    /** What a write's stages resolve to: Connect reads the rejected actions from `job.result`. */
+    private receipt = (id: string) => Promise.resolve({ job: { id: "", documentId: id, status: "READ_READY" }, documentId: id, branch: "main" });
+    private handle = (id: string) => ({ written: this.receipt(id), readable: this.receipt(id), document: () => Promise.resolve(this.held[id]) });
     get = this.answer("get", (id) => this.held[id]);
     getOperations = this.answer("getOperations", () => ({ results: [] }));
     read = { get: this.answer("read.get", (id) => this.held[id]), getOperations: this.answer("read.getOperations", () => ({ results: [] })), drives: {} };
@@ -66,7 +68,8 @@ function browserReactor() {
     calls.push(`${what} ${id}`);
     return id in held ? Promise.resolve(value(id)) : Promise.reject(new Error(`Document not found: ${id}`));
   };
-  const handle = (id: string) => ({ written: Promise.resolve(), readable: Promise.resolve(), document: () => Promise.resolve(held[id]) });
+  const receipt = (id: string) => Promise.resolve({ job: { id: "", documentId: id, status: "READ_READY" }, documentId: id, branch: "main" });
+  const handle = (id: string) => ({ written: receipt(id), readable: receipt(id), document: () => Promise.resolve(held[id]) });
   return {
     calls,
     client: {

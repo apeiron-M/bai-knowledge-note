@@ -12,6 +12,13 @@ import {
   SetNoteTypeInput,
   SetTitleInput,
 } from "../definition.js";
+import {
+  DescriptionTooLongError,
+  PatchOutOfBoundsError,
+  InvalidMetadataFieldError,
+  InvalidMetadataValueError,
+  InvalidMetadataListFieldError,
+} from "../errors.js";
 
 // Metadata fields with a closed vocabulary. Everything else is free text.
 const METADATA_VALUES: Record<string, readonly string[]> = {
@@ -37,12 +44,7 @@ export const knowledgeNoteContent = knowledgeNoteModel.module("content", {
     setDescription: scopes.global({
       description: "Set the note description (max 200 chars)",
       input: SetDescriptionInput,
-      errors: {
-        DescriptionTooLongError: {
-          code: "DESCRIPTION_TOO_LONG",
-          description: "Description exceeds 200 characters",
-        },
-      },
+      errors: [DescriptionTooLongError],
       reduce(state, _input, { action, errors: { DescriptionTooLongError } }) {
         if (action.input.description.length > 200) {
           throw new DescriptionTooLongError(
@@ -81,12 +83,7 @@ export const knowledgeNoteContent = knowledgeNoteModel.module("content", {
     patchContent: scopes.global({
       description: "Surgical edit to content",
       input: PatchContentInput,
-      errors: {
-        PatchOutOfBoundsError: {
-          code: "PATCH_OUT_OF_BOUNDS",
-          description: "Offset + removeCount exceeds content length",
-        },
-      },
+      errors: [PatchOutOfBoundsError],
       reduce(state, _input, { action, errors: { PatchOutOfBoundsError } }) {
         const content = state.content || "";
         const { offset, removeCount, insert } = action.input;
@@ -108,17 +105,7 @@ export const knowledgeNoteContent = knowledgeNoteModel.module("content", {
     setMetadataField: scopes.global({
       description: "Set any string metadata field by name",
       input: SetMetadataFieldInput,
-      errors: {
-        InvalidMetadataFieldError: {
-          code: "INVALID_METADATA_FIELD",
-          description: "Field name is not a recognized string metadata field",
-        },
-        InvalidMetadataValueError: {
-          code: "INVALID_METADATA_VALUE",
-          description:
-            "confidence, severity and decisionStatus take a closed vocabulary",
-        },
-      },
+      errors: [InvalidMetadataFieldError, InvalidMetadataValueError],
       reduce(
         state,
         _input,
@@ -170,12 +157,7 @@ export const knowledgeNoteContent = knowledgeNoteModel.module("content", {
     setMetadataListField: scopes.global({
       description: "Set any string-array metadata field by name",
       input: SetMetadataListFieldInput,
-      errors: {
-        InvalidMetadataListFieldError: {
-          code: "INVALID_METADATA_LIST_FIELD",
-          description: "Field name is not a recognized list metadata field",
-        },
-      },
+      errors: [InvalidMetadataListFieldError],
       reduce(
         state,
         _input,
