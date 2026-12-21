@@ -1,14 +1,19 @@
 {
   "name": "@powerhousedao/knowledge-note",
+  "version": "1.0.55",
   "description": "Knowledge Note document model package for Powerhouse",
-  "version": "1.0.54-dev.72",
   "license": "AGPL-3.0-only",
-  "type": "module",
   "files": [
     "/dist"
   ],
-  "publishConfig": {
-    "access": "public"
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#browser-vault": {
+      "types": "./browser/index.ts",
+      "browser": "./browser/index.ts",
+      "default": "./browser/unavailable.ts"
+    }
   },
   "exports": {
     ".": {
@@ -69,12 +74,8 @@
       "browser": "./dist/browser/connect-routes.js"
     }
   },
-  "imports": {
-    "#browser-vault": {
-      "types": "./browser/index.ts",
-      "browser": "./browser/index.ts",
-      "default": "./browser/unavailable.ts"
-    }
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "test": "vitest run",
@@ -103,7 +104,7 @@
   "dependencies": {
     "@huggingface/transformers": "^4.0.1",
     "@noble/hashes": "^2.4.0",
-    "@powerhousedao/reactor-attachments": "6.3.0-dev.27",
+    "@powerhousedao/reactor-attachments": "6.3.0",
     "pdfjs-dist": "^6.3.289",
     "sharp": "^0.35.4"
   },
@@ -111,23 +112,23 @@
     "@electric-sql/pglite": "0.3.15",
     "@electric-sql/pglite-tools": "0.2.20",
     "@playwright/test": "1.63.0",
-    "@powerhousedao/analytics-engine-core": "6.3.0-dev.27",
-    "@powerhousedao/clint": "6.3.0-dev.27",
-    "@powerhousedao/connect": "6.3.0-dev.27",
-    "@powerhousedao/connect-core": "6.3.0-dev.27",
-    "@powerhousedao/design-system": "6.3.0-dev.27",
-    "@powerhousedao/desktop": "6.3.0-dev.27",
+    "@powerhousedao/analytics-engine-core": "6.3.0",
+    "@powerhousedao/clint": "6.3.0",
+    "@powerhousedao/connect": "6.3.0",
+    "@powerhousedao/connect-core": "6.3.0",
+    "@powerhousedao/design-system": "6.3.0",
+    "@powerhousedao/desktop": "6.3.0",
     "@powerhousedao/document-engineering": "1.40.5",
-    "@powerhousedao/host-core": "6.3.0-dev.27",
-    "@powerhousedao/ph-cli": "6.3.0-dev.27",
-    "@powerhousedao/pieces-framework": "6.3.0-dev.27",
-    "@powerhousedao/reactor": "6.3.0-dev.27",
-    "@powerhousedao/reactor-api": "6.3.0-dev.27",
-    "@powerhousedao/reactor-browser": "6.3.0-dev.27",
-    "@powerhousedao/reactor-workflow": "6.3.0-dev.27",
-    "@powerhousedao/shared": "6.3.0-dev.27",
-    "@powerhousedao/switchboard": "6.3.0-dev.27",
-    "@powerhousedao/vetra-studio": "6.3.0-dev.27",
+    "@powerhousedao/host-core": "6.3.0",
+    "@powerhousedao/ph-cli": "6.3.0",
+    "@powerhousedao/pieces-framework": "6.3.0",
+    "@powerhousedao/reactor": "6.3.0",
+    "@powerhousedao/reactor-api": "6.3.0",
+    "@powerhousedao/reactor-browser": "6.3.0",
+    "@powerhousedao/reactor-workflow": "6.3.0",
+    "@powerhousedao/shared": "6.3.0",
+    "@powerhousedao/switchboard": "6.3.0",
+    "@powerhousedao/vetra-studio": "6.3.0",
     "@tailwindcss/cli": "^4.1.18",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-router": "1.170.41",
@@ -141,7 +142,7 @@
     "d3-force": "^3.0.0",
     "date-fns": "4.3.0",
     "docling.rs-wasm": "2.46.3",
-    "document-model": "6.3.0-dev.27",
+    "document-model": "6.3.0",
     "graphql": "16.12.0",
     "graphql-tag": "2.12.6",
     "graphql-ws": "6.0.7",
@@ -158,33 +159,18 @@
     "vitest": "5.0.3",
     "zod": "4.6.7"
   },
-  "sideEffects": false,
-  "overrides": {
-    "graphql": "16.12.0",
-    "date-fns": "$date-fns",
-    "vite": "$vite",
-    "rolldown": "$rolldown",
-    "@solana/kit": "5.5.1",
-    "@solana-program/system": "0.10.0",
-    "@solana-program/token": "0.9.0"
-  },
-  "resolutions": {
-    "graphql": "16.12.0",
-    "date-fns": "4.3.0",
-    "vite": "8.3.8",
-    "rolldown": "1.2.19",
-    "@solana/kit": "5.5.1",
-    "@solana-program/system": "0.10.0",
-    "@solana-program/token": "0.9.0"
-  },
   "peerDependencies": {
+    "@powerhousedao/connect-core": "6.3.0",
     "@powerhousedao/knowledge-vault-assets": "1.0.0",
-    "@powerhousedao/reactor-api": "6.3.0-dev.27",
-    "@powerhousedao/reactor-browser": "6.3.0-dev.27",
+    "@powerhousedao/reactor-api": "6.3.0",
+    "@powerhousedao/reactor-browser": "6.3.0",
+    "@powerhousedao/shared": "6.3.0",
+    "@tanstack/react-router": "^1.170.41",
     "docling.rs-wasm": "2.46.3",
-    "document-model": "6.3.0-dev.27",
+    "document-model": "6.3.0",
     "graphql": "^16",
     "graphql-tag": "^2",
+    "kysely": "^0.28",
     "react": "^19",
     "react-dom": "^19",
     "zod": "^4"
@@ -196,5 +182,23 @@
     "@powerhousedao/knowledge-vault-assets": {
       "optional": true
     }
+  },
+  "resolutions": {
+    "@solana-program/system": "0.10.0",
+    "@solana-program/token": "0.9.0",
+    "@solana/kit": "5.5.1",
+    "date-fns": "4.3.0",
+    "graphql": "16.12.0",
+    "rolldown": "1.2.19",
+    "vite": "8.3.8"
+  },
+  "overrides": {
+    "@solana-program/system": "0.10.0",
+    "@solana-program/token": "0.9.0",
+    "@solana/kit": "5.5.1",
+    "date-fns": "$date-fns",
+    "graphql": "16.12.0",
+    "rolldown": "$rolldown",
+    "vite": "$vite"
   }
 }

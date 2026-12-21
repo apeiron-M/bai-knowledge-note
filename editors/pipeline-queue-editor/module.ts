@@ -2,17 +2,14 @@
  * WARNING: DO NOT EDIT
  * This file is auto-generated and updated by codegen
  */
-import type { EditorModule } from "document-model";
-import type {
-  PipelineQueueAction,
-  PipelineQueueDocument,
-} from "document-models/pipeline-queue";
+import type * as documentModelTypes from "document-model";
 import { lazy } from "react";
+import type { PipelineQueue as documentModel } from "../../document-models/pipeline-queue/index.js";
 
 /** Document editor module for the "bai/pipeline-queue" document type */
-export const PipelineQueueEditor: EditorModule<
-  PipelineQueueDocument,
-  PipelineQueueAction
+export const PipelineQueueEditor: documentModelTypes.EditorModule<
+  documentModelTypes.DocumentOf<typeof documentModel>,
+  documentModelTypes.ActionOf<typeof documentModel>
 > = {
   Component: lazy(() => import("./editor.js")),
   documentTypes: ["bai/pipeline-queue"],

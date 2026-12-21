@@ -2,20 +2,19 @@
  * WARNING: DO NOT EDIT
  * This file is auto-generated and updated by codegen
  */
-import type { EditorModule } from "document-model";
-import type {
-  ScopeOfWorkAction,
-  ScopeOfWorkDocument,
-} from "document-models/scope-of-work";
+import type * as documentModelTypes from "document-model";
 import { lazy } from "react";
+import type { ScopeOfWork as documentModel } from "../../document-models/scope-of-work/index.js";
 
 /** Document editor module for the "powerhouse/scopeofwork" document type */
-export const ScopeOfWork: EditorModule<ScopeOfWorkDocument, ScopeOfWorkAction> =
-  {
-    Component: lazy(() => import("./editor.js")),
-    documentTypes: ["powerhouse/scopeofwork"],
-    config: {
-      id: "scope-of-work",
-      name: "Scope of Work",
-    },
-  };
+export const ScopeOfWork: documentModelTypes.EditorModule<
+  documentModelTypes.DocumentOf<typeof documentModel>,
+  documentModelTypes.ActionOf<typeof documentModel>
+> = {
+  Component: lazy(() => import("./editor.js")),
+  documentTypes: ["powerhouse/scopeofwork"],
+  config: {
+    id: "scope-of-work",
+    name: "Scope of Work",
+  },
+};

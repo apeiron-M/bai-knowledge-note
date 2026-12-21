@@ -16,13 +16,17 @@ export default defineConfig({
       optimizer: {
         ssr: {
           enabled: true,
-          include: ["@powerhousedao/reactor-browser", "@powerhousedao/design-system"],
+          include: [
+            "@powerhousedao/reactor-browser",
+            "@powerhousedao/design-system",
+          ],
         },
       },
     },
     coverage: {
       provider: "v8",
       include: [
+        "document-models/**/src/reducers/**",
         "document-models/**/v*/modules/**",
         "document-models/**/v*/reducers/**",
         "document-models/**/v*/tree-utils.ts",

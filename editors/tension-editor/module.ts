@@ -2,12 +2,15 @@
  * WARNING: DO NOT EDIT
  * This file is auto-generated and updated by codegen
  */
-import type { EditorModule } from "document-model";
-import type { TensionAction, TensionDocument } from "document-models/tension";
+import type * as documentModelTypes from "document-model";
 import { lazy } from "react";
+import type { Tension as documentModel } from "../../document-models/tension/index.js";
 
 /** Document editor module for the "bai/tension" document type */
-export const TensionEditor: EditorModule<TensionDocument, TensionAction> = {
+export const TensionEditor: documentModelTypes.EditorModule<
+  documentModelTypes.DocumentOf<typeof documentModel>,
+  documentModelTypes.ActionOf<typeof documentModel>
+> = {
   Component: lazy(() => import("./editor.js")),
   documentTypes: ["bai/tension"],
   config: {
