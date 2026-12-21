@@ -279,7 +279,7 @@ describe("GraphIndexerProcessor with a drive-membership gate", () => {
         ordinal: index,
         resultingState: resultingGlobal ? JSON.stringify({ global: resultingGlobal }) : undefined,
       },
-    } as unknown as OperationWithContext;
+    };
   }
 
   const noteState = (title: string) => ({

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useDialogFocus } from "../../shared/use-dialog-focus.js";
 import {
   setSelectedNode,
   useSelectedDriveId,
@@ -41,13 +42,16 @@ export function CreateDocumentDialog({
   const driveId = useSelectedDriveId();
   const folderMap = useFolderMap();
 
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (open) {
       setName("");
       setLoading(false);
-      setTimeout(() => inputRef.current?.focus(), 50);
     }
-  }, [open]);
+  }
+
+  useDialogFocus(open, inputRef);
 
   useEffect(() => {
     if (!open) return;

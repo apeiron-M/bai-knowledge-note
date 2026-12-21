@@ -6,7 +6,7 @@
  * change feed announces an update to this document — so an agent's edit
  * shows up in a History tab within a second of landing.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchDocumentOperations,
   type DocumentOperation,
@@ -25,44 +25,42 @@ export function useDocumentRevisions(
   documentId: string | undefined,
   revisionKey: number,
 ): UseDocumentRevisionsResult {
-  const [operations, setOperations] = useState<DocumentOperation[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  const lastDocRef = useRef<string | undefined>(undefined);
+  const request = useMemo(() => ({ documentId, revisionKey, tick }), [documentId, revisionKey, tick]);
+  const [result, setResult] = useState<{
+    request: typeof request;
+    operations: DocumentOperation[];
+    error: string | null;
+  }>();
+  // Closing history also drops the result, even if the same document reopens.
+  if (result && result.request.documentId !== documentId) setResult(undefined);
+  const [empty] = useState<DocumentOperation[]>([]);
+  const operations = documentId && result?.request.documentId === documentId ? result.operations : empty;
+  const isLoading = !!documentId && result?.request !== request;
+  const error = result?.request === request ? result.error : null;
 
   const refetch = useCallback(() => setTick((t) => t + 1), []);
 
   useEffect(() => {
-    if (!documentId) {
-      setOperations([]);
-      return;
-    }
+    if (!documentId) return;
     let cancelled = false;
-    // Only blank the list when switching documents; a refetch of the same
-    // document keeps the previous history on screen while the new one loads.
-    if (lastDocRef.current !== documentId) {
-      setOperations([]);
-      lastDocRef.current = documentId;
-    }
-    setIsLoading(true);
-    setError(null);
     fetchDocumentOperations(resolveReactorEndpoint(), documentId)
       .then((ops) => {
         if (cancelled) return;
-        setOperations(ops);
+        setResult({ request, operations: ops, error: null });
       })
       .catch((e: unknown) => {
         if (cancelled) return;
-        setError(e instanceof Error ? e.message : String(e));
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        setResult((previous) => ({
+          request,
+          operations: previous?.request.documentId === documentId ? previous.operations : [],
+          error: e instanceof Error ? e.message : String(e),
+        }));
       });
     return () => {
       cancelled = true;
     };
-  }, [documentId, revisionKey, tick]);
+  }, [documentId, request]);
 
   useEffect(() => {
     if (!documentId) return;

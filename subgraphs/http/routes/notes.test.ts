@@ -84,7 +84,7 @@ describe("GET notes/:id", () => {
     const d = deps({
       resolveCanonicalDocumentId: vi.fn(async () => {
         throw notFound;
-      }) as never,
+      }),
     });
     const res = await createNotesRoute(d)(
       new Request("http://h/notes/nope?drive=d"),

@@ -51,7 +51,7 @@ function mockFetch(...responses: { ok?: boolean; status?: number; body?: string;
       json: () => Promise.resolve(r.json),
     });
   }
-  globalThis.fetch = fn as unknown as typeof fetch;
+  globalThis.fetch = fn;
   return fn;
 }
 const requestAt = (i: number) =>

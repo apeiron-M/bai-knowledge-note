@@ -43,7 +43,7 @@ describe("runAgentLoop", () => {
     const r = await runAgentLoop({
       ...base,
       messages: [{ role: "user", content: "hi" }],
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     expect(r.text).toBe("Hi there");
     expect(r.trail).toEqual([]);
@@ -80,7 +80,7 @@ describe("runAgentLoop", () => {
       ...base,
       messages: [{ role: "user", content: "hi" }],
       onTrail: (e) => trail.push(e),
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
 
     expect(r.text).toBe("Final answer");
@@ -133,7 +133,7 @@ describe("runAgentLoop", () => {
     const r = await runAgentLoop({
       ...base,
       messages: [],
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     expect(executeTool).toHaveBeenCalledTimes(2);
     const second = streamChat.mock.calls[1][0] as {
@@ -167,7 +167,7 @@ describe("runAgentLoop", () => {
     const r = await runAgentLoop({
       ...base,
       messages: [],
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     expect(r.text).toBe("Recovered");
     expect(r.trail[0].ok).toBe(false);
@@ -197,7 +197,7 @@ describe("runAgentLoop", () => {
     const r = await runAgentLoop({
       ...base,
       messages: [],
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     expect(executeTool).not.toHaveBeenCalled();
     expect(r.trail[0].ok).toBe(false);
@@ -227,7 +227,7 @@ describe("runAgentLoop", () => {
     const r = await runAgentLoop({
       ...base,
       messages: [],
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
 
     expect(r.iterations).toBe(MAX_ITERATIONS + 1);
@@ -260,7 +260,7 @@ describe("runAgentLoop", () => {
     const r = await runAgentLoop({
       ...base,
       messages: [{ role: "user", content: "q" }],
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     expect(executeTool).toHaveBeenCalledWith("read_note", { documentId: "n1" }, { driveId: "d" });
     expect(r.text).toBe("Grounded answer [[n1]]");
@@ -288,7 +288,7 @@ describe("runAgentLoop", () => {
       ...base,
       messages: [],
       onRound: (n) => rounds.push(n),
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     expect(rounds).toEqual([1, 2]);
   });
@@ -301,7 +301,7 @@ describe("runAgentLoop", () => {
         : Promise.resolve({ text: "", toolCalls: [tc("vault_stats", "{}")], finishReason: "tool_calls" }),
     );
     const executeTool = vi.fn().mockResolvedValue({ ok: true, data: {}, summary: "stats" });
-    const r = await runAgentLoop({ ...base, messages: [], deps: { streamChat, executeTool } as never });
+    const r = await runAgentLoop({ ...base, messages: [], deps: { streamChat, executeTool } });
     // Only the real rounds ran tools; the text call in the forced answer did not.
     expect(executeTool).toHaveBeenCalledTimes(MAX_ITERATIONS);
     expect(r.iterations).toBe(MAX_ITERATIONS + 2);
@@ -333,7 +333,7 @@ describe("runAgentLoop", () => {
       messages: [],
       onText: (d) => seen.push(d),
       signal: ctrl.signal,
-      deps: { streamChat, executeTool: vi.fn() } as never,
+      deps: { streamChat, executeTool: vi.fn() },
     });
     expect(seen).toEqual(["a", "b"]);
   });
@@ -359,7 +359,7 @@ describe("runAgentLoop unreadable tool markup", () => {
       ...base,
       messages: [{ role: "user", content: "how big?" }],
       onTrail: (e) => trail.push(e),
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     expect(r.text).toBe("The vault holds 521 notes.");
     // The loop hands every round the same messages array, so look for the
@@ -380,7 +380,7 @@ describe("runAgentLoop unreadable tool markup", () => {
       ...base,
       messages: [{ role: "user", content: "q" }],
       onTrail: (e) => trail.push(e),
-      deps: { streamChat, executeTool: vi.fn() } as never,
+      deps: { streamChat, executeTool: vi.fn() },
     });
     expect(r.text).toBe("Let me look.\n\nSo: 42.");
     expect(trail.map((e) => [e.tool, e.ok])).toEqual([["compat", true], ["compat", false]]);
@@ -392,7 +392,7 @@ describe("runAgentLoop unreadable tool markup", () => {
       .mockResolvedValueOnce(round("<tool_call>\n<function=vault_stats>\n</function>\n</tool_call>"))
       .mockResolvedValueOnce(round("521 notes."));
     const executeTool = vi.fn().mockResolvedValue({ ok: true, data: { noteCount: 521 }, summary: "vault: 521 notes" });
-    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool } as never });
+    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool } });
     expect(executeTool).toHaveBeenCalledWith("vault_stats", {}, { driveId: "d" });
     expect(r.text).toBe("521 notes.");
     expect(r.trail.map((e) => e.tool)).toEqual(["compat", "vault_stats"]);
@@ -422,7 +422,7 @@ describe("runAgentLoop false outage", () => {
       ...base,
       messages: [{ role: "user", content: "What projects are there?" }],
       onTrail: (e) => trail.push(e),
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     expect(r.text).toContain("Powerhouse PMF");
     const sent = (streamChat.mock.calls[1][0] as { messages: { role: string; content: string }[] }).messages;
@@ -439,7 +439,7 @@ describe("runAgentLoop false outage", () => {
     const streams = await runAgentLoop({
       ...base,
       messages: [{ role: "user", content: "What projects are there?" }],
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     // Two rounds, not three: the claim was true, so nothing was asked again.
     expect(streamChat).toHaveBeenCalledTimes(2);
@@ -521,7 +521,7 @@ describe("runAgentLoop freshness", () => {
       ...base,
       messages: [{ role: "user", content: ASKED }],
       onTrail: (e) => trail.push(e),
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     expect(r.text).toContain("14:03");
     const sent = (streamChat.mock.calls[1][0] as { messages: { role: string; content: string }[] }).messages;
@@ -539,7 +539,7 @@ describe("runAgentLoop freshness", () => {
     const consulted = await runAgentLoop({
       ...base,
       messages: [{ role: "user", content: ASKED }],
-      deps: { streamChat: answered, executeTool } as never,
+      deps: { streamChat: answered, executeTool },
     });
     expect(answered).toHaveBeenCalledTimes(2);
     expect(consulted.text).toContain("Here is what the vault says");
@@ -548,7 +548,7 @@ describe("runAgentLoop freshness", () => {
     const r = await runAgentLoop({
       ...base,
       messages: [{ role: "user", content: "What can you do?" }],
-      deps: { streamChat: chatty, executeTool: vi.fn() } as never,
+      deps: { streamChat: chatty, executeTool: vi.fn() },
     });
     expect(chatty).toHaveBeenCalledTimes(1);
     expect(r.text).toContain("I can search notes");
@@ -590,7 +590,7 @@ describe("runAgentLoop citation repair", () => {
       ...base,
       messages: [{ role: "user", content: "where are operations stored?" }],
       onTrail: (e) => trail.push(e),
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
 
     expect(r.text).toBe("The reactor stores operations in PGlite [[n1]].");
@@ -623,7 +623,7 @@ describe("runAgentLoop citation repair", () => {
     const r = await runAgentLoop({
       ...base,
       messages: [{ role: "user", content: "q" }],
-      deps: { streamChat, executeTool: vi.fn().mockResolvedValue(readNote) } as never,
+      deps: { streamChat, executeTool: vi.fn().mockResolvedValue(readNote) },
     });
     expect(r.text).toBe("Operations live in PGlite [[n1]].");
     expect(streamChat).toHaveBeenCalledTimes(2);
@@ -641,7 +641,7 @@ describe("runAgentLoop citation repair", () => {
       deps: {
         streamChat,
         executeTool: vi.fn().mockResolvedValue({ ok: true, data: { noteCount: 521 }, summary: "vault: 521 notes" }),
-      } as never,
+      },
     });
     expect(r.text).toBe("The vault holds 521 notes.");
     expect(streamChat).toHaveBeenCalledTimes(2);
@@ -656,7 +656,7 @@ describe("runAgentLoop citation repair", () => {
     const r = await runAgentLoop({
       ...base,
       messages: [{ role: "user", content: "q" }],
-      deps: { streamChat, executeTool: vi.fn().mockResolvedValue(readNote) } as never,
+      deps: { streamChat, executeTool: vi.fn().mockResolvedValue(readNote) },
     });
     expect(r.text).toBe("Uncited but useful.");
     expect(streamChat).toHaveBeenCalledTimes(3);
@@ -688,7 +688,7 @@ describe("runAgentLoop routing", () => {
       model: "a/one",
       fallbackModels: ["b/two", "c/three"],
       messages: [],
-      deps: { streamChat, executeTool: vi.fn() } as never,
+      deps: { streamChat, executeTool: vi.fn() },
     });
     expect(
       (streamChat.mock.calls[0][0] as { fallbackModels?: string[] })
@@ -712,7 +712,7 @@ describe("runAgentLoop routing", () => {
       fallbackModels: ["b/two"],
       messages: [],
       modelName: (id) => names[id] ?? id,
-      deps: { streamChat, executeTool: vi.fn() } as never,
+      deps: { streamChat, executeTool: vi.fn() },
     });
     expect(r.answeredBy).toBe("b/two");
     expect(r.trail).toHaveLength(1);
@@ -735,7 +735,7 @@ describe("runAgentLoop routing", () => {
       model: "a/one",
       fallbackModels: ["b/two"],
       messages: [],
-      deps: { streamChat, executeTool: vi.fn() } as never,
+      deps: { streamChat, executeTool: vi.fn() },
     });
     expect(r.answeredBy).toBe("a/one");
     expect(r.trail).toEqual([]);
@@ -1127,7 +1127,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
         ],
       },
     },
-  } as TrailEntry;
+  };
 
   it("knows each claim by its text: a new claim, a revised note as it reads now, a replaced note as it read then and its replacement as it reads now", () => {
     const known = collectKnownDocuments([story]);
@@ -1143,7 +1143,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
       summary: "1 note",
       ok: true,
       data: { notes: [{ documentId: REP, title: "Failed writes reject with JobFailedError", documentType: "bai/knowledge-note" }] },
-    } as TrailEntry;
+    };
     const known = collectKnownDocuments([story, read]);
     expect(known.get(REP)).toEqual({
       documentId: REP,
@@ -1188,7 +1188,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
           unchanged: [],
         },
       },
-    } as TrailEntry;
+    };
     expect(collectKnownDocuments([queryCall]).get(EDIT)?.title).toBe("dispatch takes actions, onErrors and onSuccess");
     expect(collectKnownDocuments([queryCall, story]).get(EDIT)?.title).toBe("dispatch takes actions, onErrors and onSuccess");
   });
@@ -1199,7 +1199,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
       summary: "1 revised",
       ok: true,
       data: { thenVsNow: { then: [{ documentId: EDIT, claim: "dispatch takes actionOrActions" }], now: [], unchanged: [] } },
-    } as TrailEntry;
+    };
     // A past title gives way to the latest earlier citation with a real title; an id is no title.
     const prior = [
       { documentId: EDIT, title: "An older title", documentType: "bai/knowledge-note" },
@@ -1226,7 +1226,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
         // The clipped now side ranks created notes first: EDIT is on the then side only.
         thenVsNow: { then: [{ documentId: EDIT, claim: "dispatch takes actionOrActions" }], now: [{ documentId: NEW, claim: "A created note" }], unchanged: [] },
       },
-    } as TrailEntry;
+    };
     expect(collectKnownDocuments([areasCall]).get(EDIT)?.title).toBe("dispatch takes actions, onErrors and onSuccess");
     // Its past wording still names it.
     expect(resolveCitations("Once [[dispatch takes actionOrActions]].", [areasCall]).citations.map((c) => c.documentId)).toEqual([EDIT]);
@@ -1238,7 +1238,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
       summary: "1 hit",
       ok: true,
       data: { hits: [{ documentId: "B1", title: "A searched note", documentType: "bai/knowledge-note" }] },
-    } as TrailEntry;
+    };
     const text = "First para [[note\n\nSecond paragraph.\n\nThird [[B1]] end.";
     const r = resolveCitations(text, [hit]);
     expect(r.text).toBe(text);
@@ -1265,7 +1265,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
       summary: "1 created",
       ok: true,
       data: { story: { areas: [{ new: [{ documentId: NEW, claim: "Attachments are stored as content-addressed blobs and fetched by hash" }] }] } },
-    } as TrailEntry;
+    };
     expect(resolveCitations("In [[Attachments]], files are blobs.", [withClaim]).citations).toEqual([]);
     expect(resolveCitations("Blobs [[Attachments are stored as content-addressed blobs and fetched by hash]].", [withClaim]).citations.map((c) => c.documentId)).toEqual([NEW]);
   });
@@ -1290,7 +1290,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
       summary: "1 source",
       ok: true,
       data: { sources: [{ documentId: "S1", title: "Meeting notes [2026-10-01]", documentType: "bai/source" }] },
-    } as TrailEntry;
+    };
     const r = resolveCitations("Decided in [[Meeting notes [2026-10-01]]].", [src]);
     expect(r.text).toBe("Decided in [[S1]].");
     expect(r.citations.map((c) => c.documentId)).toEqual(["S1"]);
@@ -1305,7 +1305,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
       summary: "1 created",
       ok: true,
       data: { story: { areas: [{ new: [{ documentId: NEW, claim: "Attachments are stored as blob refs in the vault" }] }] } },
-    } as TrailEntry;
+    };
     const turn1 = resolveCitations(`Blobs [[${NEW}]].`, [withClaim]);
     expect(turn1.citations).toEqual([{ documentId: NEW, title: "Attachments are stored as blob refs in the vault", documentType: null, labelFrom: "claim" }]);
     // Turn two: no tool named it again, the earlier citation did.
@@ -1319,7 +1319,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
       summary: "1 superseded",
       ok: true,
       data: { story: { areas: [{ changed: [{ documentId: OLD, then: { claim: "Sync uses a cursor" }, now: { claim: "Sync uses a cursor" }, replacedBy: REP }] }] } },
-    } as TrailEntry;
+    };
     expect(resolveCitations("[[Sync uses a cursor]]", [sameWords]).citations.map((c) => c.documentId)).toEqual([REP]);
   });
 
@@ -1342,7 +1342,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
       summary: "1 hit",
       ok: true,
       data: { hits: [{ documentId: "11111111-1111-4111-8111-111111111111", title: "Reactor queues writes", documentType: "bai/knowledge-note" }] },
-    } as TrailEntry;
+    };
     const A = "11111111-1111-4111-8111-111111111111";
     const r = resolveCitations(`x [[${A}[[^1]]]] y`, [hit]);
     const left = [...r.text.matchAll(/\[\[([^[\]]+)\]\]/g)].map((m) => m[1]);
@@ -1373,7 +1373,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
           ],
         },
       },
-    } as TrailEntry;
+    };
     const known = collectKnownDocuments([perSide]);
     expect(known.get(OLD)?.title).toBe("A failed write throws a bare Error");
     expect(known.get(REP)?.title).toBe("A failed write rejects with JobFailedError");
@@ -1396,7 +1396,7 @@ describe("citing what_changed claims (Addendum E3)", () => {
       summary: "1 hit",
       ok: true,
       data: { hits: [{ documentId: "U1", title: "A searched note", documentType: "bai/knowledge-note" }] },
-    } as TrailEntry;
+    };
     expect(unreadCitations("Unpaired [[[U1]] here.", [hit]).map((d) => d.documentId)).toEqual(["U1"]);
     expect(unreadCitations("Wrapped [[[U1]]] here.", [hit]).map((d) => d.documentId)).toEqual(["U1"]);
   });
@@ -1423,7 +1423,7 @@ describe("runAgentLoop: the period of a what_changed conversation (Addendum D3)"
       ...base,
       messages: [{ role: "user", content: "and the reactor?" }],
       changesWindow: { since: "2026-06-01", until: null },
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     const ctxs = executeTool.mock.calls.map((c) => (c[2] as { changesWindow?: unknown }).changesWindow);
     expect(ctxs).toEqual([
@@ -1440,7 +1440,7 @@ describe("runAgentLoop: the period of a what_changed conversation (Addendum D3)"
       .mockResolvedValueOnce({ text: "", toolCalls: [tc("what_changed", '{"since":"nonsense"}', "c1")], finishReason: "tool_calls" })
       .mockResolvedValueOnce(answer);
     const executeTool = vi.fn().mockResolvedValue({ ok: false, error: "since is not a date" });
-    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "what changed?" }], deps: { streamChat, executeTool } as never });
+    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "what changed?" }], deps: { streamChat, executeTool } });
     expect(r.changesWindow ?? null).toBeNull();
   });
 });
@@ -1481,7 +1481,7 @@ describe("a part of the vault asked of the whole (Addendum E7)", () => {
       ...base,
       vaultName: "powerhouse-knowledge",
       messages: [{ role: "user", content: "What changed in the Powerhouse stack since September?" }],
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     // The whole-vault call never ran; the area list did, with the period it named.
     expect(executeTool).toHaveBeenCalledTimes(1);
@@ -1499,14 +1499,14 @@ describe("a part of the vault asked of the whole (Addendum E7)", () => {
       .mockResolvedValueOnce({ text: "", toolCalls: [tc("what_changed", '{"since":"2026-09-01"}', "c2")], finishReason: "tool_calls" })
       .mockResolvedValueOnce(answer);
     const once = vi.fn().mockResolvedValue(ok);
-    await runAgentLoop({ ...base, messages: [{ role: "user", content: "What changed in the stack since September?" }], deps: { streamChat: insist, executeTool: once } as never });
+    await runAgentLoop({ ...base, messages: [{ role: "user", content: "What changed in the stack since September?" }], deps: { streamChat: insist, executeTool: once } });
     expect(once).toHaveBeenCalledTimes(1);
     const whole = vi
       .fn()
       .mockResolvedValueOnce({ text: "", toolCalls: [tc("what_changed", '{"since":"2026-06-01"}', "c1")], finishReason: "tool_calls" })
       .mockResolvedValueOnce(answer);
     const run = vi.fn().mockResolvedValue(ok);
-    await runAgentLoop({ ...base, messages: [{ role: "user", content: "What changed in the vault since June?" }], deps: { streamChat: whole, executeTool: run } as never });
+    await runAgentLoop({ ...base, messages: [{ role: "user", content: "What changed in the vault since June?" }], deps: { streamChat: whole, executeTool: run } });
     expect(run).toHaveBeenCalledTimes(1);
   });
 });

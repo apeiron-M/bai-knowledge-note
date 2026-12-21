@@ -317,7 +317,7 @@ export default function Editor() {
   }
 
   const stats = state.extractionStats;
-  const status = (state.status ?? "INBOX") as SourceStatus;
+  const status = state.status ?? "INBOX";
   const claims = state.extractedClaims ?? [];
   const attachments = state.attachments ?? [];
 

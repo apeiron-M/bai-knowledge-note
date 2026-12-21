@@ -13,13 +13,8 @@
  * This hook breaks the chain at the source. It compares element-wise with a
  * caller-supplied predicate and returns the PREVIOUS array whenever the two
  * are equivalent, so the memos downstream stay valid.
- *
- * Writing to a ref during render is deliberate and safe here: the
- * computation is pure and idempotent, so a double render (StrictMode) reaches
- * the same result. It is the same shape as a `useMemo` with a custom equality
- * function, which React does not provide.
  */
-import { useRef } from "react";
+import { useState } from "react";
 
 /** Shared empty array, so a null input does not allocate one per render. */
 const EMPTY: readonly never[] = Object.freeze([]);
@@ -46,10 +41,11 @@ export function useStableList<T>(
   list: readonly T[] | undefined | null,
   isSameItem: (a: T, b: T) => boolean,
 ): readonly T[] {
-  const ref = useRef<readonly T[]>(EMPTY);
-  const next = list ?? (EMPTY as readonly T[]);
-  if (!listsEquivalent(ref.current, next, isSameItem)) ref.current = next;
-  return ref.current;
+  const next = list ?? EMPTY;
+  const [stable, setStable] = useState<readonly T[]>(next.length ? next : EMPTY);
+  if (listsEquivalent(stable, next, isSameItem)) return stable;
+  setStable(next);
+  return next;
 }
 
 /**

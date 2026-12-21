@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { VaultIcon, type VaultIconName } from "./vault-icons.js";
 
 export type VaultMenuItem = {
@@ -35,7 +35,9 @@ export function VaultMenu({
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
-  close.current = onClose;
+  useLayoutEffect(() => {
+    close.current = onClose;
+  });
 
   useEffect(() => {
     panelRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();

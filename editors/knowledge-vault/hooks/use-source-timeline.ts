@@ -78,12 +78,19 @@ export function useSourceTimeline(driveId: string | undefined, graph: TimelineGr
   const allowFallback = opts.browserFallback ?? true;
   const [timeline, setTimeline] = useState<SourceTimeline | null>(() => (driveId ? (cache.get(driveId) ?? null) : null));
   const [error, setError] = useState<Error | null>(null);
-  const [answeredUnsupported, setBrowser] = useState(false);
+  const [unsupportedDrive, setBrowser] = useState<string>();
   // A drive already known to predate the query goes straight to the fallback.
-  const browser = answeredUnsupported || (driveId ? unsupported.has(driveId) : false);
+  const browser = !!driveId && (unsupportedDrive === driveId || unsupported.has(driveId));
   const [generation, setGeneration] = useState(0);
   const refetch = useCallback(() => setGeneration((g) => g + 1), []);
   const lastRun = useRef<{ driveId: string; generation: number } | null>(null);
+
+  const [previous, setPrevious] = useState({ driveId, generation });
+  if (previous.driveId !== driveId || previous.generation !== generation) {
+    setPrevious({ driveId, generation });
+    setTimeline(driveId ? cache.get(driveId) ?? null : null);
+    if (previous.driveId !== driveId) setError(null);
+  }
 
   // Server path. A refresh asked for while a load runs gets one more load
   // after it (load-coalescer.ts), so a change that lands mid-load is never
@@ -93,11 +100,10 @@ export function useSourceTimeline(driveId: string | undefined, graph: TimelineGr
     let alive = true;
     const refresh = lastRun.current?.driveId === driveId && lastRun.current.generation !== generation;
     lastRun.current = { driveId, generation };
-    setTimeline(cache.get(driveId) ?? null);
     loads.request(driveId, () => loadFromServer(driveId), { join: !refresh }).then(
       () => {
         if (!alive) return;
-        if (unsupported.has(driveId)) setBrowser(true);
+        if (unsupported.has(driveId)) setBrowser(driveId);
         else {
           setTimeline(cache.get(driveId) ?? null);
           setError(null);
@@ -157,9 +163,9 @@ export function useSourceTimeline(driveId: string | undefined, graph: TimelineGr
     );
   }, [ready, graph.allNodes, graph.nodes, graph.edges, sourceDocs.docs]);
   const [held, setHeld] = useState<HeldTimeline<SourceTimeline> | null>(null);
-  useEffect(() => {
-    if (built && driveId) setHeld({ driveId, timeline: built });
-  }, [built, driveId]);
+  if (built && driveId && (held?.driveId !== driveId || held.timeline !== built)) {
+    setHeld({ driveId, timeline: built });
+  }
 
   // A server a release behind names no sources; the drive tree does.
   const named = useMemo(() => withSourceNames(timeline, graph.allNodes), [timeline, graph.allNodes]);

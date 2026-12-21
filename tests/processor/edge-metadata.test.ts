@@ -90,7 +90,7 @@ function relOp(
       branch: "main",
       ordinal: index,
     },
-  } as unknown as OperationWithContext;
+  };
 }
 
 describe("edges carry their articulation", () => {

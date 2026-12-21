@@ -19,7 +19,7 @@
  * deleting it would lose the person's edits, and an incomplete note is what
  * the health check exists to point at.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dispatchActions } from "@powerhousedao/reactor-browser";
 import { generateId } from "document-model/core";
 import { actions } from "document-models/knowledge-note";
@@ -226,10 +226,11 @@ export function useSaveOptions(
 ): SaveOptions {
   const [options, setOptions] = useState<SaveOptions>({ maps: [], suggestedTopics: [], loading: false });
   const key = citedIds.join(",");
+  const request = useMemo(() => ({ driveId, key, enabled }), [driveId, key, enabled]);
+  const [completed, setCompleted] = useState<typeof request>();
   useEffect(() => {
     if (!driveId || !enabled) return;
     let cancelled = false;
-    setOptions((o) => ({ ...o, loading: true }));
     void Promise.all([
       executeTool("topic_maps", {}, { driveId }),
       noteTopics(driveId, key ? key.split(",") : []),
@@ -242,6 +243,7 @@ export function useSaveOptions(
         .sort((a, b) => b[1] - a[1])
         .slice(0, SUGGESTED_TOPICS)
         .map(([t]) => t);
+      setCompleted(request);
       setOptions({
         maps: mapsResult.ok ? ((mapsResult.data as { maps?: TopicMapRow[] }).maps ?? []) : [],
         suggestedTopics: suggested,
@@ -251,6 +253,6 @@ export function useSaveOptions(
     return () => {
       cancelled = true;
     };
-  }, [driveId, key, enabled]);
-  return options;
+  }, [driveId, key, enabled, request]);
+  return driveId && enabled && completed !== request ? { ...options, loading: true } : options;
 }

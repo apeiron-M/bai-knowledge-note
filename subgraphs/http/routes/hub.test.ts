@@ -24,10 +24,10 @@ function vault(tiers: Record<string, string>, children: Record<string, string[]>
     reactorClient: createFakeReactorClient({
       get: vi.fn(async (id: string) => docs[id]) as never,
       getOperations: vi.fn(async (id: string) => ({ results: ops(id) })) as never,
-      deleteDocuments: deleteDocuments as never,
+      deleteDocuments: deleteDocuments,
       executeAsync: executeAsync as never,
       waitForJob: waitForJob as never,
-    } as never),
+    }),
     resolveCanonicalDocumentId: vi.fn(async (id: string) => id) as never,
     authorization: { canRead: vi.fn(async () => true), canWrite: vi.fn(async () => true), canMutate: vi.fn(async () => true), isSupremeAdmin: vi.fn(() => false) },
     now: () => new Date("2026-10-08T12:00:00.000Z"),

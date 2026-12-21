@@ -62,7 +62,7 @@ export function gateFlushes(pg: { syncToFs(): Promise<void> }, held: boolean): F
   let holding = held;
   let skipped = false;
   let frozen = false;
-  (pg as unknown as { syncToFs: () => Promise<void> }).syncToFs = () => {
+  pg.syncToFs = () => {
     if (!holding) return flush();
     skipped = true;
     return yieldToBrowser();

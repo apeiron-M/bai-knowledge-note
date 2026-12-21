@@ -4,7 +4,8 @@ import {
   type ScopeOfWorkAction,
 } from "document-models/scope-of-work";
 import { generateId } from "document-model/core";
-import { useEffect, useRef, useState } from "react";
+import { useDraft } from "../components/ui.js";
+import { useRef, useState } from "react";
 import { goalRollup } from "../../shared/project-status.js";
 import { LinkedWbsReader, subtreeOf } from "../lib/linked-wbs.js";
 import {
@@ -551,13 +552,6 @@ function InspectorBody({ d }: { d: Deliverable }) {
   );
 }
 
-/** Local draft that resyncs when the document value changes underneath it. */
-function useDraft(value: string): [string, (v: string) => void] {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  return [draft, setDraft];
-}
-
 function ProgressEditor({
   id,
   kind,
@@ -644,9 +638,8 @@ function PercentSlider({
   disabled: boolean;
   onCommit: (v: number) => void;
 }) {
-  const [v, setV] = useState(value);
+  const [v, setV] = useDraft(value);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => setV(value), [value]);
   const change = (n: number) => {
     setV(n);
     if (timer.current) clearTimeout(timer.current);
@@ -684,9 +677,8 @@ function MarginSlider({
   value: number;
   onCommit: (v: number) => void;
 }) {
-  const [v, setV] = useState(value);
+  const [v, setV] = useDraft(value);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => setV(value), [value]);
   const change = (n: number) => {
     setV(n);
     if (timer.current) clearTimeout(timer.current);

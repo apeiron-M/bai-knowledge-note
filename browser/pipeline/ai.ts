@@ -103,7 +103,7 @@ export async function pipelineAi(stop?: AbortSignal): Promise<PipelineAi | null>
     // 402: OpenRouter's "out of credit". The key is turned away either way.
     if (response.status === 401 || response.status === 402 || response.status === 403) throw new AiRefusedError();
     return response;
-  }) as typeof fetch;
+  });
 
   return {
     llm: new LlmClient({ baseUrl, apiKey, defaultModel: model }, fetchImpl),

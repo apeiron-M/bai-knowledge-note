@@ -97,7 +97,7 @@ async function titlesFor(
   try {
     const db = GraphIndexerProcessor.query(
       driveId,
-      subgraph.relationalDb as unknown as IRelationalDb,
+      subgraph.relationalDb,
     );
     const nodes = await db
       .selectFrom("graph_nodes")

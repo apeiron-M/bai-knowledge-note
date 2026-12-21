@@ -19,7 +19,7 @@ import {
   useSelectedDriveSafe,
 } from "@powerhousedao/reactor-browser";
 import type { PHDocument } from "document-model";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { activeProvider, isLocalEndpoint, readSavedProviders } from "../editors/knowledge-vault/lib/chat/provider.js";
 import { bootBrowserVault, deleteBrowserVault, type BootedVault } from "./boot.js";
 import type { PipelineEvent } from "./pipeline/runner.js";
@@ -234,7 +234,7 @@ function DocumentEditor() {
   const documentId = document.header.id;
   useEffect(() => () => setRevisionHistoryVisible(false), [documentId]);
   const preferred = useEditorModuleById(
-    (document.header.meta as { preferredEditor?: string } | undefined)?.preferredEditor,
+    document.header.meta?.preferredEditor,
   );
   const byType = useEditorModulesForDocumentType(document.header.documentType);
   const editor = preferred ?? byType?.[0];
@@ -254,7 +254,7 @@ function VaultApp() {
   const [drive, dispatch] = useSelectedDriveSafe();
   const selectedId = useSelectedDocumentId();
   const app = useAppModuleById(
-    (drive?.header.meta as { preferredEditor?: string } | undefined)?.preferredEditor,
+    drive?.header.meta?.preferredEditor,
   );
   if (!drive) return <Screen title="Opening your vault…" />;
   if (!app) return <Screen title="The vault app is missing from this build." />;
@@ -349,7 +349,9 @@ export function BrowserVault({
   const booted = useRef<BootedVault | null>(null);
   // The host's callbacks change with its renders; the vault keeps one hold of each.
   const host = useRef({ onReady, onEvent });
-  host.current = { onReady, onEvent };
+  useLayoutEffect(() => {
+    host.current = { onReady, onEvent };
+  });
   const tell = useCallback((event: TryEvent) => host.current.onEvent?.(event), []);
   useAiConnected(phase.kind === "ready", tell);
 

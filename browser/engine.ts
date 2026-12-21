@@ -101,7 +101,7 @@ export async function createBrowserEngine(
   const reactorBuilder = new ReactorBuilder()
     .withDocumentModelSources(models)
     .withGroupCommitPGlite({
-      pg: reactorPg as unknown as GroupCommitPGliteInstance,
+      pg: reactorPg,
       onUnrecoverable: (error: unknown) => {
         console.error("[BrowserVault] The vault's store failed; reload the page.", error);
       },

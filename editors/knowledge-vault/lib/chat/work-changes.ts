@@ -98,8 +98,8 @@ const CREATORS: Record<WorkDocType, Record<string, Creator>> = {
 };
 type SchemaFn = () => { shape: Record<string, ZodLike> };
 const MODELS: Record<WorkDocType, Record<string, unknown>> = {
-  [SCOPE_TYPE]: scopeModel as unknown as Record<string, unknown>,
-  [WBS_TYPE]: wbsModel as unknown as Record<string, unknown>,
+  [SCOPE_TYPE]: scopeModel,
+  [WBS_TYPE]: wbsModel,
 };
 
 /** The model's own action for an operation — its creator runs the input validator, and throws on a bad input. */

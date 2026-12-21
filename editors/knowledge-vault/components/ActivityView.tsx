@@ -1,6 +1,6 @@
 import { authHeaders } from "../../shared/authed-fetch.js";
 import { fetchKnowledgeGraph } from "../../shared/knowledge-graph-route.js";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   setSelectedNode,
   useSelectedDriveId,
@@ -182,35 +182,45 @@ async function fetchActivity(
 export function ActivityView() {
   const driveId = useSelectedDriveId();
   const [operations, setOperations] = useState<OperationRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const request = useMemo(() => ({ driveId, attempt }), [driveId, attempt]);
+  const [completed, setCompleted] = useState<typeof request>();
+  const loading = completed !== request;
   const [filter, setFilter] = useState<FilterType>("all");
-  const endpoint = useMemo(() => resolveKnowledgeGraphEndpoint(), []);
   const { byId } = useVaultDocIndex();
 
-  const loadActivity = useCallback(async () => {
-    if (!driveId) return;
-    setLoading(true);
-    const data = await fetchActivity(driveId, ACTIVITY_WINDOW);
-    setOperations(data);
-    setLoading(false);
-  }, [driveId]);
-
   useEffect(() => {
-    void loadActivity();
-  }, [loadActivity]);
+    if (!driveId) return;
+    let live = true;
+    void fetchActivity(driveId, ACTIVITY_WINDOW).then((data) => {
+      if (!live) return;
+      setOperations(data);
+      setCompleted(request);
+    });
+    return () => {
+      live = false;
+    };
+  }, [driveId, request]);
 
   // Live: any change in this drive lands in the projection a beat later;
   // coalesce a burst of operations into one reload.
   useEffect(() => {
     if (!driveId) return;
+    let live = true;
     const reload = debounced(() => {
-      if (!driveId) return;
-      void fetchActivity(driveId, ACTIVITY_WINDOW).then(setOperations);
+      if (!live) return;
+      void fetchActivity(driveId, ACTIVITY_WINDOW).then((data) => {
+        if (live) setOperations(data);
+      });
     }, 1_500);
-    return onVaultRemoteChange((change) => {
+    const stop = onVaultRemoteChange((change) => {
       if (change.driveId === driveId) reload();
     });
-  }, [driveId]);
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [driveId, request]);
 
   const sigItems = useMemo(
     () => operations.map((op) => ({ id: op.id, signature: op.signature })),
@@ -286,7 +296,7 @@ export function ActivityView() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => void loadActivity()}
+            onClick={() => setAttempt((n) => n + 1)}
             className="rounded-md border px-3 py-1.5 text-xs transition-colors"
             style={{
               borderColor: "var(--bai-border)",

@@ -90,7 +90,7 @@ describe("GET timeline", () => {
 
   it("answers a failed read with the route's internal error, not the reactor's message", async () => {
     const { d } = deps();
-    d.reactorClient.get = vi.fn(() => Promise.reject(new Error("pglite: relation does not exist"))) as never;
+    d.reactorClient.get = vi.fn(() => Promise.reject(new Error("pglite: relation does not exist")));
     const res = await createTimelineRoute(d)(new Request("http://h/timeline?drive=liberuum"), ctxFor());
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "Internal error", code: "INTERNAL" });

@@ -389,7 +389,7 @@ describe("reactor-doc-cache module state", () => {
     it("skips the network for an entry younger than maxAgeMs", async () => {
       const fetcher = vi
         .fn()
-        .mockResolvedValue({ kind: "doc", doc: doc("a") } as DocFetchOutcome);
+        .mockResolvedValue({ kind: "doc", doc: doc("a") });
       await fetchThroughCache("a", fetcher, () => T0, 30_000);
       expect(fetcher).toHaveBeenCalledTimes(1);
 
@@ -401,7 +401,7 @@ describe("reactor-doc-cache module state", () => {
     it("revalidates once the entry is older than maxAgeMs", async () => {
       const fetcher = vi
         .fn()
-        .mockResolvedValue({ kind: "doc", doc: doc("a") } as DocFetchOutcome);
+        .mockResolvedValue({ kind: "doc", doc: doc("a") });
       await fetchThroughCache("a", fetcher, () => T0, 30_000);
       await fetchThroughCache("a", fetcher, () => T0 + 30_001, 30_000);
       expect(fetcher).toHaveBeenCalledTimes(2);
@@ -410,7 +410,7 @@ describe("reactor-doc-cache module state", () => {
     it("always revalidates by default, preserving the original behaviour", async () => {
       const fetcher = vi
         .fn()
-        .mockResolvedValue({ kind: "doc", doc: doc("a") } as DocFetchOutcome);
+        .mockResolvedValue({ kind: "doc", doc: doc("a") });
       await fetchThroughCache("a", fetcher, () => T0);
       await fetchThroughCache("a", fetcher, () => T0);
       expect(fetcher).toHaveBeenCalledTimes(2);
@@ -419,7 +419,7 @@ describe("reactor-doc-cache module state", () => {
     it("does not serve a document a write has evicted, however fresh", async () => {
       const fetcher = vi
         .fn()
-        .mockResolvedValue({ kind: "doc", doc: doc("a") } as DocFetchOutcome);
+        .mockResolvedValue({ kind: "doc", doc: doc("a") });
       await fetchThroughCache("a", fetcher, () => T0, 30_000);
       evictDoc("a");
       await fetchThroughCache("a", fetcher, () => T0, 30_000);
@@ -429,7 +429,7 @@ describe("reactor-doc-cache module state", () => {
     it("fetches when there is nothing cached, whatever maxAgeMs says", async () => {
       const fetcher = vi
         .fn()
-        .mockResolvedValue({ kind: "doc", doc: doc("z") } as DocFetchOutcome);
+        .mockResolvedValue({ kind: "doc", doc: doc("z") });
       await fetchThroughCache("z", fetcher, () => T0, 30_000);
       expect(fetcher).toHaveBeenCalledTimes(1);
     });

@@ -39,7 +39,7 @@ describe("write mode", () => {
     expect(create.notes[0].actions.map((a) => a.type)).toEqual(["SET_TITLE", "SET_DESCRIPTION", "SET_NOTE_TYPE", "SET_CONTENT", "ADD_TOPIC", "ADD_TOPIC", "SET_METADATA_FIELD", "SET_PROVENANCE", "SUBMIT_FOR_REVIEW"]);
     expect(create.notes[0].actions.at(-2)?.input).toEqual({ author: "extract-claims · m/x", sourceOrigin: "DERIVED", createdAt: "2026-09-28T12:00:00.000Z" });
     expect(create.notes[0].actions.at(-1)?.input).toMatchObject({ actor: "extract-claims · m/x", timestamp: "2026-09-28T12:00:00.000Z", comment: 'Extracted from "Tech" (paragraph 1) by m/x. Check the claim, its type and topics, then approve.' });
-    expect(create.notes[1].actions.at(-1)?.input).toMatchObject({ comment: expect.stringContaining("(paragraph 2)") as unknown as string });
+    expect(create.notes[1].actions.at(-1)?.input).toMatchObject({ comment: expect.stringContaining("(paragraph 2)") as string });
     // Recorded on the source straight after creation, before the links.
     expect(requests[1].json).toEqual({ documentId: "src", actions: [{ type: "ADD_EXTRACTED_CLAIM", input: { claimRef: "n1" } }, { type: "ADD_EXTRACTED_CLAIM", input: { claimRef: "n2" } }] });
     expect(requests[2].json).toEqual({ source: "n1", target: "src", type: "DERIVED_FROM", reason: 'Extracted from "Tech": paragraph 1', confidence: "grounded" });

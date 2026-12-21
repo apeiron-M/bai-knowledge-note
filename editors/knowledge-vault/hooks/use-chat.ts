@@ -240,7 +240,7 @@ function readIn(e: TrailEntry): { documentId?: unknown; title?: unknown; documen
     const notes = (e.data as { notes?: unknown }).notes;
     return Array.isArray(notes) ? (notes as { documentId?: unknown }[]) : [];
   }
-  if (FULL_READ_TOOLS.has(e.tool)) return [e.data as { documentId?: unknown }];
+  if (FULL_READ_TOOLS.has(e.tool)) return [e.data];
   // what_changed hands over each claim's text — new, changed (then and now)
   // and retired — and the answer is told to tell the story from them.
   if (e.tool === "what_changed") return storyClaims(e.data);
@@ -1762,8 +1762,19 @@ const CONTEXT_LOOKUP_WAIT_MS = 1_500;
 
 export function useChat(o: UseChatOptions): UseChat {
   const { driveId, endpoint, model, fallbackModels, summaryModel, modelName, systemPrompt, vaultName } = o;
-  const [threads, setThreads] = useState<Thread[]>([]);
-  const [thread, setThread] = useState<Thread | null>(null);
+  const [loadedDrive, setLoadedDrive] = useState(driveId);
+  const [threads, setThreads] = useState<Thread[]>(() => driveId ? loadThreads(driveId) : []);
+  const [thread, setThread] = useState<Thread | null>(() => {
+    const currentId = driveId ? readCurrentThreadId(driveId) : null;
+    return threads.find((t) => t.id === currentId) ?? null;
+  });
+  if (loadedDrive !== driveId) {
+    setLoadedDrive(driveId);
+    const loaded = driveId ? loadThreads(driveId) : [];
+    const currentId = driveId ? readCurrentThreadId(driveId) : null;
+    setThreads(loaded);
+    setThread(loaded.find((t) => t.id === currentId) ?? null);
+  }
   // The answer in progress lives outside this hook (chat-runs.ts): leaving the chat for another
   // view unmounts it, and the answer keeps arriving there, to be shown again on return.
   const subscribe = useCallback((listener: () => void) => subscribeChatRun(driveId, listener), [driveId]);
@@ -1779,10 +1790,6 @@ export function useChat(o: UseChatOptions): UseChat {
   useEffect(() => {
     if (previousDrive.current && previousDrive.current !== driveId) stopChatRun(previousDrive.current);
     previousDrive.current = driveId;
-    const loaded = driveId ? loadThreads(driveId) : [];
-    setThreads(loaded);
-    const currentId = driveId ? readCurrentThreadId(driveId) : null;
-    setThread(loaded.find((t) => t.id === currentId) ?? null);
   }, [driveId]);
 
   // The pointer to the open thread is written by the actions below, never
@@ -1958,6 +1965,7 @@ export function useChat(o: UseChatOptions): UseChat {
       summaryModel,
       modelName,
       systemPrompt,
+      vaultName,
       shown,
       persist,
     ],

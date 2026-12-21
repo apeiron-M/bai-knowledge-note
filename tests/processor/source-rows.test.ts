@@ -42,7 +42,7 @@ function sourceOperation(o: { documentId: string; status: string; index?: number
     ...entry,
     operation: { ...entry.operation, timestampUtcMs: o.timestampUtcMs },
     context: { ...entry.context, resultingState: JSON.stringify(state) },
-  } as OperationWithContext;
+  };
 }
 
 describe("graph_sources: a small row per source", () => {
@@ -142,7 +142,7 @@ describe("graph_sources: second review", () => {
 
   it("keeps relationship actions on a source out of the graph and the activity", async () => {
     const link = makeOp({ documentId: "s1", documentType: "bai/source", actionType: "ADD_RELATIONSHIP", actionInput: { sourceId: "s1", targetId: "n1", relationshipType: "RELATES_TO" }, index: 1 });
-    await processor.onOperations([{ ...link, context: { ...link.context, scope: "document" } } as OperationWithContext]);
+    await processor.onOperations([{ ...link, context: { ...link.context, scope: "document" } }]);
     expect(await harness.db.selectFrom("graph_edges").selectAll().execute()).toEqual([]);
     expect(await harness.db.selectFrom("graph_operations").selectAll().execute()).toEqual([]);
   });

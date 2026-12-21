@@ -136,7 +136,7 @@ describe("remote-first under Connect's read and write halves (6.2.3-dev.90)", ()
 
   it("the router resolves a vault document's node through the Switchboard, so the document opens", async () => {
     const { local, ph, browser } = await remoteFirstConnect();
-    const node = await browser.getDriveNode(VAULT, "src-1", { store: ph as never, refresh: true });
+    const node = await browser.getDriveNode(VAULT, "src-1", { store: ph, refresh: true });
     expect(node).toEqual(SOURCE);
     expect(remoteCalls).toContainEqual({ half: "read.drives", method: "getNode", args: [VAULT, "src-1"] });
     expect(local.calls).not.toContain("read.drives.getNode");
@@ -144,7 +144,7 @@ describe("remote-first under Connect's read and write halves (6.2.3-dev.90)", ()
 
   it("the drive's node listing comes from the Switchboard too", async () => {
     const { local, ph, browser } = await remoteFirstConnect();
-    expect(await browser.loadDriveNodes(VAULT, { store: ph as never, refresh: true })).toEqual([SOURCE]);
+    expect(await browser.loadDriveNodes(VAULT, { store: ph, refresh: true })).toEqual([SOURCE]);
     expect(remoteCalls.some((c) => c.half === "read.drives" && c.method === "listNodes" && c.args[0] === VAULT)).toBe(true);
     expect(local.calls).not.toContain("read.drives.listNodes");
   });
@@ -173,7 +173,7 @@ describe("remote-first under Connect's read and write halves (6.2.3-dev.90)", ()
 
   it("another drive's nodes, the model registry and drive writes stay on the local replica", async () => {
     const { local, ph, browser } = await remoteFirstConnect();
-    expect(await browser.getDriveNode("another-drive", "n1", { store: ph as never, refresh: true })).toBeUndefined();
+    expect(await browser.getDriveNode("another-drive", "n1", { store: ph, refresh: true })).toBeUndefined();
     expect(local.calls).toContain("read.drives.getNode");
     const client = ph.reactorClient as { read: { getDocumentModelModules(): Promise<unknown> }; write: { drives: { addFile(): Promise<unknown> } } };
     await client.read.getDocumentModelModules();

@@ -12,7 +12,7 @@ const vault = (docs: Record<string, unknown>) =>
       return docs[id];
     },
   }) as unknown as KnowledgeVaultClient;
-const derived = (...from: string[]) => from.map((documentId) => ({ direction: "out", documentId, linkType: "DERIVED_FROM" }) as { direction: string; documentId: string; linkType: string; reason?: string });
+const derived = (...from: string[]) => from.map((documentId) => ({ direction: "out", documentId, linkType: "DERIVED_FROM" }));
 const withReason = (edges: ReturnType<typeof derived>, to: string, reason: string) => edges.map((e) => (e.documentId === to ? { ...e, reason } : e));
 const CONVERGED = 'Also argued in "Chapter 3" (p2): "…"';
 const ORDINARY = "From section 2, paragraph 1 …";

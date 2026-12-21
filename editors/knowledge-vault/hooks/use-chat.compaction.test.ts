@@ -53,7 +53,7 @@ describe("context compaction in the agent loop", () => {
       ...base,
       summaryModel: "cheap",
       messages: longConversation,
-      deps: { streamChat, executeTool: vi.fn() } as never,
+      deps: { streamChat, executeTool: vi.fn() },
     });
     expect(r.text).toBe("Here it is.");
     expect(isSummaryRequest(streamChat.mock.calls[0])).toBe(true);
@@ -84,7 +84,7 @@ describe("context compaction in the agent loop", () => {
     const r = await runAgentLoop({
       ...base,
       messages: longConversation,
-      deps: { streamChat, executeTool: vi.fn() } as never,
+      deps: { streamChat, executeTool: vi.fn() },
     });
     expect(r.text).toBe("Answered anyway.");
     expect(r.compaction).toBeUndefined();
@@ -123,7 +123,7 @@ describe("context compaction in the agent loop", () => {
     const r = await runAgentLoop({
       ...base,
       messages: short,
-      deps: { streamChat, executeTool: vi.fn() } as never,
+      deps: { streamChat, executeTool: vi.fn() },
     });
     expect(r.text).toBe("Done.");
     expect(isSummaryRequest(streamChat.mock.calls[1])).toBe(true);
@@ -138,7 +138,7 @@ describe("context compaction in the agent loop", () => {
     const r = await runAgentLoop({
       ...base,
       messages: [sys, { role: "user", content: "hi" }],
-      deps: { streamChat, executeTool: vi.fn() } as never,
+      deps: { streamChat, executeTool: vi.fn() },
     });
     expect(streamChat).toHaveBeenCalledTimes(1);
     expect(r.compaction).toBeUndefined();

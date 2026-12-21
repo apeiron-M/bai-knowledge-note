@@ -34,7 +34,7 @@ export function replayToRevision(
 ): ReplayResult<SourceDocument> {
   return replayDocumentOperations<SourceDocument>(ops, upToIndex, {
     createDocument: () => utils.createDocument(),
-    reducer: (doc, action) => reducer(doc, action as SourceAction),
+    reducer: (doc, action) => reducer(doc, action),
   });
 }
 

@@ -331,7 +331,11 @@ function RevisionDiffView<T>({ history }: { history: RevisionHistory<T> }) {
   // Expanded context is per comparison: the row indices mean nothing once
   // the reader moves the slider or switches base.
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
-  useEffect(() => setExpanded(new Set()), [pos, diff?.base]);
+  const [comparison, setComparison] = useState({ pos, base: diff?.base });
+  if (comparison.pos !== pos || comparison.base !== diff?.base) {
+    setComparison({ pos, base: diff?.base });
+    setExpanded(new Set());
+  }
 
   if (!diff) return null;
   const { summary, rows, fields, anyChange, base, fromEmpty } = diff;

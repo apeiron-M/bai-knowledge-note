@@ -89,11 +89,13 @@ export function useIsVaultAdmin(driveId: string | undefined): boolean | null {
     driveId ? (adminCheck.peek(driveId) ?? null) : null,
   );
 
+  const [previous, setPrevious] = useState(driveId);
+  if (previous !== driveId) {
+    setPrevious(driveId);
+    if (!driveId) setIsAdmin(null);
+  }
   useEffect(() => {
-    if (!driveId) {
-      setIsAdmin(null);
-      return;
-    }
+    if (!driveId) return;
     let live = true;
     void adminCheck.check(driveId).then((ok) => {
       if (live) setIsAdmin(ok);

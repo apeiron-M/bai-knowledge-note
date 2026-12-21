@@ -46,7 +46,11 @@ export function SearchPalette({
   const rows = useMemo(() => paletteRows(groups), [groups]);
   const [selected, setSelected] = useState(0);
   // Typing starts over at the top: the Ask row, or the first of what is newest.
-  useEffect(() => setSelected(0), [query]);
+  const [previousQuery, setPreviousQuery] = useState(query);
+  if (previousQuery !== query) {
+    setPreviousQuery(query);
+    setSelected(0);
+  }
   // Undefined while the list is empty.
   const current = rows.at(Math.min(selected, rows.length - 1));
   const currentKey = current?.key;

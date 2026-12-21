@@ -93,12 +93,12 @@ describe("vaultClientModels", () => {
 
   it("lets the stack sign a batch of a vault document, in the order given", async () => {
     const models = vaultClientModels();
-    const latest = resolveDocumentModelModule(models, "bai/knowledge-note");
-    const document = (latest as DocumentModelModule<any>).utils.createDocument();
+    const latest: DocumentModelModule<any> = resolveDocumentModelModule(models, "bai/knowledge-note");
+    const document = latest.utils.createDocument();
     const module = resolveDocumentModelModule(
       models,
       document.header.documentType,
-      document.state.document.version,
+      (document.state as { document: { version: number } }).document.version,
     );
     const at = "2026-12-15T10:00:00.000Z";
     const actions = toEnvelopes([
@@ -120,8 +120,8 @@ describe("vaultClientModels", () => {
 
     expect(signed.map((a) => a.id)).toEqual(actions.map((a) => a.id));
     expect(signed.every((a) => a.context?.signer?.signatures.length === 1)).toBe(true);
-    const indices = signed.map((a) => a.context?.prevOpIndex as number);
-    expect(indices.slice(1).map((index, i) => index - indices[i]!)).toEqual([1, 1]);
+    const indices = signed.map((a) => a.context?.prevOpIndex ?? NaN);
+    expect(indices.slice(1).map((index, i) => index - indices[i])).toEqual([1, 1]);
     expect(new Set(signed.map((a) => a.context?.prevOpHash)).size).toBe(3);
     expect(signAction).toHaveBeenCalledTimes(3);
   });

@@ -16,6 +16,17 @@ import {
 import { useEventCallback } from "../../shared/use-event-callback.js";
 import { STATUS_LABEL, badgesFor, initials, money, moneyAmount } from "../lib/model.js";
 
+/** Keep edits until the document supplies a different value. */
+export function useDraft<T extends string | number>(value: T) {
+  const [previous, setPrevious] = useState(value);
+  const [draft, setDraft] = useState(value);
+  if (!Object.is(previous, value)) {
+    setPrevious(value);
+    setDraft(value);
+  }
+  return [draft, setDraft] as const;
+}
+
 export function StatusChip({ status }: { status: string }) {
   return (
     <span className={`chip ${status}`}>{STATUS_LABEL[status] ?? status}</span>
@@ -117,9 +128,8 @@ export function InlineText({
   multiline?: boolean;
   ariaLabel: string;
 }) {
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useDraft(value);
   const ref = useRef<HTMLTextAreaElement | null>(null);
-  useEffect(() => setDraft(value), [value]);
   useEffect(() => {
     if (multiline && ref.current) {
       ref.current.style.height = "0px";
@@ -208,8 +218,7 @@ export function NumberInput({
 }) {
   const isEmptyValue = value == null || (emptyAs !== undefined && value === emptyAs);
   const shown = isEmptyValue ? "" : String(value);
-  const [draft, setDraft] = useState(shown);
-  useEffect(() => setDraft(shown), [shown]);
+  const [draft, setDraft] = useDraft(shown);
   const pattern = decimalPattern(decimals);
   const commit = () => {
     if (draft.trim() === "" || draft === ".") {

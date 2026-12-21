@@ -202,7 +202,7 @@ async function windowRows(db: ReadDb, window: { since: string; until: string }, 
       ])
       .where("timestamp", ">=", window.since)
       .where("timestamp", "<=", window.until);
-  if (!ids) return (await base().execute()) as RawRow[];
+  if (!ids) return await base().execute();
   const out: RawRow[] = [];
   for (const part of chunks(ids)) out.push(...((await base().where("document_id", "in", part).execute()) as RawRow[]));
   // A supersession (and its removal) is recorded on the replacing note, which may be outside the scope.

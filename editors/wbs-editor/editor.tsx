@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
 import { setSelectedNode } from "@powerhousedao/reactor-browser";
 import { SafeDocument } from "../shared/safe-document.js";
@@ -38,13 +38,11 @@ export default function Editor() {
     wantedGoal && state.goals.some((g) => g.id === wantedGoal) ? wantedGoal : null,
   );
   // If the goal was not in the state at mount, select it when it arrives.
-  const goalIntentApplied = useRef(selectedGoalId !== null);
-  useEffect(() => {
-    if (goalIntentApplied.current || !wantedGoal) return;
-    if (!state.goals.some((g) => g.id === wantedGoal)) return;
-    goalIntentApplied.current = true;
+  const [goalIntentApplied, setGoalIntentApplied] = useState(selectedGoalId !== null);
+  if (!goalIntentApplied && wantedGoal && state.goals.some((g) => g.id === wantedGoal)) {
+    setGoalIntentApplied(true);
     setSelectedGoalId(wantedGoal);
-  }, [wantedGoal, state.goals]);
+  }
   const rollup = goalRollup(state.goals);
   const selected = state.goals.find((g) => g.id === selectedGoalId) ?? null;
   // The scope-of-work envelope this tree delivers (SET_SOW_PROJECT_REF).

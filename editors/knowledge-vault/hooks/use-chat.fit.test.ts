@@ -43,7 +43,7 @@ describe("a service that fails for a moment", () => {
       .mockRejectedValueOnce(new ProviderError(504, "ChatGPT answered 504 (Gateway time-out)", "", HOST.label, false))
       .mockResolvedValueOnce(answer("Inference strategy is a product decision [[n1]]."));
     const executeTool = vi.fn().mockResolvedValue(note("n1", "Body"));
-    const run = runAgentLoop({ ...base, messages: [{ role: "user", content: "inference?" }], deps: { streamChat, executeTool } as never });
+    const run = runAgentLoop({ ...base, messages: [{ role: "user", content: "inference?" }], deps: { streamChat, executeTool } });
     await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
     const r = await run;
     expect(r.text).toBe("Inference strategy is a product decision [[n1]].");
@@ -61,7 +61,7 @@ describe("a service that fails for a moment", () => {
     vi.useFakeTimers();
     const fail = new ProviderError(502, "Bad gateway", "", HOST.label, false);
     const streamChat = vi.fn().mockRejectedValue(fail);
-    const run = runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool: vi.fn() } as never });
+    const run = runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool: vi.fn() } });
     const settled = run.then(
       () => null,
       (e: unknown) => e,
@@ -75,7 +75,7 @@ describe("a service that fails for a moment", () => {
     vi.useFakeTimers();
     const slow = new ProviderError(504, "Gateway time-out", "", HOST.label, false);
     const streamChat = vi.fn().mockRejectedValue(slow);
-    const settled = runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool: vi.fn() } as never }).then(
+    const settled = runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool: vi.fn() } }).then(
       () => null,
       (e: unknown) => e,
     );
@@ -88,7 +88,7 @@ describe("a service that fails for a moment", () => {
     const unavailable = new ProviderError(503, "Service unavailable", "", HOST.label, false);
     const streamChat = vi.fn().mockRejectedValue(unavailable);
     await expect(
-      runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool: vi.fn() } as never }),
+      runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool: vi.fn() } }),
     ).rejects.toBe(unavailable);
     expect(streamChat).toHaveBeenCalledTimes(1);
   });
@@ -99,7 +99,7 @@ describe("a service that fails for a moment", () => {
       return Promise.reject(new ProviderError(504, "Gateway time-out", "", HOST.label, false));
     });
     await expect(
-      runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool: vi.fn() } as never }),
+      runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool: vi.fn() } }),
     ).rejects.toBeInstanceOf(ProviderError);
     expect(streamChat).toHaveBeenCalledTimes(1);
   });
@@ -108,7 +108,7 @@ describe("a service that fails for a moment", () => {
     vi.useFakeTimers();
     const ctrl = new AbortController();
     const streamChat = vi.fn().mockRejectedValue(new ProviderError(502, "Bad gateway", "", HOST.label, false));
-    const run = runAgentLoop({ ...base, signal: ctrl.signal, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool: vi.fn() } as never });
+    const run = runAgentLoop({ ...base, signal: ctrl.signal, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool: vi.fn() } });
     const settled = run.then(
       () => null,
       (e: unknown) => e,
@@ -157,7 +157,7 @@ describe("a model whose context window is full", () => {
       .fn()
       .mockResolvedValueOnce(note("n1", "x".repeat(5000)))
       .mockResolvedValueOnce(note("n2", "y".repeat(5000)));
-    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool } as never });
+    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool } });
     expect(r.text).toBe("Both notes agree [[n1]] [[n2]].");
     expect(r.trail.at(-1)?.summary).toBe("the model's context window was full — shortened 1 earlier tool result and asked again");
     const sent = (streamChat.mock.calls[3][0] as { messages: ChatMessage[] }).messages.filter((m) => m.role === "tool");
@@ -179,7 +179,7 @@ describe("a model whose context window is full", () => {
       .mockResolvedValueOnce(wantsTool("big"))
       .mockResolvedValueOnce(answer("Done [[big]]."));
     const executeTool = vi.fn().mockResolvedValueOnce(note("big", huge));
-    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool } as never });
+    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool } });
     expect(r.text).toBe("Done [[big]].");
     const sent = (streamChat.mock.calls[1][0] as { messages: ChatMessage[] }).messages.find((m) => m.role === "tool")!;
     expect(sent.content.length).toBeLessThan(LAST_RESULT_MAX_CHARS + 400);

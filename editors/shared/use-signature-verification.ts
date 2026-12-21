@@ -6,7 +6,7 @@
  * nothing. Verification is a handful of milliseconds each; a list of a few
  * hundred operations settles well under a second.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   verifySignatureTuple,
   type VerificationResult,
@@ -39,42 +39,35 @@ export function verifyCached(
 export function useSignatureVerification(
   items: ReadonlyArray<{ id: string; signature: string | null }>,
 ): Map<string, VerificationResult> {
-  const [verdicts, setVerdicts] = useState<Map<string, VerificationResult>>(
-    () => new Map(),
-  );
+  const [updates, setUpdates] = useState<{ items: typeof items; verdicts: Map<string, VerificationResult> }>();
+  const initial = useMemo(() => {
+    const next = new Map<string, VerificationResult>();
+    for (const { id, signature } of items) {
+      const hit = signature === null ? { status: "unsigned" as const } : cache.get(signature);
+      if (hit) next.set(id, hit);
+    }
+    return next;
+  }, [items]);
 
   useEffect(() => {
     let cancelled = false;
-    const next = new Map<string, VerificationResult>();
-    // Serve cache hits synchronously so the common case never flickers.
-    const pending: Array<Promise<void>> = [];
-    for (const item of items) {
-      if (item.signature === null) {
-        next.set(item.id, { status: "unsigned" });
-        continue;
-      }
-      const hit = cache.get(item.signature);
-      if (hit) {
-        next.set(item.id, hit);
-        continue;
-      }
-      pending.push(
-        verifyCached(item.signature).then((r) => {
-          if (cancelled) return;
-          setVerdicts((prev) => {
-            const m = new Map(prev);
-            m.set(item.id, r);
-            return m;
-          });
-        }),
-      );
+    const pending = [];
+    for (const { id, signature } of items) {
+      if (initial.has(id)) continue;
+      pending.push(verifyCached(signature).then((result) => {
+        if (cancelled) return;
+        setUpdates((previous) => {
+          const verdicts = new Map(previous?.items === items ? previous.verdicts : initial);
+          verdicts.set(id, result);
+          return { items, verdicts };
+        });
+      }));
     }
-    setVerdicts(next);
     void Promise.allSettled(pending);
     return () => {
       cancelled = true;
     };
-  }, [items]);
+  }, [items, initial]);
 
-  return verdicts;
+  return updates?.items === items ? updates.verdicts : initial;
 }

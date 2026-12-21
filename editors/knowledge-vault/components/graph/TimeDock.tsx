@@ -41,10 +41,12 @@ export function TimeDock(props: TimeDockProps) {
   const dragging = useRef(false);
   // The play loops read and move the head here, so no state updater has to start or stop playing.
   const fractionRef = useRef(fraction);
-  fractionRef.current = fraction;
   const root = useRef<HTMLDivElement>(null);
   const reportHeight = useRef(props.onHeight);
-  reportHeight.current = props.onHeight;
+  useLayoutEffect(() => {
+    fractionRef.current = fraction;
+    reportHeight.current = props.onHeight;
+  });
   useLayoutEffect(() => {
     const el = root.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -69,7 +71,9 @@ export function TimeDock(props: TimeDockProps) {
   const t = atEnd ? now : ax.t(fraction * width);
 
   const report = useRef(props.onMoment);
-  report.current = props.onMoment;
+  useLayoutEffect(() => {
+    report.current = props.onMoment;
+  });
   useEffect(() => report.current(t), [t]);
 
   useEffect(() => {

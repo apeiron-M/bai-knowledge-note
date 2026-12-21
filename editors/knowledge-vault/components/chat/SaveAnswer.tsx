@@ -103,7 +103,7 @@ export function SaveAnswer({
     setDraft(draftFromAnswer(message, question));
     setTopicsText("");
     setMapId("");
-    preselected.current = false;
+    setPreselected(false);
     setTouched(false);
     reset();
     setOpen(true);
@@ -116,14 +116,11 @@ export function SaveAnswer({
   // A map the answer itself cited is the likely home: chosen once when the
   // maps arrive, and never again — "Nowhere yet" is an answer too.
   const cited = draft?.maps[0]?.documentId;
-  const preselected = useRef(false);
-  useEffect(() => {
-    if (!open || preselected.current || !cited) return;
-    if (options.maps.some((m) => m.documentId === cited)) {
-      preselected.current = true;
-      setMapId(cited);
-    }
-  }, [open, cited, options.maps]);
+  const [preselected, setPreselected] = useState(false);
+  if (open && !preselected && cited && options.maps.some((m) => m.documentId === cited)) {
+    setPreselected(true);
+    setMapId(cited);
+  }
 
   useEffect(() => {
     if (open) titleRef.current?.focus();

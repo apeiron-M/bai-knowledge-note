@@ -65,7 +65,7 @@ describe("a local model's staged calls", () => {
     const global = vi.fn(async (url: string) => (url.endsWith("/active") ? new Response(JSON.stringify({ model: "gpt-oss-20b", locality: "local" })) : new Response("unexpected", { status: 500 })));
     vi.stubGlobal("fetch", global);
     const localFetch = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: "{\"ok\":true}" } }] })));
-    const client = new LlmClient(local, global as unknown as typeof fetch, localFetch as unknown as typeof fetch);
+    const client = new LlmClient(local, global as unknown as typeof fetch, localFetch);
     const { value } = await completeJson(client, { model: "gpt-oss-20b", system: "s", user: "u" });
     expect(value).toEqual({ ok: true });
     expect(localFetch).toHaveBeenCalledWith(`${local.baseUrl}/chat/completions`, expect.objectContaining({ method: "POST" }));

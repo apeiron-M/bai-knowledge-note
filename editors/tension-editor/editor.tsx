@@ -123,17 +123,18 @@ export default function Editor() {
 
   // A document opens on its analysis — or, when the Contradictions list asked
   // for it ("Resolve…" / "Dissolve…"), straight on that closing form.
-  useEffect(() => {
+  const [previousId, setPreviousId] = useState<string | null>(null);
+  if (previousId !== document.header.id) {
+    setPreviousId(document.header.id);
     const asked = pendingTensionClose(document.header.id);
     setView(asked ? "details" : "analysis");
     setClosing(asked);
     setResolution("");
     setPickRef(null);
     clearError();
-  }, [document.header.id, clearError]);
+  }
   // Once an open form closes (used, cancelled, Esc), the request is spent:
-  // coming back opens the analysis. Only a form that was open counts, so the
-  // first render — where nothing is open yet — never spends it.
+  // coming back opens the analysis.
   const wasClosing = useRef<CloseKind | null>(null);
   useEffect(() => {
     if (wasClosing.current && !closing) clearTensionClose();

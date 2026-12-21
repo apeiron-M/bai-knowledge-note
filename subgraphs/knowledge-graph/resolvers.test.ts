@@ -63,7 +63,7 @@ describe("assertOncePerRequest", () => {
     const denied = vi.fn(async () => {
       throw new Error("Forbidden");
     });
-    const { subgraph: s } = subgraph(denied as never);
+    const { subgraph: s } = subgraph(denied);
     const ctx = {};
     await expect(
       assertOncePerRequest(s, ctx, "drive", false),
@@ -182,7 +182,7 @@ describe("Query.knowledgeGraphChanges", () => {
     const denied = vi.fn(async () => {
       throw new Error("Forbidden");
     });
-    const { subgraph: s } = subgraph(denied as never);
+    const { subgraph: s } = subgraph(denied);
     await expect(resolve(s)({}, { driveId: "d", since: "2026-09-01" }, {})).rejects.toThrow("Forbidden");
     expect(changes).not.toHaveBeenCalled();
   });

@@ -1,6 +1,6 @@
 import { authHeaders } from "../../shared/authed-fetch.js";
 import { fetchKnowledgeGraph } from "../../shared/knowledge-graph-route.js";
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useSelectedDriveId } from "@powerhousedao/reactor-browser";
 import { resolveKnowledgeGraphEndpoint } from "./subgraph-endpoint.js";
 
@@ -145,33 +145,38 @@ function saveSearchState(query: string): void {
 
 export function useGraphSearch() {
   const driveId = useSelectedDriveId();
-  const saved = useRef(loadSearchState());
-  const [query, setQueryRaw] = useState(saved.current.query);
+  const [query, setQueryRaw] = useState(() => loadSearchState().query);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [topics, setTopics] = useState<TopicInfo[]>([]);
-  const [loading, setLoading] = useState(false);
+  const request = useMemo(() => ({ driveId, query }), [driveId, query]);
+  const [completed, setCompleted] = useState<typeof request>();
+  const loading = !!query.trim() && completed !== request;
   const [error, setError] = useState<string | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const endpoint = useMemo(() => resolveKnowledgeGraphEndpoint(), []);
 
   // Persist query to sessionStorage
   const setQuery = useCallback((q: string) => {
     setQueryRaw(q);
+    if (!q.trim()) setResults([]);
     saveSearchState(q);
   }, []);
 
   // Fetch topics on mount for empty-state overview
   useEffect(() => {
     if (!driveId) return;
+    let live = true;
     void graphqlFetch<{ knowledgeGraphTopics: TopicInfo[] }>(
       endpoint,
       TOPICS_QUERY,
       { driveId },
     ).then((data) => {
-      if (data?.knowledgeGraphTopics) {
+      if (live && data?.knowledgeGraphTopics) {
         setTopics(data.knowledgeGraphTopics);
       }
     });
+    return () => {
+      live = false;
+    };
   }, [driveId, endpoint]);
 
   // Debounced search. One server call: knowledgeGraphSemanticSearch embeds
@@ -179,58 +184,49 @@ export function useGraphSearch() {
   // degrades to keyword search when embeddings are unavailable. The browser
   // never loads the embedding model. The client-side keyword fallback below
   // only covers deployments too old to have the semanticSearch field.
-  const executeSearch = useCallback(
-    async (q: string) => {
-      if (!driveId || !q.trim()) {
+  useEffect(() => {
+    if (!query.trim()) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const executeSearch = async (q: string) => {
+      if (!driveId) {
         setResults([]);
-        setLoading(false);
+        setCompleted(request);
         return;
       }
 
-      setLoading(true);
       setError(null);
 
-      const semantic = await fetchSemanticSearch(endpoint, driveId, q, 20);
+      const semantic = await fetchSemanticSearch(endpoint, driveId, q, 20, signal);
+      if (signal.aborted) return;
       if (semantic) {
         setResults(semantic);
-        setLoading(false);
+        setCompleted(request);
         return;
       }
 
       // Older deployment without the field — keyword fallback.
       const kw = await graphqlFetch<{
         knowledgeGraphFullSearch: SearchResult[];
-      }>(endpoint, KEYWORD_SEARCH_QUERY, { driveId, query: q, limit: 20 });
+      }>(endpoint, KEYWORD_SEARCH_QUERY, { driveId, query: q, limit: 20 }, signal);
+      if (controller.signal.aborted) return;
       if (kw?.knowledgeGraphFullSearch) {
         setResults(kw.knowledgeGraphFullSearch);
       } else {
         setResults([]);
         setError("Search failed.");
       }
-      setLoading(false);
-    },
-    [driveId, endpoint],
-  );
-
-  // Trigger debounced search on query change
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-
-    if (!query.trim()) {
-      setResults([]);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    debounceRef.current = setTimeout(() => {
+      setCompleted(request);
+    };
+    const timer = setTimeout(() => {
       void executeSearch(query);
     }, DEBOUNCE_MS);
 
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      controller.abort();
+      clearTimeout(timer);
     };
-  }, [query, executeSearch]);
+  }, [query, driveId, endpoint, request]);
 
   return {
     query,

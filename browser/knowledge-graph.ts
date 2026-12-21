@@ -23,6 +23,6 @@ export function createKnowledgeGraphService(subgraph: BaseSubgraph): KnowledgeGr
   const schema = attachResolvers(buildASTSchema(knowledgeGraphDocument()), getResolvers(subgraph));
   return {
     execute: (body) => execute(schema, body, {}),
-    reindex: (driveId) => reindexDrive(subgraph as never, driveId),
+    reindex: (driveId) => reindexDrive(subgraph, driveId),
   };
 }

@@ -237,7 +237,7 @@ export function createCoreGraphQLService(
       id: (d: PHDocument) => d.header.id,
       slug: (d: PHDocument) => d.header.slug,
       preferredEditor: (d: PHDocument) =>
-        (d.header.meta as { preferredEditor?: string } | undefined)?.preferredEditor ?? null,
+        d.header.meta?.preferredEditor ?? null,
       meta: (d: PHDocument) => d.header.meta ?? null,
       protocolVersions: (d: PHDocument) => d.header.protocolVersions ?? null,
       name: (d: PHDocument) => d.header.name,

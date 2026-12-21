@@ -27,7 +27,7 @@ export function scopeState(): Record<string, unknown> {
     d = sowReducer(d, a);
   }
   expect(d.operations.global.every((op) => !op.error)).toBe(true);
-  return d.state.global as unknown as Record<string, unknown>;
+  return d.state.global;
 }
 
 export function wbsState(): Record<string, unknown> {
@@ -41,7 +41,7 @@ export function wbsState(): Record<string, unknown> {
     d = wbsReducer(d, a);
   }
   expect(d.operations.global.every((op) => !op.error)).toBe(true);
-  return d.state.global as unknown as Record<string, unknown>;
+  return d.state.global;
 }
 
 /** The same two, linked both ways — project KV's breakdown is wbs-1 — as create_wbs leaves them. */
@@ -52,8 +52,8 @@ export function linkedWorkDocs(): Map<string, LoadedDocument> {
   let w = wbsUtils.createDocument({ global: docs.get("wbs-1")!.state } as never);
   w = wbsReducer(w, wbs.setSowProjectRef({ sowRef: "scope-1", sowProjectId: "proj-kv" }));
   expect([...s.operations.global, ...w.operations.global].every((op) => !op.error)).toBe(true);
-  docs.set("scope-1", { ...docs.get("scope-1")!, state: s.state.global as unknown as Record<string, unknown> });
-  docs.set("wbs-1", { ...docs.get("wbs-1")!, state: w.state.global as unknown as Record<string, unknown> });
+  docs.set("scope-1", { ...docs.get("scope-1")!, state: s.state.global });
+  docs.set("wbs-1", { ...docs.get("wbs-1")!, state: w.state.global });
   return docs;
 }
 
@@ -63,7 +63,7 @@ export function pointingWorkDocs(): Map<string, LoadedDocument> {
   let w = wbsUtils.createDocument({ global: docs.get("wbs-1")!.state } as never);
   w = wbsReducer(w, wbs.setSowProjectRef({ sowRef: "scope-1", sowProjectId: "proj-kv" }));
   expect(w.operations.global.every((op) => !op.error)).toBe(true);
-  docs.set("wbs-1", { ...docs.get("wbs-1")!, state: w.state.global as unknown as Record<string, unknown> });
+  docs.set("wbs-1", { ...docs.get("wbs-1")!, state: w.state.global });
   return docs;
 }
 

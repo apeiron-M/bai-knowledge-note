@@ -53,7 +53,7 @@ describe("the proposal an answer keeps", () => {
       .fn()
       .mockResolvedValueOnce({ ok: false, error: "Nothing was proposed. Fix these and propose again: change 1: UPDATE_PROJECT would be refused by document scope-1 — Project not found." })
       .mockResolvedValueOnce({ ok: true, summary: "proposed 1 change", data: { proposal: good, shown: "The person now sees these changes as a card" } });
-    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "Make a scope for operations" }], deps: { streamChat, executeTool } as never });
+    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "Make a scope for operations" }], deps: { streamChat, executeTool } });
     // The refusal reached the model as the tool's answer, so it could fix the proposal.
     const second = streamChat.mock.calls[1][0] as { messages: ChatMessage[] };
     expect(second.messages.at(-1)).toMatchObject({ role: "tool", tool_call_id: "c1" });

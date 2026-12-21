@@ -80,20 +80,20 @@ describe("the LLM client", () => {
     expect(modelLabel(tools[0])).toBe("B — $0.30 / $1.20 per M · 128k ctx");
     expect(urls[0]).toMatch(/supported_parameters=tools/);
     expect((await client.listModels(false)).map((m) => m.id)).toEqual(["a/plain", "b/tools"]);
-    const bare = new LlmClient(LLM, (async () => json({ data: [{ id: "x" }] })) as typeof fetch);
+    const bare = new LlmClient(LLM, (async () => json({ data: [{ id: "x" }] })));
     expect((await bare.listModels()).map((m) => modelLabel(m))).toEqual(["x"]);
-    expect(await new LlmClient(LLM, (async () => json({})) as typeof fetch).listModels()).toEqual([]);
+    expect(await new LlmClient(LLM, (async () => json({}))).listModels()).toEqual([]);
   });
   it("classifies provider errors", async () => {
-    const fail = (status: number, body: string) => new LlmClient(LLM, (async () => new Response(body, { status })) as typeof fetch);
+    const fail = (status: number, body: string) => new LlmClient(LLM, (async () => new Response(body, { status })));
     await expect(fail(401, JSON.stringify({ error: { message: "bad key" } })).listModels()).rejects.toMatchObject({ category: "credential", message: /bad key/ });
     await expect(fail(402, JSON.stringify({ error: "no credit" })).listModels()).rejects.toMatchObject({ category: "rate_limit", message: /no credit/ });
     await expect(fail(429, "slow").chat({ model: "m", messages: [], tools: [] })).rejects.toMatchObject({ retryable: true });
     await expect(fail(503, "{}").listModels()).rejects.toMatchObject({ category: "server" });
     await expect(fail(400, "not json").listModels()).rejects.toMatchObject({ category: "validation", message: /not json/ });
-    const refused = new LlmClient(LLM, (async () => json({ error: {} })) as typeof fetch);
+    const refused = new LlmClient(LLM, (async () => json({ error: {} })));
     await expect(refused.chat({ model: "m", messages: [], tools: [] })).rejects.toThrow(/unknown error/);
-    const empty = await new LlmClient(LLM, (async () => json({})) as typeof fetch).chat({ model: "m", messages: [], tools: [], temperature: 0 });
+    const empty = await new LlmClient(LLM, (async () => json({}))).chat({ model: "m", messages: [], tools: [], temperature: 0 });
     expect(empty).toEqual({ message: { role: "assistant", content: null }, usage: { prompt_tokens: 0, completion_tokens: 0, cost: 0 }, finishReason: null });
   });
 });
@@ -131,12 +131,12 @@ describe("the dropdowns and the LLM check", () => {
     expect((await options(modelProp, { auth: { base_url: "" } })).disabled).toBe(true);
     expect((await options(modelProp, { auth: authWith() })).placeholder).toMatch(/LLM API key/);
     const realFetch = globalThis.fetch;
-    globalThis.fetch = (async () => json({ data: [{ id: "deepseek/v", name: "DeepSeek", supported_parameters: ["tools"] }, { id: "o/x", name: "Other", supported_parameters: ["tools"] }] })) as typeof fetch;
+    globalThis.fetch = (async () => json({ data: [{ id: "deepseek/v", name: "DeepSeek", supported_parameters: ["tools"] }, { id: "o/x", name: "Other", supported_parameters: ["tools"] }] }));
     try {
       const listed = await options(modelProp, { auth: authWith({ llm_api_key: "k", llm_default_model: "deepseek/v" }) }, "deep");
       expect(listed).toMatchObject({ disabled: false, placeholder: "Default: deepseek/v", options: [{ value: "deepseek/v" }] });
       expect((await options(modelProp, { auth: authWith({ llm_api_key: "k" }) })).placeholder).toBe("Choose a model");
-      globalThis.fetch = (async () => new Response("down", { status: 500 })) as typeof fetch;
+      globalThis.fetch = (async () => new Response("down", { status: 500 }));
       expect((await options(modelProp, { auth: authWith({ llm_api_key: "k" }) })).placeholder).toMatch(/Could not list models/);
     } finally {
       globalThis.fetch = realFetch;
@@ -153,13 +153,13 @@ describe("the dropdowns and the LLM check", () => {
       { id: "s3", name: "Loose", documentType: "bai/source" },
       { id: "n1", name: "Note", documentType: "bai/knowledge-note" },
     ];
-    globalThis.fetch = (async () => json({ state: { global: { nodes } } })) as typeof fetch;
+    globalThis.fetch = (async () => json({ state: { global: { nodes } } }));
     try {
       expect((await options(sourceProp, { auth: authWith(), drive: "d" })).options).toEqual([{ label: "Alpha", value: "s1" }, { label: "Loose", value: "s3" }, { label: "Report / Tech", value: "s2" }]);
       expect((await options(sourceProp, { auth: authWith(), drive: "d" }, "tech")).options).toHaveLength(1);
-      globalThis.fetch = (async () => json({})) as typeof fetch;
+      globalThis.fetch = (async () => json({}));
       expect((await options(sourceProp, { auth: authWith(), drive: "d" })).placeholder).toMatch(/no sources/);
-      globalThis.fetch = (async () => json({ error: "gone" }, 404)) as typeof fetch;
+      globalThis.fetch = (async () => json({ error: "gone" }, 404));
       expect((await options(sourceProp, { auth: authWith(), drive: "d" })).placeholder).toMatch(/Could not list sources/);
     } finally {
       globalThis.fetch = realFetch;
@@ -167,11 +167,11 @@ describe("the dropdowns and the LLM check", () => {
   });
   it("checks the LLM key and says whether it has a spending limit", async () => {
     const or = { baseUrl: "https://openrouter.ai/api/v1", apiKey: "k" };
-    expect(await checkLlm(or, (async () => json({ data: { limit: 5, limit_remaining: 3.5 } })) as typeof fetch)).toBe("LLM: openrouter.ai (limit $5, $3.50 left)");
-    expect(await checkLlm(or, (async () => json({ data: { limit: 5 } })) as typeof fetch)).toMatch(/\$0\.00 left/);
-    expect(await checkLlm(or, (async () => json({})) as typeof fetch)).toBe("LLM: openrouter.ai (no spending limit)");
-    await expect(checkLlm(or, (async () => json({}, 401)) as typeof fetch)).rejects.toMatchObject({ category: "credential" });
-    await expect(checkLlm(or, (async () => json({}, 500)) as typeof fetch)).rejects.toMatchObject({ category: "server" });
-    expect(await checkLlm(LLM, (async () => json({ data: [{ id: "a", supported_parameters: ["tools"] }] })) as typeof fetch)).toBe("LLM: llm.test (1 tool models)");
+    expect(await checkLlm(or, (async () => json({ data: { limit: 5, limit_remaining: 3.5 } })))).toBe("LLM: openrouter.ai (limit $5, $3.50 left)");
+    expect(await checkLlm(or, (async () => json({ data: { limit: 5 } })))).toMatch(/\$0\.00 left/);
+    expect(await checkLlm(or, (async () => json({})))).toBe("LLM: openrouter.ai (no spending limit)");
+    await expect(checkLlm(or, (async () => json({}, 401)))).rejects.toMatchObject({ category: "credential" });
+    await expect(checkLlm(or, (async () => json({}, 500)))).rejects.toMatchObject({ category: "server" });
+    expect(await checkLlm(LLM, (async () => json({ data: [{ id: "a", supported_parameters: ["tools"] }] })))).toBe("LLM: llm.test (1 tool models)");
   });
 });

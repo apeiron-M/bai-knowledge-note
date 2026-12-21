@@ -1,9 +1,11 @@
+import { useEventCallback } from "../../shared/use-event-callback.js";
 import { AccessView } from "./access/AccessView.js";
 import { useIsVaultAdmin } from "./access/use-is-admin.js";
 import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -274,6 +276,7 @@ export function DriveExplorer({ children }: EditorProps) {
     if (!driveId) return;
     const intent = readReturnIntent();
     if (intent && intent.driveId === driveId) {
+      // oxlint-disable-next-line react/set-state-in-effect -- Reading the single-use OAuth return consumes it, so restore the draft only after commit.
       setChatReturnDraft(intent.draft);
       setViewMode("chat");
     }
@@ -405,7 +408,9 @@ export function DriveExplorer({ children }: EditorProps) {
   const previousDoc = useRef<{ id: string; type: string | undefined; driveId: string | undefined } | null>(null);
   // The latest data, read when the selection moves (not a reason to re-run).
   const lookups = useRef({ mocMap, tensionById, origin, driveId });
-  lookups.current = { mocMap, tensionById, origin, driveId };
+  useLayoutEffect(() => {
+    lookups.current = { mocMap, tensionById, origin, driveId };
+  });
 
   // Count doc types
   const allFiles = useMemo(() => fileNodes, [fileNodes]);
@@ -418,13 +423,13 @@ export function DriveExplorer({ children }: EditorProps) {
   // vault's singletons are files, so a read tree is never length 0), the note
   // fetch settled, and both notes and sources genuinely absent. Decided once,
   // so a user who navigates away is not dragged back.
-  const landedOnIntake = useRef(false);
+  const [landedOnIntake, setLandedOnIntake] = useState(false);
   // Only before the person does anything: the tree and the notes can finish
   // loading after they have clicked a place or typed a question, and landing
   // then would pull them away mid-question.
   useEffect(() => {
     const touched = () => {
-      landedOnIntake.current = true;
+      setLandedOnIntake(true);
     };
     window.addEventListener("pointerdown", touched, { capture: true, once: true });
     window.addEventListener("keydown", touched, { capture: true, once: true });
@@ -433,18 +438,10 @@ export function DriveExplorer({ children }: EditorProps) {
       window.removeEventListener("keydown", touched, { capture: true });
     };
   }, []);
-  useEffect(() => {
-    if (landedOnIntake.current) return;
-    if (
-      fileNodes.length > 0 &&
-      !notesLoading &&
-      notes.length === 0 &&
-      sourceCount === 0
-    ) {
-      landedOnIntake.current = true;
-      setViewMode("sources");
-    }
-  }, [fileNodes.length, notesLoading, notes.length, sourceCount]);
+  if (!landedOnIntake && fileNodes.length > 0 && !notesLoading && notes.length === 0 && sourceCount === 0) {
+    setLandedOnIntake(true);
+    setViewMode("sources");
+  }
 
   // Project badge: every live envelope across the drive's scope-of-work
   // documents. FileNode only carries documentType, not state, so the (few)
@@ -531,21 +528,20 @@ export function DriveExplorer({ children }: EditorProps) {
   // guide) join the batch once — exactly as a drop.
   const handedOver = useRef<string | null>(null);
   // The latest render's intake and view switch; the effect runs once per drive.
-  const takeHandedFiles = useRef<(id: string) => void>(() => undefined);
-  takeHandedFiles.current = (id) => {
+  const takeHandedFiles = useEventCallback((id: string) => {
     const files = getHostConfig()?.takeIntakeFiles?.(id) ?? [];
     if (files.length === 0) return;
     intake.onFiles(files);
     handleSwitchView("sources");
-  };
+  });
   // Taken once conversion is ready — or once it has stopped waiting for it, so the
   // intake shows each file with its reason instead of the files going nowhere.
   const canTake = convert.configured || (convert.settled && !convert.checking);
   useEffect(() => {
     if (!driveId || !canTake || handedOver.current === driveId) return;
     handedOver.current = driveId;
-    takeHandedFiles.current(driveId);
-  }, [driveId, canTake]);
+    takeHandedFiles(driveId);
+  }, [driveId, canTake, takeHandedFiles]);
 
   // The view the host asked this vault to open on (the setup guide's overview), once per drive.
   const openedView = useRef<string | null>(null);
@@ -553,6 +549,7 @@ export function DriveExplorer({ children }: EditorProps) {
     if (!driveId || openedView.current === driveId) return;
     openedView.current = driveId;
     const view = getHostConfig()?.takeOpenView?.(driveId);
+    // oxlint-disable-next-line react/set-state-in-effect -- The host consumes its one-shot request after file handoff and must have the last say on the view.
     if (view && OPENABLE_VIEWS.has(view)) setViewMode(view as ViewMode);
   }, [driveId]);
 
@@ -610,6 +607,7 @@ export function DriveExplorer({ children }: EditorProps) {
     // selected — Connect deselecting, Back, another vault, a new document not
     // in the tree yet — is not a close, and leaves you where you are.
     if (selectedId && selectedDocumentType === undefined) {
+      // oxlint-disable-next-line react/set-state-in-effect -- Consume the committed router transition and its pending navigation exactly once, including folder closes.
       setOrigin(null);
       if (
         from &&
@@ -663,12 +661,7 @@ export function DriveExplorer({ children }: EditorProps) {
   }, [origin, selectedDocumentType]);
 
   /** Back to a place's own page from inside it ("All topics", "All contradictions"). */
-  const showPlace = useRef<(place: "topics" | "contradictions") => void>(() => undefined);
-  showPlace.current = (place) => handleSwitchView(place);
-  const showPlaceStable = useCallback(
-    (place: "topics" | "contradictions") => showPlace.current(place),
-    [],
-  );
+  const showPlaceStable = useEventCallback((place: "topics" | "contradictions") => handleSwitchView(place));
 
   /** Open a contradiction — on its closing form when the card asked for one. */
   const openContradiction = useCallback((id: string, closing?: TensionCloseKind) => {
@@ -745,17 +738,16 @@ export function DriveExplorer({ children }: EditorProps) {
     setPaletteScope(scope);
     setPaletteOpen(true);
   };
-  const openSearch = useRef<() => void>(() => undefined);
-  openSearch.current = () => (paletteOpen ? setPaletteOpen(false) : openPalette("all"));
+  const openSearch = useEventCallback(() => (paletteOpen ? setPaletteOpen(false) : openPalette("all")));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "k" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       e.preventDefault();
-      openSearch.current();
+      openSearch();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [openSearch]);
 
   // "Who has access" administers authorization, so it is offered only to
   // those who can use it. The server refuses a non-admin regardless — hiding

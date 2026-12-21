@@ -287,7 +287,7 @@ export async function verifyActionHash(args: {
   const sc = subtle();
   if (!sc) return null;
   const payload = new TextEncoder().encode(args.scope + args.type + args.inputJson);
-  const digest = new Uint8Array(await sc.digest("SHA-256", payload as BufferSource));
+  const digest = new Uint8Array(await sc.digest("SHA-256", payload));
   let binary = "";
   for (const b of digest) binary += String.fromCharCode(b);
   return btoa(binary) === args.actionHash;

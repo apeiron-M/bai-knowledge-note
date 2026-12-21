@@ -55,7 +55,7 @@ function deps(
         }
         return noteDoc(id);
       }) as never,
-      create: vi.fn(async () => noteDoc(ids[made++])) as never,
+      create: vi.fn(async () => noteDoc(ids[made++])),
       getOperations: vi.fn(async () => ({
         results: [{ index: 0, error: null, action: { id: "uuid-1", type: "SET_TITLE" } }],
       })) as never,
@@ -67,7 +67,7 @@ function deps(
           }),
         },
       })) as never,
-    } as never),
+    }),
     resolveCanonicalDocumentId: vi.fn(async (id: string) => id) as never,
     authorization: {
       canRead: vi.fn(async () => true),

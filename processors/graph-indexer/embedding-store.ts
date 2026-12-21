@@ -189,7 +189,7 @@ async function loadMatrix(db: EmbeddingReadDb): Promise<MatrixCache | null> {
 
   const cache: MatrixCache = {
     ids,
-    matrix: matrix.subarray(0, n * dims) as Float32Array,
+    matrix: matrix.subarray(0, n * dims),
     dims,
     rowCount,
     maxUpdatedAt,

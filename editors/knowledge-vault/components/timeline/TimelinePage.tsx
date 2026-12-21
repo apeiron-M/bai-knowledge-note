@@ -46,7 +46,7 @@ export interface TimelinePageProps {
 
 /** Sources › Timeline: what was added, when, and what each thing became. */
 export function TimelinePage(props: TimelinePageProps) {
-  const { timeline, now, words } = props;
+  const { timeline, now, words, measureRef } = props;
   const [selected, setSelected] = useState<string | null>(props.initialSelected ?? null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [route, setRoute] = useState<Route | "all">("all");
@@ -54,7 +54,11 @@ export function TimelinePage(props: TimelinePageProps) {
   const [limit, setLimit] = useState(PAGE_ROWS);
   const scrollTo = useRef<string | null>(null);
   // A new filter starts again from the newest page.
-  useEffect(() => setLimit(PAGE_ROWS), [route, query]);
+  const [filter, setFilter] = useState({ route, query });
+  if (filter.route !== route || filter.query !== query) {
+    setFilter({ route, query });
+    setLimit(PAGE_ROWS);
+  }
 
   const live = useMemo(() => (timeline ? liveAddition(timeline.additions, now) : null), [timeline, now]);
   const groups = useMemo(
@@ -65,9 +69,9 @@ export function TimelinePage(props: TimelinePageProps) {
   const page = useMemo(() => pageGroups(groups, limit, selected), [groups, limit, selected]);
   // An addition opened beyond the page widens it for good: closing it must
   // not pull the rows from under the pointer.
-  useEffect(() => {
-    if (selected && page.rowsShown > limit) setLimit(page.rowsShown);
-  }, [selected, page.rowsShown, limit]);
+  if (selected && page.rowsShown > limit && filter.route === route && filter.query === query) {
+    setLimit(page.rowsShown);
+  }
 
   // A layer clicked in the chart brings its row into view.
   useEffect(() => {
@@ -122,7 +126,7 @@ export function TimelinePage(props: TimelinePageProps) {
       <>
         <p className="tl-sum">{parts.map((p, i) => (p.strong ? <b key={i}>{p.text}</b> : p.text))}</p>
         <section className="tl-panel" aria-label="How the vault grew">
-          <div ref={props.measureRef}>
+          <div ref={measureRef}>
             <StrataChart
               timeline={timeline}
               now={now}

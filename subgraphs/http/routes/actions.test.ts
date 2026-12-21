@@ -34,7 +34,7 @@ function deps(overrides: Partial<HttpRouteDeps> = {}): HttpRouteDeps {
   return {
     reactorClient: createFakeReactorClient({
       get: vi.fn(async () => noteDocument) as never,
-    } as never),
+    }),
     resolveCanonicalDocumentId: vi.fn(async () => "doc") as never,
     authorization: {
       canRead: vi.fn(async () => true),
@@ -81,7 +81,7 @@ describe("POST actions", () => {
             { index: 2, error: null, action: { id: "uuid-1", type: "SET_TITLE" } },
           ],
         })) as never,
-      } as never),
+      }),
     });
     const res = await createActionsRoute(d)(
       post({ documentId: "doc", actions: [validAction] }),
@@ -108,7 +108,7 @@ describe("POST actions", () => {
             { index: 0, error: null, action: { id: "uuid-1", type: "SET_TITLE" } },
           ],
         })) as never,
-      } as never),
+      }),
     });
     const res = await createActionsRoute(d)(
       post({ documentId: "doc", actions: [validAction] }),
@@ -127,7 +127,7 @@ describe("POST actions", () => {
       reactorClient: createFakeReactorClient({
         get: vi.fn(async () => noteDocument) as never,
         getOperations: vi.fn(async () => ({ results: [] })) as never,
-      } as never),
+      }),
     });
     const res = await createActionsRoute(d)(
       post({ documentId: "doc", actions: [validAction] }),

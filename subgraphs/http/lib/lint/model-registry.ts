@@ -21,18 +21,18 @@ type SchemaFactory = () => {
 };
 
 const MODULES: Record<string, Record<string, unknown>> = {
-  "bai/knowledge-note": knowledgeNote as unknown as Record<string, unknown>,
-  "bai/moc": moc as unknown as Record<string, unknown>,
-  "bai/source": source as unknown as Record<string, unknown>,
-  "bai/pipeline-queue": pipelineQueue as unknown as Record<string, unknown>,
-  "bai/health-report": healthReport as unknown as Record<string, unknown>,
-  "bai/vault-config": vaultConfig as unknown as Record<string, unknown>,
-  "bai/observation": observation as unknown as Record<string, unknown>,
-  "bai/tension": tension as unknown as Record<string, unknown>,
-  "bai/research-claim": researchClaim as unknown as Record<string, unknown>,
-  "bai/derivation": derivation as unknown as Record<string, unknown>,
-  "powerhouse/scopeofwork": scopeOfWork as unknown as Record<string, unknown>,
-  "bai/wbs": wbs as unknown as Record<string, unknown>,
+  "bai/knowledge-note": knowledgeNote,
+  "bai/moc": moc,
+  "bai/source": source,
+  "bai/pipeline-queue": pipelineQueue,
+  "bai/health-report": healthReport,
+  "bai/vault-config": vaultConfig,
+  "bai/observation": observation,
+  "bai/tension": tension,
+  "bai/research-claim": researchClaim,
+  "bai/derivation": derivation,
+  "powerhouse/scopeofwork": scopeOfWork,
+  "bai/wbs": wbs,
 };
 
 export function pascalToScreamingSnake(name: string): string {

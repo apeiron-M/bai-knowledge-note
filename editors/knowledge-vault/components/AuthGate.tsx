@@ -28,7 +28,7 @@
  * by anyone — so the gate probes the drive itself and treats a successful read
  * as the answer. The permission list is only used to explain a refusal.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useMemo, useEffect, useState } from "react";
 import {
   RenownAuthButton,
   useSelectedDriveId,
@@ -46,6 +46,8 @@ type Verdict =
   | { kind: "anonymous" }
   | { kind: "unauthorized"; address: string }
   | { kind: "unreachable"; detail: string };
+
+const CHECKING: Verdict = { kind: "checking" };
 
 const DRIVE_PROBE = `query Probe($id: String!) {
   document(idOrSlug: $id) { document { id } }
@@ -106,36 +108,35 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   // and the presence of an address is the same question. Under a desktop host
   // the address is the host's (signed in from the app's Settings).
   const { address: renownAddress, ensName, hosted } = useVaultIdentity();
-  const [verdict, setVerdict] = useState<Verdict>({ kind: "checking" });
+  const [attempt, setAttempt] = useState(0);
   const [copied, setCopied] = useState(false);
 
   const isAuthenticated = renownAddress !== undefined;
   const address = renownAddress ?? "";
 
-  const check = useCallback(async () => {
-    if (!driveId) return;
-    setVerdict({ kind: "checking" });
-    const result = await probeDrive(driveId);
-    // Attribute a refusal to the identity that earned it, so the message can
-    // name the address an administrator needs to grant. A refusal while a
-    // session EXISTS is never "sign in again": either the account holds no
-    // grant (FORBIDDEN) or the server rejected the very credential Renown
-    // issued (a 401 for a signed-in caller). Both are "credential not
-    // authorised", so both land on the administrator card.
-    if (!isAuthenticated) {
-      setVerdict(result.kind === "unauthorized" ? { kind: "anonymous" } : result);
-      return;
-    }
-    setVerdict(
-      result.kind === "anonymous" || result.kind === "unauthorized"
-        ? { kind: "unauthorized", address }
-        : result,
-    );
-  }, [driveId, isAuthenticated, address]);
+  const request = useMemo(() => ({ driveId, address, isAuthenticated, attempt }), [driveId, address, isAuthenticated, attempt]);
+  const [answer, setAnswer] = useState<{ request: typeof request; verdict: Verdict }>();
+  const verdict: Verdict = answer?.request === request ? answer.verdict : CHECKING;
+  const check = () => setAttempt((n) => n + 1);
 
   useEffect(() => {
-    void check();
-  }, [check]);
+    if (!driveId) return;
+    let live = true;
+    void probeDrive(driveId).then((result) => {
+      if (!live) return;
+      // A signed-in caller can get a 401 or a 403. Both need the
+      // administrator card with the address that earned the refusal.
+      let next: Verdict = result;
+      if (!isAuthenticated && result.kind === "unauthorized") next = { kind: "anonymous" };
+      if (isAuthenticated && (result.kind === "anonymous" || result.kind === "unauthorized")) {
+        next = { kind: "unauthorized", address };
+      }
+      setAnswer({ request, verdict: next });
+    });
+    return () => {
+      live = false;
+    };
+  }, [request, driveId, address, isAuthenticated]);
 
   // Say it as well as show it: a toast is what a user notices right after
   // signing in, while the card below (or behind a tab) is easy to miss.
@@ -213,7 +214,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
             ) : null}
             <button
               type="button"
-              onClick={() => void check()}
+              onClick={check}
               className="mt-4 text-xs underline opacity-70"
             >
               Check again
@@ -237,7 +238,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
             </p>
             <button
               type="button"
-              onClick={() => void check()}
+              onClick={check}
               className="mt-4 text-xs underline opacity-70"
             >
               Try again

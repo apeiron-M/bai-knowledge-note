@@ -38,7 +38,7 @@ export function replayToRevision(
 ): ReplayResult<MocDocument> {
   return replayDocumentOperations<MocDocument>(ops, upToIndex, {
     createDocument: () => utils.createDocument(),
-    reducer: (doc, action) => reducer(doc, action as MocAction),
+    reducer: (doc, action) => reducer(doc, action),
   });
 }
 

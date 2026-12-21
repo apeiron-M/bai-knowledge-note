@@ -113,9 +113,9 @@ describe("JSON completions", () => {
   });
   it("surfaces provider errors", async () => {
     const llm = new LlmClient(LLM);
-    await expect(completeJson(llm, { model: "m", system: "s", user: "u" }, (async () => new Response("{}", { status: 401 })) as typeof fetch)).rejects.toMatchObject({ category: "credential" });
-    await expect(completeJson(llm, { model: "m", system: "s", user: "u" }, (async () => json({ error: {} })) as typeof fetch)).rejects.toThrow(/unknown error/);
-    const bare = await completeJson(llm, { model: "m", system: "s", user: "u" }, (async () => json({ choices: [{ message: { content: "{}" } }] })) as typeof fetch);
+    await expect(completeJson(llm, { model: "m", system: "s", user: "u" }, (async () => new Response("{}", { status: 401 })))).rejects.toMatchObject({ category: "credential" });
+    await expect(completeJson(llm, { model: "m", system: "s", user: "u" }, (async () => json({ error: {} })))).rejects.toThrow(/unknown error/);
+    const bare = await completeJson(llm, { model: "m", system: "s", user: "u" }, (async () => json({ choices: [{ message: { content: "{}" } }] })));
     expect(bare.usage).toEqual({ prompt_tokens: 0, completion_tokens: 0, cost: 0 });
   });
 });
@@ -498,7 +498,7 @@ describe("the extract-claims action", () => {
   });
   it("names the stage that failed and what finished before it", async () => {
     await withFetch((u) => (u.startsWith("https://llm.test") ? new Response("down", { status: 503, headers: { "retry-after": "0" } }) : vaultAnswers(u)), async () => {
-      await expect(run({ auth: auth(), propsValue: { drive: "d", source: "s1" } })).rejects.toMatchObject({ category: "server", retryable: true, message: expect.stringMatching(/^Stage "candidates" failed: .*\(done before it: read: Read "Src"/) as unknown as string });
+      await expect(run({ auth: auth(), propsValue: { drive: "d", source: "s1" } })).rejects.toMatchObject({ category: "server", retryable: true, message: expect.stringMatching(/^Stage "candidates" failed: .*\(done before it: read: Read "Src"/) as string });
     });
     await withFetch(() => { throw new Error("plain"); }, async () => {
       await expect(run({ auth: auth(), propsValue: { drive: "d", source: "s1" } })).rejects.toThrow(/^Stage "read" failed: .*plain/);
@@ -785,7 +785,7 @@ describe("the model in charge", () => {
     expect(asks).toBe(2);
   });
   it("carries on with the connection's settings when the gateway stops answering", async () => {
-    const llm = new LlmClient(GATEWAY, (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch);
+    const llm = new LlmClient(GATEWAY, async () => { throw new TypeError("fetch failed"); });
     expect(await llm.active()).toMatchObject({ locality: "local", fromGateway: false });
   });
   it("gives each call the live model's timeout, and sends a call again once when the model changed while it hung", async () => {

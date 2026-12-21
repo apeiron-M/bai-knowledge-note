@@ -12,7 +12,7 @@ function respond(status: number, body: unknown) {
     status,
     json: () => Promise.resolve(body),
   });
-  globalThis.fetch = fn as unknown as typeof fetch;
+  globalThis.fetch = fn;
   return fn;
 }
 
@@ -87,7 +87,7 @@ describe("resolveEns", () => {
       status: 200,
       json: () => Promise.resolve({ address: ADDRESS, name: "liberuum.eth", avatar: null }),
     });
-    globalThis.fetch = fn as unknown as typeof fetch;
+    globalThis.fetch = fn;
     const id = await resolveEns(ADDRESS);
     expect(id.name).toBe("liberuum.eth");
     expect((fn.mock.calls[1] as [string])[0]).toContain("ensideas.com");
@@ -104,7 +104,7 @@ describe("resolveEns", () => {
       status: 200,
       json: () => Promise.resolve({ address: ADDRESS, ens_primary: "liberuum.eth" }),
     });
-    globalThis.fetch = fn as unknown as typeof fetch;
+    globalThis.fetch = fn;
     const names = await resolveEnsNames([ADDRESS, ADDRESS.toLowerCase(), ADDRESS, "not-an-address"]);
     expect(names.get(ADDRESS)).toBe("liberuum.eth");
     // Two distinct spellings of one address, one request each at most.

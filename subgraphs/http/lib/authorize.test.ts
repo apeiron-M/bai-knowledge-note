@@ -36,7 +36,7 @@ function deps(overrides: Partial<HttpRouteDeps> = {}): HttpRouteDeps {
 describe("authorize", () => {
   it("throws 401 when no user is present", () => {
     expect(() =>
-      requireUser({ ...ctx, user: undefined } as unknown as RouteContext),
+      requireUser({ ...ctx, user: undefined }),
     ).toThrowError(
       expect.objectContaining({ status: 401, code: "UNAUTHENTICATED" }),
     );
@@ -112,7 +112,7 @@ describe("open mode", () => {
   it("hands a real user through unchanged in open mode", () => {
     vi.stubEnv("KNOWLEDGE_VAULT_OPEN_MODE", "1");
     expect(
-      requireUser({ ...ctx, authEnabled: false } as unknown as RouteContext),
+      requireUser({ ...ctx, authEnabled: false }),
     ).toEqual(ctx.user);
   });
 });

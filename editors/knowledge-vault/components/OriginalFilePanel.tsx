@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useMemo, useState } from "react";
 import { formatFileSize, isBrowserRenderable } from "../lib/mime.js";
 import { originalKind } from "../lib/pdf-inline.js";
 import { PdfPages } from "./PdfPages.js";
@@ -14,7 +14,6 @@ type OriginalSource = {
 };
 
 type LoadState =
-  | { kind: "idle" }
   | { kind: "loading" }
   | { kind: "ready"; url: string; mimeType: string }
   | { kind: "failed"; message: string };
@@ -199,32 +198,19 @@ export function OriginalFileRow({
   );
 }
 
-/**
- * The original itself. Fetches on mount — it is only mounted once the reader
- * has asked for it — and revokes the object URL when it goes away.
- */
-export function OriginalFileViewer({
-  source,
-  load,
-}: {
-  source: OriginalSource;
-  load: (ref: string) => Promise<{ url: string; mimeType: string }>;
-}) {
-  const ref = source.originalFile ?? null;
-  const mime = source.originalMimeType ?? "application/octet-stream";
-  const name = source.originalFileName ?? "original";
-  const renderable = isBrowserRenderable(mime);
-  const [state, setState] = useState<LoadState>({ kind: "idle" });
+type LoadOriginal = (ref: string) => Promise<{ url: string; mimeType: string }>;
+
+export function useOriginalFile(ref: string | null, load: LoadOriginal) {
   const [attempt, setAttempt] = useState(0);
+  const request = useMemo(() => ({ ref, load, attempt }), [ref, load, attempt]);
+  const [answer, setAnswer] = useState<{ request: typeof request; state: LoadState }>();
+  const state: LoadState = answer?.request === request ? answer.state : { kind: "loading" };
 
   useEffect(() => {
-    if (!ref || !renderable) {
-      setState({ kind: "idle" });
-      return;
-    }
+    if (!ref) return;
+    const setState = (state: LoadState) => setAnswer({ request, state });
     let cancelled = false;
     let url: string | null = null;
-    setState({ kind: "loading" });
     load(ref)
       .then((result) => {
         if (cancelled) {
@@ -245,7 +231,27 @@ export function OriginalFileViewer({
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [ref, renderable, load, attempt]);
+  }, [ref, load, request]);
+
+  return { state, retry: () => setAttempt((n) => n + 1) };
+}
+
+/**
+ * The original itself. Fetches on mount — it is only mounted once the reader
+ * has asked for it — and revokes the object URL when it goes away.
+ */
+export function OriginalFileViewer({
+  source,
+  load,
+}: {
+  source: OriginalSource;
+  load: LoadOriginal;
+}) {
+  const ref = source.originalFile ?? null;
+  const mime = source.originalMimeType ?? "application/octet-stream";
+  const name = source.originalFileName ?? "original";
+  const renderable = isBrowserRenderable(mime);
+  const { state, retry } = useOriginalFile(renderable ? ref : null, load);
 
   if (!ref) return null;
   if (!renderable)
@@ -254,7 +260,7 @@ export function OriginalFileViewer({
         The browser cannot show {mime} inline — download it to open it.
       </p>
     );
-  if (state.kind === "loading" || state.kind === "idle")
+  if (state.kind === "loading")
     return (
       <p className="text-[12.5px]" style={{ color: "var(--bai-text-faint)" }}>
         Loading the original…
@@ -268,7 +274,7 @@ export function OriginalFileViewer({
           type="button"
           className="original-link font-medium"
           style={{ color: "var(--bai-accent)" }}
-          onClick={() => setAttempt((n) => n + 1)}
+          onClick={retry}
         >
           Retry
         </button>

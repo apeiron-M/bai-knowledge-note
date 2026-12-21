@@ -64,10 +64,10 @@ describe("validateEnvelopes", () => {
       rule: "MISSING_ACTION_TYPE",
     });
     expect(
-      validateEnvelopes([{ type: "SET_TITLE" } as never])[0],
+      validateEnvelopes([{ type: "SET_TITLE" }])[0],
     ).toMatchObject({ rule: "MISSING_ACTION_INPUT" });
     expect(
-      validateEnvelopes([{ type: "SET_TITLE", input: [] } as never])[0],
+      validateEnvelopes([{ type: "SET_TITLE", input: [] }])[0],
     ).toMatchObject({ rule: "MISSING_ACTION_INPUT" });
   });
 

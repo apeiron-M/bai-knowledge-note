@@ -38,7 +38,7 @@ function noteOperation(o: { documentId: string; title: string; timestampUtcMs: s
     ...entry,
     operation: { ...entry.operation, timestampUtcMs: o.timestampUtcMs },
     context: { ...entry.context, resultingState: JSON.stringify(state) },
-  } as OperationWithContext;
+  };
 }
 
 describe("graph_nodes.added_at: when a document entered the vault", () => {

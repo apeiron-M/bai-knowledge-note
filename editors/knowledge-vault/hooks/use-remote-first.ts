@@ -176,14 +176,16 @@ export function useRemoteFirst(): boolean {
   // reconnected — when a session appears, changes, or ends.
   const { address } = useVaultIdentity();
   const drivesRef = useRef(drives);
-  drivesRef.current = drives;
   /** Step 3's hydrator, for step 5 to call on structural events. */
   const hydrateRef = useRef<(() => void) | null>(null);
   /** The same hydrator, coalesced — for the high-frequency event paths. */
   const hydrateSoonRef = useRef<(() => void) | null>(null);
   /** The open document, for the feed to re-read after a reconnect. */
   const selectedIdRef = useRef<string | undefined>(undefined);
-  selectedIdRef.current = selectedNode?.id;
+  useLayoutEffect(() => {
+    drivesRef.current = drives;
+    selectedIdRef.current = selectedNode?.id;
+  });
 
   // Connect's own remote client already reads, writes and lists drives against
   // the Switchboard: steps 1-4 have nothing to do, only the feed (step 5) stays.

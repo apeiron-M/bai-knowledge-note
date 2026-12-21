@@ -34,7 +34,7 @@ function deps(overrides: Partial<HttpRouteDeps> = {}): HttpRouteDeps {
   return {
     reactorClient: createFakeReactorClient({
       get: vi.fn(async () => noteDocument) as never,
-    } as never),
+    }),
     resolveCanonicalDocumentId: vi.fn(async (identifier: string) =>
       identifier === "src" ? "src-canonical" : "tgt-canonical",
     ) as never,
@@ -95,7 +95,7 @@ describe("relationship routes", () => {
       reactorClient: createFakeReactorClient({
         get: vi.fn(async () => noteDocument) as never,
         executeAsync: executeAsync as never,
-      } as never),
+      }),
     });
     const res = await createRelationshipRoute(d, "POST")(
       request("POST", {
@@ -138,7 +138,7 @@ describe("relationship routes", () => {
       reactorClient: createFakeReactorClient({
         get: vi.fn(async () => noteDocument) as never,
         executeAsync: executeAsync as never,
-      } as never),
+      }),
     });
     await createRelationshipRoute(d, "PATCH")(
       request("PATCH", {
@@ -163,7 +163,7 @@ describe("relationship routes", () => {
       reactorClient: createFakeReactorClient({
         get: vi.fn(async () => noteDocument) as never,
         executeAsync: executeAsync as never,
-      } as never),
+      }),
     });
     const res = await createRelationshipRoute(d, "DELETE")(
       request("DELETE", { source: "src", target: "tgt", type: "BUILDS_ON" }),

@@ -96,7 +96,7 @@ describe("completeOAuthFromUrl", () => {
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ key: "sk-or-v1-xyz" }),
-    }) as unknown as typeof fetch;
+    });
 
     const result = await completeOAuthFromUrl();
 
@@ -122,7 +122,7 @@ describe("completeOAuthFromUrl", () => {
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: false,
       json: () => Promise.resolve({}),
-    }) as unknown as typeof fetch;
+    });
 
     expect(await completeOAuthFromUrl()).toBeNull();
     expect(location.search).not.toContain("code=");
@@ -131,7 +131,7 @@ describe("completeOAuthFromUrl", () => {
 
   it("returns null without calling the network when the verifier is gone", async () => {
     resetLocation("http://localhost:3000/app?code=abc123");
-    globalThis.fetch = vi.fn() as unknown as typeof fetch;
+    globalThis.fetch = vi.fn();
 
     expect(await completeOAuthFromUrl()).toBeNull();
     expect(globalThis.fetch).not.toHaveBeenCalled();
@@ -143,22 +143,22 @@ describe("validateKey", () => {
   it("is true on 200 and false on anything else", async () => {
     globalThis.fetch = vi
       .fn()
-      .mockResolvedValue({ ok: true }) as unknown as typeof fetch;
+      .mockResolvedValue({ ok: true });
     expect(await validateKey("k")).toBe(true);
     globalThis.fetch = vi
       .fn()
-      .mockResolvedValue({ ok: false }) as unknown as typeof fetch;
+      .mockResolvedValue({ ok: false });
     expect(await validateKey("k")).toBe(false);
     globalThis.fetch = vi
       .fn()
-      .mockRejectedValue(new Error("x")) as unknown as typeof fetch;
+      .mockRejectedValue(new Error("x"));
     expect(await validateKey("k")).toBe(false);
   });
 
   it("sends the key as a bearer token", async () => {
     globalThis.fetch = vi
       .fn()
-      .mockResolvedValue({ ok: true }) as unknown as typeof fetch;
+      .mockResolvedValue({ ok: true });
     await validateKey("sk-test");
     const [, init] = (globalThis.fetch as ReturnType<typeof vi.fn>).mock
       .calls[0] as [string, RequestInit];
@@ -186,7 +186,7 @@ describe("interrupted attempt", () => {
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ key: "sk-or-v1-x" }),
-    }) as unknown as typeof fetch;
+    });
     await completeOAuthFromUrl();
     expect(takeInterruptedAttempt()).toBe(false);
 
@@ -197,7 +197,7 @@ describe("interrupted attempt", () => {
       .mockResolvedValue({
         ok: false,
         json: () => Promise.resolve({}),
-      }) as unknown as typeof fetch;
+      });
     await completeOAuthFromUrl();
     expect(takeInterruptedAttempt()).toBe(false);
   });
@@ -241,7 +241,7 @@ describe("connectThroughHost", () => {
       builtUrl = build("http://localhost:4202/oauth/callback/nonce1");
       return Promise.resolve("code-from-browser");
     });
-    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ key: "sk-or-v1-desk" }) }) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ key: "sk-or-v1-desk" }) });
     expect(await connectThroughHost(signIn)).toEqual({ key: "sk-or-v1-desk" });
     expect(getStoredKey()).toBe("sk-or-v1-desk");
     const auth = new URL(builtUrl);
@@ -257,7 +257,7 @@ describe("connectThroughHost", () => {
   });
   it("returns null when the host's sign-in fails or the exchange is refused", async () => {
     expect(await connectThroughHost(() => Promise.reject(new Error("cancelled")))).toBeNull();
-    globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, json: () => Promise.resolve({}) }) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, json: () => Promise.resolve({}) });
     expect(await connectThroughHost(() => Promise.resolve("code"))).toBeNull();
     expect(getStoredKey()).toBeNull();
   });

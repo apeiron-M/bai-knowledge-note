@@ -59,7 +59,7 @@ function deps(canRead: (id: string) => boolean = () => true): HttpRouteDeps {
       find: vi.fn(async () => ({
         results: [vaultDrive, secondVault, nonVaultDrive],
       })) as never,
-    } as never),
+    }),
     resolveCanonicalDocumentId: vi.fn(async () => "d") as never,
     authorization: {
       canRead: vi.fn(async (id: string) => canRead(id)),
@@ -105,7 +105,7 @@ describe("GET drives", () => {
   it("401s without an identity", async () => {
     const res = await createDrivesRoute(deps())(
       new Request("http://h/drives"),
-      { ...ctx, user: undefined } as unknown as RouteContext,
+      { ...ctx, user: undefined },
     );
     expect(res.status).toBe(401);
   });

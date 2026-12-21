@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 /** The element that scrolls `el`: the nearest ancestor that scrolls vertically, or the window (null). */
 export function scrollParent(el: HTMLElement | null): HTMLElement | null {
@@ -16,7 +16,9 @@ export function scrollParent(el: HTMLElement | null): HTMLElement | null {
  */
 export function useLoadMore(end: RefObject<HTMLElement | null>, more: boolean, drawn: number, onMore: () => void, ahead = 600) {
   const call = useRef(onMore);
-  call.current = onMore;
+  useLayoutEffect(() => {
+    call.current = onMore;
+  });
   useEffect(() => {
     const el = end.current;
     if (!el || !more || typeof IntersectionObserver === "undefined") return;

@@ -269,7 +269,7 @@ async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
       {
         ...((meta.options ?? {}) as Record<string, unknown>),
         pollBehavior: PollBehavior.Manual,
-      } as typeof meta.options,
+      },
       // A stable id, so each re-add lands on the same server-side remote
       // instead of leaking a new one per session (channel-ids.ts).
       await channelIds().idFor(driveId, signedInAddress()),

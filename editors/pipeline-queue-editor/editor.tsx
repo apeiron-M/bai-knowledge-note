@@ -25,6 +25,7 @@ export default function Editor() {
   const [view, setView] = useState<View>("open");
   const [phase, setPhase] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  // oxlint-disable-next-line react/purity -- Relative ages sample each queue render, including background revisions, without polling or remounting expanded rows.
   const now = Date.now();
 
   const groups = useMemo(() => countGroups(tasks), [tasks]);

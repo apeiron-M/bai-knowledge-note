@@ -83,10 +83,14 @@ function useOrientation(
     topics: [],
     loaded: false,
   });
+  const [source, setSource] = useState({ driveId, enabled });
+  if (source.driveId !== driveId || source.enabled !== enabled) {
+    setSource({ driveId, enabled });
+    if (driveId && enabled) setO({ stats: null, topics: [], loaded: false });
+  }
   useEffect(() => {
     if (!driveId || !enabled) return;
     let cancelled = false;
-    setO({ stats: null, topics: [], loaded: false });
     void Promise.all([
       executeTool("vault_stats", {}, { driveId }),
       executeTool(
@@ -195,6 +199,11 @@ export function ChatView({
   // The palette's question: asked once the vault's orientation is in the
   // prompt (or after a short wait, so a slow index never swallows it).
   const askedNonce = useRef<number | null>(null);
+  const [draftNonce, setDraftNonce] = useState<number | null>(null);
+  if (ask && driveId && !prov.isConnected && draftNonce !== ask.nonce) {
+    setDraftNonce(ask.nonce);
+    setDraftState(ask.text);
+  }
   const [askWaited, setAskWaited] = useState(false);
   useEffect(() => {
     if (!ask) return;
@@ -214,7 +223,6 @@ export function ChatView({
     if (!prov.isConnected) {
       // No model yet: the question waits in the box.
       askedNonce.current = ask.nonce;
-      setDraftState(ask.text);
       if (draftKey) sessionStorage.setItem(draftKey, ask.text);
       onAsked?.();
       return;

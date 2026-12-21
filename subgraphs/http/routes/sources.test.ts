@@ -62,13 +62,13 @@ function deps(overrides: Partial<HttpRouteDeps> = {}, driveNodes = [
         if (id === "queue-1") return emptyQueue;
         return createdSource;
       }) as never,
-      addFile: vi.fn(async () => createdSource) as never,
+      addFile: vi.fn(async () => createdSource),
       getOperations: vi.fn(async () => ({
         results: [
           { index: 0, error: null, action: { id: "uuid-1", type: "INGEST_SOURCE" } },
         ],
       })) as never,
-    } as never),
+    }),
     resolveCanonicalDocumentId: vi.fn(async (id: string) => id) as never,
     authorization: {
       canRead: vi.fn(async () => true),
@@ -178,8 +178,8 @@ describe("POST sources", () => {
     const d = deps({
       reactorClient: createFakeReactorClient({
         get: vi.fn(async () => driveDoc([], noSources)) as never,
-        addFile: vi.fn(async () => createdSource) as never,
-      } as never),
+        addFile: vi.fn(async () => createdSource),
+      }),
     });
     const res = await createIngestSourceRoute(d)(
       post({ drive: "drive", title: "T", content: "C" }),
@@ -238,13 +238,13 @@ describe("POST sources", () => {
           if (id === "queue-1") return queueDoc;
           return createdSource;
         }) as never,
-        addFile: vi.fn(async () => createdSource) as never,
+        addFile: vi.fn(async () => createdSource),
         getOperations: vi.fn(async () => ({
           results: [
             { index: 0, error: null, action: { id: "uuid-1", type: "INGEST_SOURCE" } },
           ],
         })) as never,
-      } as never),
+      }),
     });
     const res = await createIngestSourceRoute(d)(
       post({ drive: "drive", title: "T", content: "C" }),
@@ -266,8 +266,8 @@ describe("POST sources", () => {
             ]);
           return createdSource;
         }) as never,
-        addFile: vi.fn(async () => createdSource) as never,
-      } as never),
+        addFile: vi.fn(async () => createdSource),
+      }),
     });
     const res = await createIngestSourceRoute(d)(
       post({ drive: "drive", title: "T", content: "C" }),
@@ -288,8 +288,8 @@ describe("POST sources", () => {
         get: vi.fn(async () => driveDoc()) as never,
         addFile: vi.fn(async () => {
           throw new Error("reactor unavailable");
-        }) as never,
-      } as never),
+        }),
+      }),
     });
     const res = await createIngestSourceRoute(d)(
       post({ drive: "drive", title: "T", content: "C" }),
@@ -393,13 +393,13 @@ describe("POST sources", () => {
           get: vi.fn(async (id: string) =>
             id === "drive" ? driveDoc([{ id: "src-1", documentType: "bai/source", parentFolder: "f-sources" }]) : createdSource,
           ) as never,
-          addFile: vi.fn(async () => createdSource) as never,
+          addFile: vi.fn(async () => createdSource),
           waitForJob: vi.fn(async () => ({
             id: "job-1",
             status: "FAILED",
             error: { message: "reducer exploded" },
           })) as never,
-        } as never),
+        }),
       });
       const res = await createIngestSourceRoute(d)(
         post({ drive: "drive", title: "T", content: "C", queue: false }),
@@ -416,13 +416,13 @@ describe("POST sources", () => {
           get: vi.fn(async (id: string) =>
             id === "drive" ? driveDoc([{ id: "src-1", documentType: "bai/source", parentFolder: "f-sources" }]) : createdSource,
           ) as never,
-          addFile: vi.fn(async () => createdSource) as never,
+          addFile: vi.fn(async () => createdSource),
           getOperations: vi.fn(async () => ({
             results: [
               { index: 0, error: "Source already ingested", action: { id: "uuid-1", type: "INGEST_SOURCE" } },
             ],
           })) as never,
-        } as never),
+        }),
       });
       const res = await createIngestSourceRoute(d)(
         post({ drive: "drive", title: "T", content: "C", queue: false }),
@@ -442,12 +442,12 @@ describe("POST sources", () => {
           get: vi.fn(async (id: string) =>
             id === "drive" ? driveDoc([{ id: "src-1", documentType: "bai/source", parentFolder: "f-sources" }]) : createdSource,
           ) as never,
-          addFile: vi.fn(async () => createdSource) as never,
+          addFile: vi.fn(async () => createdSource),
           waitForJob: vi.fn(async () => ({ id: "job-1", status: "FAILED", error: { message: "boom" } })) as never,
           deleteDocuments: vi.fn(async () => {
             throw new Error("delete refused");
-          }) as never,
-        } as never),
+          }),
+        }),
       });
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
       const res = await createIngestSourceRoute(d)(

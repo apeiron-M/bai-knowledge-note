@@ -29,9 +29,11 @@ export function ChatComposer({
   const ref = useRef<HTMLTextAreaElement>(null);
 
   // A draft restored after the redirect arrives after first render.
-  useEffect(() => {
+  const [previousDraft, setPreviousDraft] = useState(initialDraft);
+  if (previousDraft !== initialDraft) {
+    setPreviousDraft(initialDraft);
     if (initialDraft) setValue(initialDraft);
-  }, [initialDraft]);
+  }
 
   useEffect(() => {
     const el = ref.current;

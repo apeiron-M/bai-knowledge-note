@@ -37,7 +37,7 @@ describe("the context ceiling follows the model", () => {
       ...base,
       contextCeilingTokens: 12_000,
       messages: conversation,
-      deps: { streamChat: small, executeTool: vi.fn() } as never,
+      deps: { streamChat: small, executeTool: vi.fn() },
     });
     expect(isSummaryRequest(small.mock.calls[0])).toBe(true);
     expect(r.trail[0].summary).toBe(
@@ -48,7 +48,7 @@ describe("the context ceiling follows the model", () => {
     await runAgentLoop({
       ...base,
       messages: conversation,
-      deps: { streamChat: roomy, executeTool: vi.fn() } as never,
+      deps: { streamChat: roomy, executeTool: vi.fn() },
     });
     expect(roomy.mock.calls.some(isSummaryRequest)).toBe(false);
   });

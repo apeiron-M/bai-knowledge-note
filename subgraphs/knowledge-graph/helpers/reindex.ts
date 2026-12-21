@@ -266,7 +266,7 @@ export async function reindexDrive(
                   relType,
                   undefined,
                   paging,
-                ) as unknown as Promise<RelationshipPage>,
+                ),
               );
             if (truncated) {
               errors.push(
@@ -357,7 +357,7 @@ export async function reindexDrive(
                   relType,
                   undefined,
                   paging,
-                ) as unknown as Promise<RelationshipPage>,
+                ),
             );
             // Both endpoints over the cap is the one case this cannot
             // resolve. Report it rather than silently under-reporting.

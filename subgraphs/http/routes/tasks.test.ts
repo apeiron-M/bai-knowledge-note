@@ -63,7 +63,7 @@ function deps(
         id === "d" ? drive : queueDocument,
       ) as never,
       getOperations: vi.fn(async () => ({ results: operations })) as never,
-    } as never),
+    }),
     resolveCanonicalDocumentId: vi.fn(async () => "queue-1") as never,
     authorization: {
       canRead: vi.fn(async () => true),

@@ -259,7 +259,7 @@ export class TensionAutomation {
       doc.header.name = title;
       const created = await this.deps.dispatch.createInDrive(
         this.deps.driveId,
-        doc as unknown as PHDocument,
+        doc,
         folderId ?? undefined,
       );
       // The document exists; this waits for its place in the drive as well.

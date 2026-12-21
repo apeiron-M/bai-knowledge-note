@@ -13,9 +13,7 @@
  */
 import {
   useCallback,
-  useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -240,6 +238,21 @@ export function buildRevisionDiff<TSnapshot>(
   };
 }
 
+function replayCache<TSnapshot>(revisions: DocumentOperation[], model: RevisionModel<TSnapshot>) {
+  const cache = new Map<number, { snapshot: TSnapshot; failures: ReplayFailure[] }>();
+  return (index: number) => {
+    const hit = cache.get(index);
+    if (hit) return hit;
+    const fresh = model.replay(revisions, index);
+    cache.set(index, fresh);
+    if (cache.size > REPLAY_CACHE_SIZE) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    return fresh;
+  };
+}
+
 export function useRevisionHistory<TSnapshot>(
   documentId: string,
   revisionKey: number,
@@ -268,14 +281,9 @@ export function useRevisionHistory<TSnapshot>(
   const [pos, setPos] = useState<number | null>(null);
   const [compare, setCompare] = useState(false);
   const [compareBase, setCompareBase] = useState<CompareBase>("previous");
-  useEffect(() => {
-    if (pos !== null && pos > revisions.length - 1) setPos(null);
-  }, [revisions.length, pos]);
+  if (pos !== null && pos >= revisions.length) setPos(null);
 
   const effectivePos = pos ?? revisions.length - 1;
-  // `.at` rather than `[]`: on the render right after an undo shrinks the
-  // list, `effectivePos` can still point past the end, and `at` is typed
-  // for the miss that `[]` hides.
   const selected = revisions.at(effectivePos);
   const atHead = selected !== undefined && selected.index === latestIndex;
 
@@ -306,29 +314,7 @@ export function useRevisionHistory<TSnapshot>(
   // A small replay cache: with "previous" as the base every step needs two
   // replays, and the one you just left is the base of the one you arrive
   // at. Cleared whenever the log itself changes.
-  const cacheRef = useRef<{
-    revisions: DocumentOperation[];
-    map: Map<number, { snapshot: TSnapshot; failures: ReplayFailure[] }>;
-  }>({ revisions, map: new Map() });
-  const replayAt = useCallback(
-    (index: number) => {
-      const cache = cacheRef.current;
-      if (cache.revisions !== revisions) {
-        cache.revisions = revisions;
-        cache.map.clear();
-      }
-      const hit = cache.map.get(index);
-      if (hit) return hit;
-      const fresh = model.replay(revisions, index);
-      cache.map.set(index, fresh);
-      if (cache.map.size > REPLAY_CACHE_SIZE) {
-        const oldest = cache.map.keys().next().value;
-        if (oldest !== undefined) cache.map.delete(oldest);
-      }
-      return fresh;
-    },
-    [revisions, model],
-  );
+  const replayAt = useMemo(() => replayCache(revisions, model), [revisions, model]);
 
   const replayed = useMemo(
     () => (selected ? replayAt(selected.index) : null),

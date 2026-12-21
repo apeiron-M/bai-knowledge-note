@@ -48,7 +48,7 @@ export function replayToRevision(
 ): ReplayResult<KnowledgeNoteDocument> {
   return replayDocumentOperations<KnowledgeNoteDocument>(ops, upToIndex, {
     createDocument: () => utils.createDocument(),
-    reducer: (doc, action) => reducer(doc, action as KnowledgeNoteAction),
+    reducer: (doc, action) => reducer(doc, action),
   });
 }
 

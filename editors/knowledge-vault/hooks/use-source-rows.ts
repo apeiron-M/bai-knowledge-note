@@ -43,12 +43,18 @@ export function useSourceRows(driveId: string | undefined): UseSourceRows {
   const [generation, setGeneration] = useState(0);
   const refetch = useCallback(() => setGeneration((g) => g + 1), []);
 
+  const [previous, setPrevious] = useState({ driveId, generation });
+  if (previous.driveId !== driveId || previous.generation !== generation) {
+    setPrevious({ driveId, generation });
+    setUnsupported(!!driveId && unsupported.has(driveId));
+    setRows(driveId ? cache.get(driveId) ?? null : null);
+    if (previous.driveId !== driveId) setError(null);
+  }
+
   useEffect(() => {
     if (!driveId) return;
-    setUnsupported(unsupported.has(driveId));
     if (unsupported.has(driveId)) return;
     let alive = true;
-    setRows(cache.get(driveId) ?? null);
     // Opening joins a load already running; a refresh waits for it and runs once more.
     loads.request(driveId, () => load(driveId), { join: generation === 0 }).then(
       () => {

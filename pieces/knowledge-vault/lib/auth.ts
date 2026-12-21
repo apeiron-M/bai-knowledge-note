@@ -175,7 +175,7 @@ function tokenClaims(token: string): TokenClaims | undefined {
     const payload = token.split(".")[1];
     if (!payload) return undefined;
     const json: unknown = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
-    return typeof json === "object" && json !== null ? (json as TokenClaims) : undefined;
+    return typeof json === "object" && json !== null ? json : undefined;
   } catch {
     return undefined;
   }

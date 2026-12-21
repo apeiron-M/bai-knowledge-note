@@ -91,7 +91,7 @@ describe("the client", () => {
 
   it("times out a response whose body stalls halfway", async () => {
     const stalled = (error: Error) => async () => ({ ok: true, status: 200, text: async () => { throw error; } }) as unknown as Response;
-    const client = (error: Error) => new KnowledgeVaultClient({ baseUrl: "https://v.example", token: "t" }, stalled(error) as unknown as typeof fetch);
+    const client = (error: Error) => new KnowledgeVaultClient({ baseUrl: "https://v.example", token: "t" }, stalled(error));
     await expect(client(Object.assign(new Error("The operation was aborted"), { name: "AbortError" })).request({ path: "graph.json" })).rejects.toMatchObject({ category: "timeout", message: "The request timed out" });
     await expect(client(new Error("terminated")).request({ path: "graph.json" })).rejects.toMatchObject({ category: "network", retryable: true });
   });

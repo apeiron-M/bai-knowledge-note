@@ -37,7 +37,7 @@ function fakeFetch(respond: (call: Call) => Response) {
         error instanceof Error ? error : new Error(String(error)),
       );
     }
-  }) as typeof fetch;
+  });
   return { calls, impl };
 }
 
@@ -265,7 +265,7 @@ describe("createHttpConversionService", () => {
           markdown: "# x",
           chunks: [],
           ocr: "tesseract",
-        })) as typeof fetch,
+        })),
     });
     expect(
       (await withOcr.convert({ filename: "a.pdf", bytes: new Uint8Array([1]) }))
@@ -274,7 +274,7 @@ describe("createHttpConversionService", () => {
     const without = createHttpConversionService({
       baseUrl: "http://convert.test",
       fetchImpl: (async () =>
-        json({ markdown: "# x", chunks: [] })) as typeof fetch,
+        json({ markdown: "# x", chunks: [] })),
     });
     expect(
       (await without.convert({ filename: "a.pdf", bytes: new Uint8Array([1]) }))
@@ -289,7 +289,7 @@ describe("createHttpConversionService", () => {
       fetchImpl: (async (u) => {
         url = typeof u === "string" ? u : u instanceof URL ? u.href : u.url;
         return json({ markdown: "# x", chunks: [] });
-      }) as typeof fetch,
+      }),
     });
     await service.convert({
       filename: "scan.pdf",
@@ -306,7 +306,7 @@ describe("createHttpConversionService", () => {
         json(
           { error: "a conversion is already running", code: "CONVERSION_BUSY" },
           503,
-        )) as typeof fetch,
+        )),
     });
     await expect(
       service.convert({ filename: "a.pdf", bytes: new Uint8Array([1]) }),
@@ -324,7 +324,7 @@ describe("createHttpConversionService", () => {
           error: "no text layer and OCR exceeded its budget",
           code: "PDF_UNREADABLE",
           deferredStatus: 415,
-        })) as typeof fetch,
+        })),
     });
 
     const error = await service
@@ -345,7 +345,7 @@ describe("createHttpConversionService", () => {
           error: "a conversion is already running",
           code: "CONVERSION_BUSY",
           deferredStatus: 503,
-        })) as typeof fetch,
+        })),
     });
 
     await expect(
@@ -362,7 +362,7 @@ describe("createHttpConversionService", () => {
         json({
           error: "pdfium refused the document after two rewrites",
           deferredStatus: 415,
-        })) as typeof fetch,
+        })),
     });
 
     const error = await service

@@ -46,7 +46,7 @@ describe("fetchToolCapableModels", () => {
             },
           ],
         }),
-    }) as unknown as typeof fetch;
+    });
 
     const models = await fetchToolCapableModels();
     expect(models.map((m) => m.id)).toEqual(["a/tools", "z/tools"]);
@@ -71,7 +71,7 @@ describe("fetchToolCapableModels", () => {
         Promise.resolve({
           data: [{ id: "x/y", supported_parameters: ["tools"] }],
         }),
-    }) as unknown as typeof fetch;
+    });
     const models = await fetchToolCapableModels();
     expect(models).toEqual([
       {
@@ -89,19 +89,19 @@ describe("fetchToolCapableModels", () => {
   it("returns an empty list rather than throwing when the catalog is unreachable or malformed", async () => {
     globalThis.fetch = vi
       .fn()
-      .mockRejectedValue(new Error("offline")) as unknown as typeof fetch;
+      .mockRejectedValue(new Error("offline"));
     expect(await fetchToolCapableModels()).toEqual([]);
 
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: false,
       json: () => Promise.resolve({}),
-    }) as unknown as typeof fetch;
+    });
     expect(await fetchToolCapableModels()).toEqual([]);
 
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ nope: 1 }),
-    }) as unknown as typeof fetch;
+    });
     expect(await fetchToolCapableModels()).toEqual([]);
   });
 });

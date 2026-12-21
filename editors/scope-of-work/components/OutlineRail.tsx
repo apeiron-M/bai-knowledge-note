@@ -2,7 +2,6 @@ import { actions } from "document-models/scope-of-work";
 import { generateId } from "document-model/core";
 import {
   useCallback,
-  useEffect,
   useState,
   type ReactNode,
 } from "react";
@@ -61,7 +60,7 @@ export function OutlineRail({
       : undefined;
   // The list views show everything, so the rail shows everything too: every
   // roadmap branch for "roadmaps", every envelope that has a WBS for
-  // "projects". Joined to one string so the effect below depends on a value,
+  // "projects". Joined to one string so navigation depends on a value,
   // not on the arrays the render recreates.
   const revealKey =
     view.kind === "roadmaps"
@@ -74,14 +73,15 @@ export function OutlineRail({
   // current item is not immediately forced back open. Opening one roadmap or
   // envelope folds its siblings: the rail focuses on what the canvas shows,
   // so a person is never reading one roadmap beside five open ones.
-  useEffect(() => {
+  const target = JSON.stringify([view.kind, viewId, parentRoadmapId, activeProjectId, revealKey]);
+  const [previousTarget, setPreviousTarget] = useState<string | null>(null);
+  if (previousTarget !== target) {
+    setPreviousTarget(target);
     const patch: OpenMap = {};
     let focus: "rm:" | "pr:" | null = null;
     if (view.kind === "overview") {
       collapseBranches();
-      return;
-    }
-    if (view.kind === "roadmaps" || view.kind === "projects") {
+    } else if (view.kind === "roadmaps" || view.kind === "projects") {
       patch[view.kind] = true;
       for (const k of revealKey.split("|")) if (k) patch[k] = true;
     } else if (view.kind === "roadmap") {
@@ -97,9 +97,8 @@ export function OutlineRail({
       patch[`pr:${activeProjectId}`] = true;
       focus = "pr:";
     }
-    if (Object.keys(patch).length === 0) return;
     const fold = focus;
-    setOpen((s) => ({
+    if (Object.keys(patch).length) setOpen((s) => ({
       ...(fold
         ? Object.fromEntries(
             Object.entries(s).filter(([k]) => !k.startsWith(fold)),
@@ -107,7 +106,7 @@ export function OutlineRail({
         : s),
       ...patch,
     }));
-  }, [view.kind, viewId, parentRoadmapId, activeProjectId, revealKey, collapseBranches]);
+  }
 
   const addRoadmap = () => {
     const id = generateId();

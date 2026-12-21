@@ -19,7 +19,7 @@
  * never because the window lost focus — and registers with the shared ledger
  * so no more than a few are ever up at once (toast-lifetime.ts).
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Notice, NoticeLevel } from "../../shared/notify.js";
 import { presentDetail } from "../../shared/toast-copy.js";
 import { createDismissTimer, noticeLedger } from "../../shared/toast-lifetime.js";
@@ -85,7 +85,9 @@ function useNoticeLifetime(
   dismiss: (() => void) | undefined,
 ) {
   const dismissRef = useRef(dismiss);
-  dismissRef.current = dismiss;
+  useLayoutEffect(() => {
+    dismissRef.current = dismiss;
+  });
 
   useEffect(() => {
     if (!dismissRef.current) return;

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useDialogFocus } from "../../shared/use-dialog-focus.js";
 import {
   setSelectedNode,
   useSelectedDrive,
@@ -48,18 +49,24 @@ export function PasteTextDialog({ open, onClose }: PasteTextDialogProps) {
   const driveId = useSelectedDriveId();
   const [drive] = useSelectedDrive();
   const nodeIds = useRef<Set<string>>(new Set());
-  nodeIds.current = new Set(
-    ((drive?.state as { global?: { nodes?: { id: string }[] } } | undefined)?.global?.nodes ?? []).map((n) => n.id),
-  );
+  useLayoutEffect(() => {
+    nodeIds.current = new Set(
+      ((drive?.state as { global?: { nodes?: { id: string }[] } } | undefined)?.global?.nodes ?? []).map((n) => n.id),
+    );
+  });
 
-  useEffect(() => {
-    if (!open) return;
-    setTitle("");
-    setText("");
-    setBusy(false);
-    setError(null);
-    setTimeout(() => textRef.current?.focus(), 50);
-  }, [open]);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      setTitle("");
+      setText("");
+      setBusy(false);
+      setError(null);
+    }
+  }
+
+  useDialogFocus(open, textRef);
 
   useEffect(() => {
     if (!open) return;

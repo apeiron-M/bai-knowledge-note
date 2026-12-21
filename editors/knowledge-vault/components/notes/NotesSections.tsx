@@ -130,12 +130,7 @@ export function SourceSection({ source, ids, whole, env, disclosure, reviewing, 
   const fed = topicsFed(index, source.noteIds);
   const cross = none ? [] : crossSourceLinks(index, source);
   // The page's first section: its first list's first row is the tour's "Open a note".
-  let tour = env.tourSection === source.id;
-  const takeTour = () => {
-    const t = tour;
-    tour = false;
-    return t;
-  };
+  const tour = env.tourSection === source.id;
   const added = addedLine(source);
   const margin = (
     <>
@@ -203,7 +198,8 @@ export function SourceSection({ source, ids, whole, env, disclosure, reviewing, 
   let body: ReactNode;
   if (!whole) {
     const shown = narrowedShown(env, ids, `all:${source.id}`, disclosure);
-    body = source.parts.map((p) => {
+    const first = tour ? source.parts.findIndex((p) => p.noteIds.some((id) => shown.has(id))) : -1;
+    body = source.parts.map((p, i) => {
       const matched = p.noteIds.filter((id) => shown.has(id));
       if (!matched.length) return null;
       return (
@@ -213,7 +209,7 @@ export function SourceSection({ source, ids, whole, env, disclosure, reviewing, 
               {p.title} <small>{plural(matched.length, "note")}</small>
             </div>
           )}
-          <NoteRows ids={rankNotes(index, matched)} env={env} context="source" tour={takeTour()} />
+          <NoteRows ids={rankNotes(index, matched)} env={env} context="source" tour={i === first} />
         </div>
       );
     });
@@ -222,7 +218,7 @@ export function SourceSection({ source, ids, whole, env, disclosure, reviewing, 
     body = (
       <>
         <h3 className="vn-lbl">Its notes</h3>
-        <NoteRows ids={keyIdeas(index, source.noteIds, 4)} env={env} context="source" keyIdeas tour={takeTour()} />
+        <NoteRows ids={keyIdeas(index, source.noteIds, 4)} env={env} context="source" keyIdeas tour={tour} />
       </>
     );
   } else {
@@ -233,7 +229,7 @@ export function SourceSection({ source, ids, whole, env, disclosure, reviewing, 
     body = (
       <>
         <h3 className="vn-lbl">Key ideas {KEY_HINT}</h3>
-        <NoteRows ids={key} env={env} context="source" keyIdeas tour={takeTour()} />
+        <NoteRows ids={key} env={env} context="source" keyIdeas tour={tour} />
         <div className="vn-outline">
           {folds.length > 0 ? (
             <>
@@ -282,12 +278,7 @@ export function TopicSection({ group, ids, whole, env, disclosure }: { group: No
   const title = moc?.title ?? "Notes in no topic yet";
   const area = group.subtopics.length > 0;
   const from = sourcesOf(index, group.noteIds).filter((s) => s.source.id !== UNSOURCED);
-  let tour = env.tourSection === (moc?.id ?? "loose");
-  const takeTour = () => {
-    const t = tour;
-    tour = false;
-    return t;
-  };
+  const tour = env.tourSection === (moc?.id ?? "loose");
   const margin = (
     <>
       <p className="vn-kick">
@@ -330,6 +321,7 @@ export function TopicSection({ group, ids, whole, env, disclosure }: { group: No
     const allKey = `all:${moc?.id ?? "loose"}`;
     const shown = narrowedShown(env, ids, allKey, disclosure);
     const parts = area ? group.subtopics : [{ moc, noteIds: group.noteIds }];
+    const first = tour ? parts.findIndex((t) => t.noteIds.some((id) => shown.has(id))) : -1;
     body = parts.map((t, i) => {
       const matched = t.noteIds.filter((id) => shown.has(id));
       if (!matched.length) return null;
@@ -341,7 +333,7 @@ export function TopicSection({ group, ids, whole, env, disclosure }: { group: No
               {highlight(t.moc.title, env.words)} <small>{plural(matched.length, "note")}</small>
             </div>
           )}
-          <NoteRows ids={rankNotes(index, matched)} env={env} context="topic" tour={takeTour()} />
+          <NoteRows ids={rankNotes(index, matched)} env={env} context="topic" tour={i === first} />
         </div>
       );
     });
@@ -349,14 +341,14 @@ export function TopicSection({ group, ids, whole, env, disclosure }: { group: No
     if (area) {
       const inTopics = new Set(group.subtopics.flatMap((t) => t.noteIds));
       const own = group.noteIds.filter((id) => shown.has(id) && !inTopics.has(id));
-      if (own.length) body = [body, <NoteRows key="own" ids={rankNotes(index, own)} env={env} context="area" tour={takeTour()} />];
+      if (own.length) body = [body, <NoteRows key="own" ids={rankNotes(index, own)} env={env} context="area" tour={tour && first === -1} />];
     }
     body = [body, <ShowAll key="all" total={ids.length} id={allKey} disclosure={disclosure} />];
   } else if (area) {
     body = (
       <>
         <h3 className="vn-lbl">Key ideas {KEY_HINT}</h3>
-        <NoteRows ids={keyIdeas(index, group.noteIds)} env={env} context="area" keyIdeas tour={takeTour()} />
+        <NoteRows ids={keyIdeas(index, group.noteIds)} env={env} context="area" keyIdeas tour={tour} />
         <div className="vn-outline">
           <div className="vn-olhead">
             <h3 className="vn-lbl">All {plural(group.noteIds.length, "note")}, topic by topic</h3>
@@ -383,7 +375,7 @@ export function TopicSection({ group, ids, whole, env, disclosure }: { group: No
     body = (
       <>
         <h3 className="vn-lbl">{rest.length ? <>Key ideas {KEY_HINT}</> : "Its notes"}</h3>
-        <NoteRows ids={key} env={env} context="topic" keyIdeas tour={takeTour()} />
+        <NoteRows ids={key} env={env} context="topic" keyIdeas tour={tour} />
         {rest.length > 0 && (
           <div className="vn-outline">
             <ul className="vn-ol">

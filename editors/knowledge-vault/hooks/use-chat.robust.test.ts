@@ -62,7 +62,7 @@ describe("a model that writes its tool call as broken markup", () => {
     const r = await runAgentLoop({
       ...base,
       messages: [{ role: "user", content: "What is the vault about?" }],
-      deps: { streamChat, executeTool } as never,
+      deps: { streamChat, executeTool },
     });
     expect(executeTool.mock.calls[0][0]).toBe("search_vault");
     expect(executeTool.mock.calls[0][1]).toEqual({
@@ -94,7 +94,7 @@ describe("a model that writes its tool call as broken markup", () => {
       deps: {
         streamChat,
         executeTool: vi.fn().mockResolvedValue(note("n1")),
-      } as never,
+      },
     });
     expect(r.text).toBe("It is about AI research [[n1]].");
   });
@@ -113,7 +113,7 @@ describe("an empty final answer", () => {
       deps: {
         streamChat,
         executeTool: vi.fn().mockResolvedValue(note("n1")),
-      } as never,
+      },
     });
     expect(r.text).toBe("It is about AI research [[n1]].");
     const retry = sentOf(streamChat.mock.calls[2]);
@@ -135,7 +135,7 @@ describe("an empty final answer", () => {
       deps: {
         streamChat,
         executeTool: vi.fn().mockResolvedValue(note("n1")),
-      } as never,
+      },
     });
     expect(r.text).toBe(EMPTY_ANSWER_NOTE);
     expect(streamChat.mock.calls.length).toBeLessThanOrEqual(5);
@@ -153,7 +153,7 @@ describe("an empty final answer", () => {
       deps: {
         streamChat,
         executeTool: vi.fn().mockResolvedValue(note("n1")),
-      } as never,
+      },
     });
     expect(r.text).not.toContain("<");
     expect(r.text.trim()).not.toBe("");
@@ -168,7 +168,7 @@ describe("a request that is too big however it is shortened", () => {
     const r = await runAgentLoop({
       ...base,
       messages: [{ role: "user", content: huge }],
-      deps: { streamChat, executeTool: vi.fn() } as never,
+      deps: { streamChat, executeTool: vi.fn() },
     });
     expect(r.trail.filter((e) => e.summary.includes("shortened"))).toEqual([]);
   });
@@ -186,7 +186,7 @@ describe("a request that is too big however it is shortened", () => {
         ...base,
         messages: [{ role: "user", content: "q" }],
         onTrail,
-        deps: { streamChat, executeTool: vi.fn() } as never,
+        deps: { streamChat, executeTool: vi.fn() },
       }),
     ).rejects.toBe(full);
     expect(streamChat).toHaveBeenCalledTimes(1);

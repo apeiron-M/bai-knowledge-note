@@ -103,7 +103,7 @@ export function createIngestSourcesBatchRoute(deps: HttpRouteDeps) {
         if (typeof item !== "object" || item === null || Array.isArray(item)) {
           throw new HttpError(400, "BAD_REQUEST", `sources[${index}] must be an object`);
         }
-        rejectUnknownFields(item as Record<string, unknown>, [...SOURCE_FIELDS, "actions"]);
+        rejectUnknownFields(item, [...SOURCE_FIELDS, "actions"]);
         if (item.actions !== undefined && !Array.isArray(item.actions)) {
           throw new HttpError(400, "BAD_REQUEST", `${at}actions must be an array`);
         }

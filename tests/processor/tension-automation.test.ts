@@ -318,7 +318,7 @@ describe("through the processor", () => {
           input: { sourceId: source, targetId: target, relationshipType: type } },
       },
       context: { documentId: source, documentType: "bai/knowledge-note", scope: "document", branch: "main", ordinal: index },
-    } as unknown as OperationWithContext;
+    };
   }
 
   it("a CONTRADICTS relationship opens a tension; RELATES_TO does not", async () => {

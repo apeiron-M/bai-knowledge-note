@@ -122,7 +122,9 @@ export function NoteList({
 
   // Keep the place for when the page comes back (a note closed, a place revisited).
   const place = useRef({ query, review, kind, order, batches, open: [...open], peek, scrollTop: remembered?.scrollTop ?? 0 });
-  place.current = { ...place.current, query, review, kind, order, batches, open: [...open], peek };
+  useLayoutEffect(() => {
+    place.current = { ...place.current, query, review, kind, order, batches, open: [...open], peek };
+  });
   useEffect(() => {
     const scroller = scrollParent(root.current);
     // Once the page is off, the container scrolls for whatever replaced it: not ours to keep.

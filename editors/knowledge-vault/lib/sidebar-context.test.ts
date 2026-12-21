@@ -6,18 +6,18 @@ import { buildSidebarContext, sourceTitleMap, type SidebarContextInput } from ".
 import type { Contradiction } from "./contradictions.js";
 
 function file(id: string, name: string, documentType: string, parentFolder: string | null = null): Node {
-  return { kind: "file", id, name, documentType, parentFolder } as unknown as Node;
+  return { kind: "file", id, name, documentType, parentFolder };
 }
 
 function folder(id: string, name: string, parentFolder: string | null = null): Node {
-  return { kind: "folder", id, name, parentFolder } as unknown as Node;
+  return { kind: "folder", id, name, parentFolder };
 }
 
 function note(id: string, title: string, links: KnowledgeNoteInfo["links"] = []): KnowledgeNoteInfo {
   return {
     id, name: id, title, noteType: "CONCEPT", status: "CANONICAL", description: null,
     topics: [], links, provenance: null,
-  } as unknown as KnowledgeNoteInfo;
+  };
 }
 
 function moc(id: string, title: string, tier: MocInfo["tier"], noteCount = 0): MocInfo {

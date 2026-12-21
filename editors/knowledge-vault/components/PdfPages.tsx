@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentLoadingTask } from "pdfjs-dist";
 
 /** Pages drawn at once; a longer document says how many more there are (Download has them all). */
@@ -14,12 +14,14 @@ type Status = { kind: "loading" } | { kind: "ready"; pages: number; shown: numbe
  */
 export function PdfPages({ url, name }: { url: string; name: string }) {
   const box = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState<Status>({ kind: "loading" });
+  const request = useMemo(() => ({ url, name }), [url, name]);
+  const [answer, setAnswer] = useState<{ request: typeof request; status: Status }>();
+  const status: Status = answer?.request === request ? answer.status : { kind: "loading" };
 
   useEffect(() => {
     let cancelled = false;
     let task: PDFDocumentLoadingTask | undefined;
-    setStatus({ kind: "loading" });
+    const setStatus = (status: Status) => setAnswer({ request, status });
     void (async () => {
       const pdfjs = await import("pdfjs-dist");
       if (!(globalThis as { pdfjsWorker?: unknown }).pdfjsWorker) await import("pdfjs-dist/build/pdf.worker.min.mjs");
@@ -55,7 +57,7 @@ export function PdfPages({ url, name }: { url: string; name: string }) {
       cancelled = true;
       void task?.destroy();
     };
-  }, [url, name]);
+  }, [url, name, request]);
 
   return (
     <div className="w-full rounded" style={{ height: "70vh", overflow: "auto", padding: 12, background: "var(--bai-surface-2, rgba(0,0,0,0.25))" }}>

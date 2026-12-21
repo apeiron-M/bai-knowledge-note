@@ -37,7 +37,7 @@ function deps(
         // verification — so `after` applies from the third read on.
         state: { global: { nodes: after && ++reads >= 3 ? after : nodes } },
       })) as never,
-    } as never),
+    }),
     resolveCanonicalDocumentId: vi.fn(async (id: string) => id) as never,
     authorization: {
       canRead: vi.fn(async () => true),

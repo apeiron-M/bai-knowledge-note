@@ -18,17 +18,17 @@ import { FileIcon, XIcon } from "./intake-icons.js";
 import { ReadingTrack, SectionStrip } from "./SectionStrip.js";
 
 /**
- * Re-render once a second while `active`, so a reading row's time moves. The
+ * Re-render once a second while converting, so a reading row's time moves. The
  * row ticks itself: the batch lives outside React and only changes when
  * something happens.
  */
-function useSecondTick(active: boolean) {
-  const [, setTick] = useState(0);
+function Elapsed({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    if (!active) return;
-    const id = setInterval(() => setTick((t) => t + 1), 1000);
+    const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, [active]);
+  }, []);
+  return <span className="ik-time">{formatElapsed(now - startedAt)}</span>;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) =>
@@ -77,7 +77,6 @@ export function FileRow({
   /** Read and add a file the vault already holds, as a second copy. */
   onAddAgain?: () => void;
 }) {
-  useSecondTick(file.state === "converting");
 
   // The moment a file becomes ready its bar splits into sections — only when
   // that change happens in front of the person, not every time a row mounts.
@@ -333,9 +332,7 @@ export function FileRow({
     visual = <ReadingTrack bar={progressBar(file.progress)} label={label} />;
     caption = <span className="ik-cap">{label}</span>;
     actions = file.startedAt ? (
-      <span className="ik-time">
-        {formatElapsed(Date.now() - file.startedAt)}
-      </span>
+      <Elapsed key={file.startedAt} startedAt={file.startedAt} />
     ) : null;
     removeTitle = "Stop reading it and remove it";
   } else {

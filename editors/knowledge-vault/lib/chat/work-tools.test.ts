@@ -51,7 +51,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("work_operations", () => {
   it("lists every operation the chat may propose, read from the models, without touching the vault", async () => {
-    globalThis.fetch = vi.fn() as unknown as typeof fetch;
+    globalThis.fetch = vi.fn();
     const r = await executeTool("work_operations", {}, CTX);
     expect(r.ok).toBe(true);
     if (!r.ok) return;

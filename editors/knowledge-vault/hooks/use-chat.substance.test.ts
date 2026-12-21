@@ -104,7 +104,7 @@ describe("the chat reads for the model", () => {
   it("sends it back once more only while it still points, and never a third time", async () => {
     const streamChat = vi.fn().mockResolvedValue(answer(READING_LIST));
     const executeTool = vi.fn().mockResolvedValue({ ok: true, summary: "read", data: { notes: [] } });
-    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "Where should I start?" }], deps: { streamChat, executeTool } as never });
+    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "Where should I start?" }], deps: { streamChat, executeTool } });
     expect(r.trail.filter((e) => e.tool === "compat" && /pointed/.test(e.summary))).toHaveLength(2);
     expect(streamChat).toHaveBeenCalledTimes(3);
     expect(r.text).toBe(READING_LIST);
@@ -112,7 +112,7 @@ describe("the chat reads for the model", () => {
 
   it("leaves a list alone when the person asked for one", async () => {
     const streamChat = vi.fn().mockResolvedValue(answer(READING_LIST));
-    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "Which notes should I read first?" }], deps: { streamChat, executeTool: vi.fn() } as never });
+    const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "Which notes should I read first?" }], deps: { streamChat, executeTool: vi.fn() } });
     expect(streamChat).toHaveBeenCalledTimes(1);
     expect(r.text).toBe(READING_LIST);
   });
@@ -126,7 +126,7 @@ describe("the chat reads for the model", () => {
       ...base,
       messages: [{ role: "user", content: "Make that a plan" }],
       priorCitations: [{ documentId: "n11", title: "Inference strategy is part of competitive AI product design", documentType: "bai/knowledge-note" }],
-      deps: { streamChat, executeTool: vi.fn() } as never,
+      deps: { streamChat, executeTool: vi.fn() },
     });
     expect(r.text).toBe("Step one: serving strategy is a product decision [[n11]].");
     const nudge = (streamChat.mock.calls[1][0] as { messages: ChatMessage[] }).messages.at(-1)!;

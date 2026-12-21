@@ -13,7 +13,7 @@
  * a supreme admin from the ADMINS env var holds no grant rows at all and would
  * be misclassified by any local check.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSelectedDriveId } from "@powerhousedao/reactor-browser";
 import { useVaultIdentity } from "../../../shared/use-vault-identity.js";
 import { VaultLoader } from "../../../shared/vault-loader.js";
@@ -55,7 +55,11 @@ export function AccessView() {
   const { address, ensName } = useVaultIdentity();
 
   const [tab, setTab] = useState<Tab>("exposure");
-  const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const request = useMemo(() => ({ driveId, attempt }), [driveId, attempt]);
+  const [completed, setCompleted] = useState<typeof request>();
+  const loading = completed !== request;
+  const refresh = () => setAttempt((n) => n + 1);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [protection, setProtection] = useState<Protection | null>(null);
   const [grants, setGrants] = useState<Grant[]>([]);
@@ -78,12 +82,7 @@ export function AccessView() {
 
   useEffect(() => {
     if (!driveId || nodes.length === 0) return;
-    const cached = cachedScan(driveId);
-    if (cached) {
-      setScan(cached);
-      if (cached.missingIds.length > 0) setDeletedIds(new Set(cached.missingIds));
-      return;
-    }
+    if (cachedScan(driveId)) return;
     let live = true;
     // One server-side query first. Only fall back to asking per document when
     // the subgraph is unavailable — an older deployment, or authorization
@@ -111,33 +110,40 @@ export function AccessView() {
     };
   }, [driveId, nodes]);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
     if (!driveId) return;
-    setLoading(true);
-
-    // `documentAccess` is the admin test: it is ADMIN-gated server-side, so a
-    // refusal is the answer rather than an error.
-    const access = await documentAccess(driveId);
-    const admin = access.data !== undefined;
-    setIsAdmin(admin);
-    setGrants(access.data?.documentAccess.permissions ?? []);
-
-    if (admin) {
-      const [prot, tree, ops] = await Promise.all([
+    let live = true;
+    // documentAccess is ADMIN-gated. A refusal answers the admin check.
+    void documentAccess(driveId).then((access) => {
+      if (!live) return;
+      const admin = access.data !== undefined;
+      setIsAdmin(admin);
+      setGrants(access.data?.documentAccess.permissions ?? []);
+      if (!admin) {
+        setCompleted(request);
+        return;
+      }
+      void Promise.all([
         documentProtection(driveId),
         driveNodes(driveId),
         operationTypes(),
-      ]);
-      setProtection(prot.data?.documentProtection ?? null);
-      setNodes(tree.data ?? []);
-      setOpsByModel(ops);
-    }
-    setLoading(false);
-  }, [driveId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+      ]).then(([prot, tree, ops]) => {
+        if (!live) return;
+        const cached = tree.data?.length ? cachedScan(driveId) : undefined;
+        if (cached) {
+          setScan(cached);
+          if (cached.missingIds.length > 0) setDeletedIds(new Set(cached.missingIds));
+        }
+        setProtection(prot.data?.documentProtection ?? null);
+        setNodes(tree.data ?? []);
+        setOpsByModel(ops);
+        setCompleted(request);
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [driveId, request]);
 
   if (!driveId) {
     return <p className="p-6 text-sm opacity-70">No drive selected.</p>;
@@ -251,7 +257,7 @@ export function AccessView() {
     const res = await fn();
     setBusy(false);
     setNotice(res.error ?? success);
-    await load();
+    refresh();
   }
 
   return (
@@ -267,7 +273,7 @@ export function AccessView() {
           {address ? <AddressChip address={address} you /> : null}
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={() => refresh()}
             disabled={loading}
             className="rounded-md border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-40"
             style={{
@@ -352,7 +358,7 @@ export function AccessView() {
             nodes={liveNodes}
             operationTypesByModel={opsByModel}
             onChanged={() => {
-              void load();
+              refresh();
               void reloadMap();
             }}
           />

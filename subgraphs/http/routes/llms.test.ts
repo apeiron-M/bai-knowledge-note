@@ -96,7 +96,7 @@ describe("llms routes", () => {
     vi.stubEnv("KNOWLEDGE_VAULT_OPEN_MODE", "1");
     vi.stubEnv("KNOWLEDGE_VAULT_OPEN_MODE_ADDRESS", "did:key:z6MkEngine");
     try {
-      const open = { ...ctx(false), authEnabled: false } as unknown as RouteContext;
+      const open = { ...ctx(false), authEnabled: false };
       const res = await createLlmsRoute(deps(), true)(new Request("http://h/llms-full.txt?drive=d"), open);
       expect(res.status).toBe(200);
       expect(await res.text()).toContain("A claim"); // the full index renders the notes, as it does for a signed-in reader

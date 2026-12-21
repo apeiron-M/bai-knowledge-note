@@ -187,7 +187,7 @@ describe("keeping the vault healthy: Reweave takes what the health report flags"
     let prompt = "";
     const spy = (async (url: string, init: { body?: string }) => {
       if (String(url).endsWith("/chat/completions")) prompt = String((JSON.parse(init.body ?? "{}") as { messages: { content: string }[] }).messages[1].content);
-      return m.fetchImpl(url, init as never);
+      return m.fetchImpl(url, init);
     }) as unknown as typeof fetch;
     const llm = new LlmClient({ baseUrl: "https://llm.test/v1", apiKey: "k" }, spy);
     const out = await proposeLinksStage(llm, "m", [{ id: "n1", title: "Capital is not the constraint", description: "d", status: null }], { n1: [{ id: "x1", title: "Budgets follow capital", description: "dx", status: null, similarity: 0.9 }] }, spy, { inbound: new Set(["n1"]) });

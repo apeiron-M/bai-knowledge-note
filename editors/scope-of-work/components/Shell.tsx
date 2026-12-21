@@ -157,14 +157,14 @@ export function Shell({
   // then forgotten. `state` is replaced wholesale per revision, so this runs
   // exactly when there is something new to look at.
   const [pendingLocate, setPendingLocate] = useState(initial.pendingLocate);
-  useEffect(() => {
-    if (!pendingLocate) return;
-    const found = locate(state, pendingLocate);
-    if (!found) return;
+  const found = useMemo(() => pendingLocate && locate(state, pendingLocate), [state, pendingLocate]);
+  if (found) {
     setPendingLocate(null);
     setView(found.view);
     setSelected(found.selected);
-  }, [pendingLocate, state]);
+  } else if (selected && !state.deliverables.some((d) => d.id === selected)) {
+    setSelected(null);
+  }
   const [inspectorLayout, setInspectorLayout] =
     useState<InspectorLayout>(readInspectorLayout);
   const [railOpen, setRailOpen] = useState(readRailOpen);
@@ -238,12 +238,6 @@ export function Shell({
       .find((op) => op.error !== undefined && op.error !== "");
     if (failed?.error) setError(failed.error);
   }, [ops]);
-
-  // the inspected deliverable may have been removed
-  useEffect(() => {
-    if (selected && !state.deliverables.some((d) => d.id === selected))
-      setSelected(null);
-  }, [selected, state.deliverables]);
 
   // the inspector behaves like a drawer: a click anywhere outside it closes it.
   // We listen on `click`, not `pointerdown`, so the layout does not shift between press

@@ -650,7 +650,7 @@ export class GlRenderer implements GraphRenderer {
           toGlsl300(EDGE_FRAGMENT, "fragment"),
           edgeAttribs,
         );
-        posTexture = gl2.createTexture() as WebGLTexture | null;
+        posTexture = gl2.createTexture();
         if (posTexture) {
           gl2.bindTexture(gl2.TEXTURE_2D, posTexture);
           // Float textures are not filterable everywhere; texelFetch needs none.

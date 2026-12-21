@@ -84,13 +84,13 @@ export function getDb(
   subgraph: GraphSubgraph,
   driveId: string,
 ): NamespacedReadDb {
-  const relationalDb = subgraph.relationalDb as unknown as IRelationalDb;
+  const relationalDb = subgraph.relationalDb;
   const namespace = GraphIndexerProcessor.getNamespace(driveId);
-  let perDb = dbHandles.get(relationalDb as unknown as object);
+  let perDb = dbHandles.get(relationalDb);
   if (!perDb) {
     perDb = new Map();
-    dbHandles.set(relationalDb as unknown as object, perDb);
-    cachedRelationalDbs.add(relationalDb as unknown as object);
+    dbHandles.set(relationalDb, perDb);
+    cachedRelationalDbs.add(relationalDb);
   }
   const existing = perDb.get(namespace);
   if (existing) return existing;

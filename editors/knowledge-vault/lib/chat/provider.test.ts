@@ -120,7 +120,7 @@ describe("saved providers", () => {
   });
 
   it("drops a stale active pointer and empty optional fields", () => {
-    writeSavedProviders({ active: "connect", openrouter: null, custom: { baseUrl: "http://x/v1", apiKey: "", model: "", extraBody: null } as never, connect: false });
+    writeSavedProviders({ active: "connect", openrouter: null, custom: { baseUrl: "http://x/v1", apiKey: "", model: "", extraBody: null }, connect: false });
     const s = readSavedProviders();
     expect(s.active).toBeNull();
     expect(s.custom).toEqual({ baseUrl: "http://x/v1", apiKey: null, model: null, extraBody: null });
@@ -145,7 +145,7 @@ describe("fetchEndpointModels", () => {
       ok: status >= 200 && status < 300,
       status,
       json: () => Promise.resolve(body),
-    }) as unknown as typeof fetch;
+    });
   };
 
   it("reads the OpenAI `data` shape, sorted by name, sending the endpoint's headers", async () => {

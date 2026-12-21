@@ -102,7 +102,7 @@ describe("executeWrite", () => {
             },
           ],
         })) as never,
-      } as never),
+      }),
     });
     const result = await executeWrite(d, {
       documentId: "doc",
@@ -170,7 +170,7 @@ describe("executeWrite", () => {
     const d = deps({
       reactorClient: createFakeReactorClient({
         getOperations: getOperations as never,
-      } as never),
+      }),
     });
     const result = await executeWrite(d, {
       documentId: "doc",
@@ -192,7 +192,7 @@ describe("executeWrite", () => {
       documentId: "doc",
       document: sourceDocument,
       actions: [validAction],
-      ctx: { ...ctx, signal: AbortSignal.abort() } as unknown as RouteContext,
+      ctx: { ...ctx, signal: AbortSignal.abort() },
       wait: true,
     });
     expect((executeAsync.mock.calls[0] as unknown[])[3]).toBeUndefined();
@@ -402,7 +402,7 @@ describe("executeWrite in open mode", () => {
           context: { signer: { user: { address: "0xagent" } } },
         },
       ],
-      ctx: { ...ctx, user: undefined, authEnabled: false } as unknown as RouteContext,
+      ctx: { ...ctx, user: undefined, authEnabled: false },
       wait: false,
     });
     expect(result.jobId).toBe("job-1");
@@ -419,7 +419,7 @@ describe("executeWrite in open mode", () => {
         documentId: "doc",
         document: sourceDocument,
         actions: [{ ...validAction, context: { signer: { user: { address: "0xother" } } } }],
-        ctx: { ...ctx, authEnabled: false } as unknown as RouteContext,
+        ctx: { ...ctx, authEnabled: false },
         wait: true,
       }),
     ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });

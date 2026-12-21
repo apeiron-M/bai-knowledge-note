@@ -188,7 +188,7 @@ async function sizeOf(response: Response): Promise<number> {
 /** Begin recording. Idempotent; returns the active recorder. */
 export function startRequestMetrics(scope: {
   fetch: typeof fetch;
-} = globalThis as unknown as { fetch: typeof fetch }): Recorder {
+} = globalThis): Recorder {
   if (installed) return installed.recorder;
   const recorder = createRecorder();
   // Keep the original REFERENCE for restore, and a bound copy for calling:

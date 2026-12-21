@@ -57,7 +57,7 @@ export async function startVaultServer(options: VaultServerOptions = {}): Promis
       canWrite: async () => true,
       canMutate: async () => true,
       isSupremeAdmin: () => false,
-    } as never,
+    },
     now: () => new Date("2026-09-28T12:00:00Z"),
     uuid: () => "uuid",
   };
@@ -68,8 +68,8 @@ export async function startVaultServer(options: VaultServerOptions = {}): Promis
         { node: { documentId: "n1", title: "Sync works by channels", description: "How", status: "CANONICAL", noteType: "concept", content: "body" }, similarity: 0.91 },
         { node: { documentId: "m1", title: "Sync MoC", status: "MOC", noteType: "MOC (TOPIC)" }, similarity: 0.84 },
         { node: { documentId: "n2", title: "Weak match" }, similarity: 0.31 },
-      ]).map((h) => ({ ...h, score: h.similarity, matchedBy: ["semantic"] })) as never,
-    neighbourhood: async () => ({ related: [], byHit: {}, linksByHit: {}, links: [], totalRelated: 0, truncated: false }) as never,
+      ]).map((h) => ({ ...h, score: h.similarity, matchedBy: ["semantic"] })),
+    neighbourhood: async () => ({ related: [], byHit: {}, linksByHit: {}, links: [], totalRelated: 0, truncated: false }),
   };
   const routes: Record<string, (request: Request, ctx: RouteContext) => Promise<Response> | Response> = {
     ping: (_r, ctx) => Response.json({ ok: true, subgraph: "http", user: ctx.user?.address ?? null }),

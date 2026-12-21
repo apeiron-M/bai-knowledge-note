@@ -155,7 +155,7 @@ async function findVaultDrive(client: IReactorClient, driveId?: string): Promise
   }
   const drives = await client.find({ type: "powerhouse/document-drive" });
   const vault = drives.results.find(
-    (d) => (d.header.meta as { preferredEditor?: string } | undefined)?.preferredEditor === VAULT_APP_ID,
+    (d) => d.header.meta?.preferredEditor === VAULT_APP_ID,
   );
   return vault?.header.id;
 }
@@ -224,8 +224,8 @@ export async function bootBrowserVault(options: BootOptions): Promise<BootedVaul
 
   ensurePHEventHandlers();
   setVetraPackageManager(new StaticPackageManager([vaultLibrary]));
-  setReactorClient(client as never);
-  setDocumentCache(new DocumentCache(client as never));
+  setReactorClient(client);
+  setDocumentCache(new DocumentCache(client));
   const publishDrive = async () => {
     const drive = await client.get<DocumentDriveDocument>(vaultDriveId);
     setDrives([drive]);

@@ -3,6 +3,8 @@
  * accepted from the state where the button shows, and a refusal comes back with words the reader gets.
  * The editor is rendered in each state to check which buttons it offers.
  */
+import "../shared/test/browser-globals.js";
+import { pendingTensionClose, requestTensionClose, clearTensionClose } from "../shared/tension-intent.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type * as TensionModel from "document-models/tension";
@@ -72,6 +74,17 @@ describe("tension editor writes", () => {
 });
 
 describe("tension editor screen", () => {
+  it("opens on a requested closing form without consuming it during render", () => {
+    const doc = open();
+    holder.doc = doc;
+    requestTensionClose(doc.header.id, "dissolve");
+    try {
+      expect(renderToStaticMarkup(<Editor />)).toContain("The conflict only looked real because");
+      expect(pendingTensionClose(doc.header.id)).toBe("dissolve");
+    } finally {
+      clearTensionClose();
+    }
+  });
   it("an open contradiction offers Resolve and Dissolve, and links the notes its description quotes", () => {
     holder.doc = open();
     const html = renderToStaticMarkup(<Editor />);

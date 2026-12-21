@@ -18,7 +18,7 @@ function mockGql(data: unknown) {
   globalThis.fetch = vi.fn().mockResolvedValue({
     ok: true,
     json: () => Promise.resolve({ data }),
-  }) as unknown as typeof fetch;
+  });
 }
 // Drive membership and resolved names are cached across calls by design;
 // between tests they must not be, or the first test to look decides what the
@@ -33,7 +33,7 @@ function mockGqlSequence(...payloads: unknown[]) {
   for (const p of payloads) {
     fn.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(p) });
   }
-  globalThis.fetch = fn as unknown as typeof fetch;
+  globalThis.fetch = fn;
 }
 /**
  * The drive's own file list — what `driveMembers` reads to decide whether a
@@ -133,7 +133,7 @@ describe("VAULT_TOOLS", () => {
 
 describe("executeTool", () => {
   it("rejects an unknown tool instead of guessing", async () => {
-    globalThis.fetch = vi.fn() as unknown as typeof fetch;
+    globalThis.fetch = vi.fn();
     const r = await executeTool("delete_everything", {}, CTX);
     expect(r.ok).toBe(false);
     expect(globalThis.fetch).not.toHaveBeenCalled();
@@ -371,7 +371,7 @@ describe("executeTool", () => {
     await executeTool("search_vault", { query: "x", limit: 500 }, CTX);
     expect(requestAt(0).body.variables.limit).toBe(20);
 
-    globalThis.fetch = vi.fn() as unknown as typeof fetch;
+    globalThis.fetch = vi.fn();
     expect((await executeTool("search_vault", { query: "   " }, CTX)).ok).toBe(
       false,
     );
@@ -542,7 +542,7 @@ describe("executeTool", () => {
     // and whether it had more, is the honest answer.
     if (r.ok) expect(r.data).toMatchObject({ total: 1, more: false });
 
-    globalThis.fetch = vi.fn() as unknown as typeof fetch;
+    globalThis.fetch = vi.fn();
     expect(
       (await executeTool("list_documents", { documentType: "evil/type" }, CTX))
         .ok,
@@ -660,7 +660,7 @@ describe("executeTool", () => {
       ok: false,
       status: 502,
       json: () => Promise.resolve({}),
-    }) as unknown as typeof fetch;
+    });
     const r = await executeTool("read_document", { documentId: "x" }, CTX);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/502/);
@@ -670,7 +670,7 @@ describe("executeTool", () => {
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ errors: [{ message: "boom" }] }),
-    }) as unknown as typeof fetch;
+    });
     const r = await executeTool("vault_stats", {}, CTX);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain("boom");
@@ -1218,7 +1218,7 @@ describe("search_web / read_url", () => {
         Promise.resolve(
           `Markdown Content:\n## [Alan Turing - Wikipedia](${ddg("https://en.wikipedia.org/wiki/Alan_Turing")})\n\n[English mathematician.](${ddg("https://en.wikipedia.org/wiki/Alan_Turing")})`,
         ),
-    }) as unknown as typeof fetch;
+    });
     const r = await executeTool("search_web", { query: "alan turing", limit: 3 }, CTX);
     expect(r.ok).toBe(true);
     if (!r.ok) throw new Error(r.error);
@@ -1230,7 +1230,7 @@ describe("search_web / read_url", () => {
   });
 
   it("reads a page and reports a failure in the model's terms", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, text: () => Promise.resolve(READER) }) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, text: () => Promise.resolve(READER) });
     const r = await executeTool("read_url", { url: "https://example.com" }, CTX);
     if (!r.ok) throw new Error(r.error);
     expect(r.summary).toBe('read "Example Domain"');
@@ -1250,7 +1250,7 @@ describe("search_web / read_url", () => {
       ok: true,
       status: 200,
       json: () => Promise.resolve({ answer: "a", results: [{ title: "t", url: "https://x.example", content: "c" }] }),
-    }) as unknown as typeof fetch;
+    });
     const r = await executeTool("search_web", { query: "q" }, CTX);
     if (!r.ok) throw new Error(r.error);
     expect((r.data as { via: string }).via).toBe("tavily");
@@ -1264,7 +1264,7 @@ describe("read_url surfaces a useless page in the trail", () => {
       ok: true,
       status: 200,
       text: () => Promise.resolve("Title: t\n\nMarkdown Content:\n## 404\n\n## This page could not be found."),
-    }) as unknown as typeof fetch;
+    });
     const r = await executeTool("read_url", { url: "https://example.com/gone" }, { driveId: "d1" });
     expect(r.ok).toBe(true);
     if (!r.ok) throw new Error(r.error);
@@ -1281,7 +1281,7 @@ describe("ens_lookup", () => {
       ok: true,
       status: 200,
       json: () => Promise.resolve({ address: ADDRESS, ens: "liberuum.eth", ens_primary: "liberuum.eth" }),
-    }) as unknown as typeof fetch;
+    });
     const r = await executeTool("ens_lookup", { query: ADDRESS }, { driveId: "d1" });
     expect(r.ok).toBe(true);
     if (!r.ok) throw new Error(r.error);
@@ -1294,7 +1294,7 @@ describe("ens_lookup", () => {
       ok: false,
       status: 404,
       json: () => Promise.resolve({ error: true, message: "Unable to resolve 0x…dead because it's not registered. Register at app.ens.domains" }),
-    }) as unknown as typeof fetch;
+    });
     const r = await executeTool("ens_lookup", { query: "0x000000000000000000000000000000000000dEaD" }, { driveId: "d1" });
     if (!r.ok) throw new Error(r.error);
     expect(r.summary).toMatch(/has no ENS name — Unable to resolve/);
@@ -1380,7 +1380,7 @@ describe("tool name aliases", () => {
       ok: true,
       status: 200,
       text: () => Promise.resolve("Title: Example\n\nMarkdown Content:\n" + "Real page text about a subject. ".repeat(10)),
-    }) as unknown as typeof fetch;
+    });
     // A proxy that injects its own web tools calls them web_search / web_fetch.
     const fetched = await executeTool("web_fetch", { url: "https://example.com" }, { driveId: "d1" });
     expect(fetched.ok).toBe(true);
@@ -1433,7 +1433,7 @@ describe("a deleted document is not the vault's", () => {
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ errors: [{ message: "reactor unavailable" }] }),
-    }) as unknown as typeof fetch;
+    });
     const r = await executeTool("list_projects", {}, CTX);
     expect(r.ok).toBe(false);
     if (r.ok) return;

@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect, useRef, memo } from "react";
+import { useDialogFocus } from "../../shared/use-dialog-focus.js";
 import { setSelectedNode } from "@powerhousedao/reactor-browser";
 import { generateId } from "document-model/core";
 import { useKnowledgeNotes } from "../hooks/use-knowledge-notes.js";
@@ -187,18 +188,21 @@ function NewProjectDialog({
   onClose: () => void;
 }) {
   const [name, setName] = useState("");
-  const [scopeId, setScopeId] = useState("");
+  const [scopeId, setScopeId] = useState(open ? scopes[0]?.id ?? "" : "");
   const [loading, setLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  const [previous, setPrevious] = useState({ open, scopes });
+  if (previous.open !== open || previous.scopes !== scopes) {
+    setPrevious({ open, scopes });
     if (open) {
       setName("");
       setLoading(false);
       setScopeId(scopes[0]?.id ?? "");
-      setTimeout(() => inputRef.current?.focus(), 50);
     }
-  }, [open, scopes]);
+  }
+
+  useDialogFocus(open, inputRef, scopes);
 
   useEffect(() => {
     if (!open) return;

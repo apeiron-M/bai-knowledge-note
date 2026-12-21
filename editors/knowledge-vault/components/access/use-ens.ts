@@ -77,11 +77,13 @@ export function useEnsName(address: string | undefined): string | null {
     address ? (cache.get(address.toLowerCase()) ?? null) : null,
   );
 
+  const [previous, setPrevious] = useState(address);
+  if (previous !== address) {
+    setPrevious(address);
+    if (!address) setName(null);
+  }
   useEffect(() => {
-    if (!address) {
-      setName(null);
-      return;
-    }
+    if (!address) return;
     let live = true;
     void resolveEns(address).then((n) => {
       if (live) setName(n);

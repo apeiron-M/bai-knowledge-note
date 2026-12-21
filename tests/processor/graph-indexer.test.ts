@@ -492,7 +492,7 @@ describe("source operations are recorded", () => {
       ...entry,
       operation: { ...entry.operation, timestampUtcMs: o.timestampUtcMs },
       context: { ...entry.context, resultingState: JSON.stringify(state) },
-    } as OperationWithContext;
+    };
   };
 
   it("writes an INGEST_SOURCE row typed bai/source, with the git ref in its summary, and keeps it out of activity()", async () => {
@@ -559,7 +559,7 @@ describe("graph_operations ids by scope", () => {
       { embed: false },
     );
     const create = makeOp({ documentId: "note-scope-1", actionType: "CREATE_DOCUMENT", actionInput: {}, index: 0 });
-    const createDoc = { ...create, context: { ...create.context, scope: "document" } } as OperationWithContext;
+    const createDoc = { ...create, context: { ...create.context, scope: "document" } };
     await processor.onOperations([
       createDoc,
       makeOp({ documentId: "note-scope-1", actionType: "SET_TITLE", actionInput: { title: "First" }, index: 0, resultingState: { title: "First", topics: [] } }),

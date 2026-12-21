@@ -64,7 +64,7 @@ function op(
       ordinal: index,
       resultingState: resultingGlobal ? JSON.stringify({ global: resultingGlobal }) : undefined,
     },
-  } as unknown as OperationWithContext;
+  };
 }
 
 let db: Kysely<DB>;

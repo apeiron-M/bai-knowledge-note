@@ -567,9 +567,8 @@ export function useGraphMetadata(): GraphMetadata {
         })),
     [allNodes],
   );
-  // Starts true: on first render nothing has been fetched yet, so a
-  // caller must be able to say "loading" rather than "empty vault".
-  const [isLoading, setIsLoading] = useState(true);
+  const [settledDrive, setSettledDrive] = useState<string | null>(null);
+  const isLoading = !!driveId && settledDrive !== driveId;
   const [error, setError] = useState<Error | null>(null);
   // Shared across every instance — see `attachSharedRefresh` above.
   const generation = useSyncExternalStore(
@@ -577,8 +576,6 @@ export function useGraphMetadata(): GraphMetadata {
     getGeneration,
     getGeneration,
   );
-  /** Drive whose first fetch has settled — gates `isLoading` and warm start. */
-  const settledDriveRef = useRef<string | null>(null);
 
   // Re-fetch trigger: drive changed OR explicit refetch requested.
   // We deliberately do NOT key on fileNodes.length — it changes rapidly
@@ -611,36 +608,24 @@ export function useGraphMetadata(): GraphMetadata {
     bumpGenerationSoon();
   }, [fileCount]);
 
-  useEffect(() => {
-    if (!driveId) {
-      setNodes(EMPTY_NODES);
-      setEdges(EMPTY_EDGES);
-      setAllNodes(EMPTY_TREE);
-      setError(null);
-      setIsLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    const isFirstLoadForDrive = settledDriveRef.current !== driveId;
-
-    if (isFirstLoadForDrive) {
-      setIsLoading(true);
-      // Warm start: paint the newest snapshot we have for this drive
-      // (this page load first, then sessionStorage from a previous one)
-      // so the sidebar isn't blank for the several seconds the queries
-      // take. `isLoading` stays true — this data is cached, and the
-      // fetch below replaces it wholesale when it lands.
-      const cached =
-        memorySnapshots.get(driveId) ?? readSessionSnapshot(driveId);
-      if (cached) {
-        setNodes(cached.nodes);
-        setEdges(cached.edges);
-        setAllNodes(cached.allNodes);
-      }
-    }
+  // Paint a warm snapshot before the fetch. A refresh of a settled drive
+  // keeps both successful legs visible while the next result is pending.
+  const [previous, setPrevious] = useState<string | null>(null);
+  if (previous !== driveFingerprint) {
+    setPrevious(driveFingerprint);
     setError(null);
+    if (!driveId || settledDrive !== driveId) {
+      const cached = driveId ? memorySnapshots.get(driveId) ?? readSessionSnapshot(driveId) : null;
+      setNodes(cached?.nodes ?? EMPTY_NODES);
+      setEdges(cached?.edges ?? EMPTY_EDGES);
+      setAllNodes(cached?.allNodes ?? EMPTY_TREE);
+      setSettledDrive(null);
+    }
+  }
 
+  useEffect(() => {
+    if (!driveId) return;
+    let cancelled = false;
     loadGraphSnapshot(driveId)
       .then((outcome) => {
         if (cancelled) return;
@@ -670,8 +655,7 @@ export function useGraphMetadata(): GraphMetadata {
       })
       .finally(() => {
         if (cancelled) return;
-        settledDriveRef.current = driveId;
-        setIsLoading(false);
+        setSettledDrive(driveId);
       });
 
     return () => {

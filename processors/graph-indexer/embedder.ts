@@ -150,7 +150,7 @@ async function installFileFetchShim(): Promise<void> {
       }
     }
     return realFetch(input, init);
-  }) as typeof fetch;
+  });
 }
 
 /** Walk up from startDir looking for relPath; also try the cwd. */

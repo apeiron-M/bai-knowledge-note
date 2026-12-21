@@ -186,7 +186,7 @@ export function createReconcileRoute(deps: ReconcileRouteDeps) {
       if (raw !== null && (typeof raw !== "object" || Array.isArray(raw))) throw new HttpError(400, "BAD_REQUEST", "The body must be a JSON object");
       let body = (raw ?? {}) as Body;
       if (body.drive === undefined) body = { ...body, drive: new URL(request.url).searchParams.get("drive") ?? undefined };
-      rejectUnknownFields(body as Record<string, unknown>, ["drive", "source", "dryRun", "by"]);
+      rejectUnknownFields(body, ["drive", "source", "dryRun", "by"]);
       if (typeof body.drive !== "string" || !body.drive.trim()) throw new HttpError(400, "BAD_REQUEST", "drive is required");
       if (body.source !== undefined && typeof body.source !== "string") throw new HttpError(400, "BAD_REQUEST", "source must be a document id");
       if (body.dryRun !== undefined && typeof body.dryRun !== "boolean") throw new HttpError(400, "BAD_REQUEST", "dryRun must be true or false");

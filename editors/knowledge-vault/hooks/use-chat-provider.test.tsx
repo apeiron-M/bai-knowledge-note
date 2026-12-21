@@ -8,13 +8,13 @@ import { useChatProvider, type UseChatProvider } from "./use-chat-provider.js";
 
 /** One render of the hook, read the way the chat view reads it. */
 function renderChat(): UseChatProvider {
-  let seen: UseChatProvider | undefined;
+  const capture = vi.fn<(value: UseChatProvider) => void>();
   function Probe() {
-    seen = useChatProvider();
+    capture(useChatProvider());
     return null;
   }
   renderToStaticMarkup(<Probe />);
-  return seen!;
+  return capture.mock.calls[0][0];
 }
 
 const declare = (extra: Partial<KnowledgeVaultHostConfig> = {}) =>

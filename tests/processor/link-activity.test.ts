@@ -36,7 +36,7 @@ function relOp(
       branch: "main",
       ordinal: index,
     },
-  } as unknown as OperationWithContext;
+  };
 }
 
 function globalOp(index: number, documentId: string, title: string, timestampUtcMs: string): OperationWithContext {
@@ -56,7 +56,7 @@ function globalOp(index: number, documentId: string, title: string, timestampUtc
       branch: "main",
       ordinal: 100 + index,
     },
-  } as unknown as OperationWithContext;
+  };
 }
 
 describe("link changes are activity", () => {

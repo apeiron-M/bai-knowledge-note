@@ -195,9 +195,9 @@ export function projectNode(
 ): ProjectedNode {
   switch (documentType) {
     case "bai/knowledge-note": {
-      const provenance = (global.provenance ?? undefined) as
+      const provenance:
         | { author?: string; sourceOrigin?: string; createdAt?: string }
-        | undefined;
+        | undefined = global.provenance ?? undefined;
       return {
         title: str(global.title),
         description: str(global.description),

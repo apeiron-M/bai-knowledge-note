@@ -6,7 +6,7 @@ function mockFetchOnce(body: unknown, ok = true) {
     ok,
     status: ok ? 200 : 502,
     json: () => Promise.resolve(body),
-  }) as unknown as typeof fetch;
+  });
 }
 afterEach(() => vi.restoreAllMocks());
 
@@ -74,7 +74,7 @@ describe("fetchDocumentState", () => {
       .fn()
       .mockRejectedValue(
         new TypeError("Failed to fetch"),
-      ) as unknown as typeof fetch;
+      );
     await expect(fetchDocumentState("d1")).rejects.toThrow(/Failed to fetch/);
   });
 

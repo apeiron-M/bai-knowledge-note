@@ -276,7 +276,7 @@ export function createHttpConversionService(options: {
       throw conversionFailure(
         body.deferredStatus,
         detail || JSON.stringify(body),
-        body as Record<string, unknown>,
+        body,
       );
     }
 

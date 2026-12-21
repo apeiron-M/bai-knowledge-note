@@ -36,7 +36,7 @@ function mockStream(frames: string[]) {
     ok: true,
     status: 200,
     body: sseBody(frames),
-  }) as unknown as typeof fetch;
+  });
 }
 function lastRequest() {
   const [url, init] = (globalThis.fetch as ReturnType<typeof vi.fn>).mock
@@ -166,7 +166,7 @@ describe("streamChat", () => {
       status: 402,
       text: () =>
         Promise.resolve('{"error":{"message":"Insufficient credits"}}'),
-    }) as unknown as typeof fetch;
+    });
     await expect(
       streamChat({ endpoint: OR, model: "m", messages: [] }),
     ).rejects.toThrow(/402.*Insufficient credits/);
@@ -226,7 +226,7 @@ describe("streamChat", () => {
         Promise.resolve(
           '{"error":{"code":429,"message":"Rate limit exceeded: free-models-per-day"}}',
         ),
-    }) as unknown as typeof fetch;
+    });
     const err = await streamChat({ endpoint: OR, model: "m", messages: [] }).catch(
       (e: unknown) => e,
     );
@@ -322,7 +322,7 @@ describe("streamChat against a plain OpenAI-compatible server", () => {
       ok: false,
       status: 404,
       text: () => Promise.resolve('{"error":{"message":"model \'llama3.1\' not found, try pulling it first"}}'),
-    }) as unknown as typeof fetch;
+    });
     const err = (await streamChat({ endpoint: LOCAL, model: "llama3.1", messages: [] }).catch((e: unknown) => e)) as ProviderError;
     expect(err).toBeInstanceOf(ProviderError);
     expect(err.message).toMatch(/^localhost:11434 404: model 'llama3.1' not found/);
@@ -418,7 +418,7 @@ describe("error pages", () => {
       ok: false,
       status: 504,
       text: () => Promise.resolve(JSON.stringify({ error: { message: relayed } })),
-    }) as unknown as typeof fetch;
+    });
     const err = await streamChat({ endpoint: LOCAL, model: "m", messages: [] }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ProviderError);
     expect((err as ProviderError).providerMessage).toBe("ChatGPT answered 504 (Gateway time-out)");

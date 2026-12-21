@@ -27,7 +27,7 @@ function deps(driveNodes: unknown[] = nodes): HttpRouteDeps {
         header: { id: "drive", documentType: "powerhouse/document-drive" },
         state: { global: { nodes: driveNodes } },
       })) as never,
-    } as never),
+    }),
     resolveCanonicalDocumentId: vi.fn(async () => "drive") as never,
     authorization: {
       canRead: vi.fn(async () => true),

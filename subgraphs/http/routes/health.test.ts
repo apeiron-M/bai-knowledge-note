@@ -40,7 +40,7 @@ function deps(drive: unknown = driveDocument): HttpRouteDeps {
       get: vi.fn(async (id: string) =>
         id === "d" ? drive : reportDocument,
       ) as never,
-    } as never),
+    }),
     resolveCanonicalDocumentId: vi.fn(async () => "health-1") as never,
     authorization: {
       canRead: vi.fn(async () => true),
@@ -126,7 +126,7 @@ describe("POST health: grade the vault and rewrite its report", () => {
       getOperations: vi.fn(async (_id: string, _v: unknown, filter: { sinceRevision: number }) => ({
         results: report.operations.global.filter((op) => op.index >= filter.sinceRevision),
       })) as never,
-    } as never);
+    });
     const deps = {
       reactorClient,
       resolveCanonicalDocumentId: vi.fn(async (id: string) => id) as never,
@@ -147,7 +147,7 @@ describe("POST health: grade the vault and rewrite its report", () => {
 
   it("writes GENERATE_REPORT, then the dashboard's checks, and answers with what it wrote", async () => {
     const v = vault();
-    const res = await createHealthWriteRoute(v.deps as never)(new Request("http://h/health?drive=d&by=vault-pipeline", { method: "POST" }), ctx);
+    const res = await createHealthWriteRoute(v.deps)(new Request("http://h/health?drive=d&by=vault-pipeline", { method: "POST" }), ctx);
     expect(res.status).toBe(200);
     const body = (await res.json()) as { overallStatus: string; checks: { category: string }[]; metrics: { noteCount: number }; readBack: string };
     expect(body.readBack).toBe("confirmed");
@@ -162,42 +162,42 @@ describe("POST health: grade the vault and rewrite its report", () => {
 
   it("replaces the last run's checks instead of adding to them", async () => {
     const v = vault();
-    const first = (await (await createHealthWriteRoute(v.deps as never)(new Request("http://h/health?drive=d", { method: "POST" }), ctx)).json()) as { checks: unknown[] };
-    await createHealthWriteRoute(v.deps as never)(new Request("http://h/health?drive=d", { method: "POST" }), ctx);
+    const first = (await (await createHealthWriteRoute(v.deps)(new Request("http://h/health?drive=d", { method: "POST" }), ctx)).json()) as { checks: unknown[] };
+    await createHealthWriteRoute(v.deps)(new Request("http://h/health?drive=d", { method: "POST" }), ctx);
     expect((v.report().state.global as { checks: unknown[] }).checks).toHaveLength(first.checks.length);
   });
 
   it("404s on a drive without a report, and 400s without a drive", async () => {
-    const none = await createHealthWriteRoute(vault({ withReport: false }).deps as never)(new Request("http://h/health?drive=d", { method: "POST" }), ctx);
+    const none = await createHealthWriteRoute(vault({ withReport: false }).deps)(new Request("http://h/health?drive=d", { method: "POST" }), ctx);
     expect(none.status).toBe(404);
-    const noDrive = await createHealthWriteRoute(vault().deps as never)(new Request("http://h/health", { method: "POST" }), ctx);
+    const noDrive = await createHealthWriteRoute(vault().deps)(new Request("http://h/health", { method: "POST" }), ctx);
     expect(noDrive.status).toBe(400);
   });
 
   it("when=idle: leaves the report to the last source while others are still in the queue", async () => {
     const v = vault({ tasks: [{ status: "DONE", createdAt: "2026-10-26T11:00:00.000Z" }, { status: "IN_PROGRESS", updatedAt: "2026-10-26T11:50:00.000Z", createdAt: "2026-10-26T11:00:00.000Z" }, { status: "PENDING", createdAt: "2026-10-26T11:55:00.000Z" }] });
-    const res = await createHealthWriteRoute(v.deps as never)(new Request("http://h/health?drive=d&when=idle", { method: "POST" }), ctx);
+    const res = await createHealthWriteRoute(v.deps)(new Request("http://h/health?drive=d&when=idle", { method: "POST" }), ctx);
     expect(await res.json()).toMatchObject({ skipped: "busy", openTasks: 2 });
     expect(v.report().operations.global).toHaveLength(0);
   });
 
   it("when=idle: writes once the batch is through, and not again while the grade is the same", async () => {
     const v = vault({ tasks: [{ status: "DONE", createdAt: "2026-10-26T11:00:00.000Z" }, { status: "FAILED", createdAt: "2026-10-26T11:00:00.000Z" }, { status: "BLOCKED", createdAt: "2026-10-26T11:00:00.000Z" }] });
-    const first = (await (await createHealthWriteRoute(v.deps as never)(new Request("http://h/health?drive=d&when=idle", { method: "POST" }), ctx)).json()) as { skipped?: string; readBack?: string };
+    const first = (await (await createHealthWriteRoute(v.deps)(new Request("http://h/health?drive=d&when=idle", { method: "POST" }), ctx)).json()) as { skipped?: string; readBack?: string };
     expect(first.skipped).toBeUndefined();
     expect(first.readBack).toBe("confirmed");
     const written = v.report().operations.global.length;
-    const second = (await (await createHealthWriteRoute(v.deps as never)(new Request("http://h/health?drive=d&when=idle", { method: "POST" }), ctx)).json()) as { skipped?: string };
+    const second = (await (await createHealthWriteRoute(v.deps)(new Request("http://h/health?drive=d&when=idle", { method: "POST" }), ctx)).json()) as { skipped?: string };
     expect(second).toMatchObject({ skipped: "unchanged" });
     expect(v.report().operations.global).toHaveLength(written);
     // Asked to write every time, it does.
-    await createHealthWriteRoute(v.deps as never)(new Request("http://h/health?drive=d", { method: "POST" }), ctx);
+    await createHealthWriteRoute(v.deps)(new Request("http://h/health?drive=d", { method: "POST" }), ctx);
     expect(v.report().operations.global.length).toBeGreaterThan(written);
   });
 
   it("when=idle: a task stuck for more than two hours does not hold the report back", async () => {
     const v = vault({ tasks: [{ status: "IN_PROGRESS", updatedAt: "2026-10-26T09:00:00.000Z", createdAt: "2026-10-26T08:00:00.000Z" }] });
-    const res = (await (await createHealthWriteRoute(v.deps as never)(new Request("http://h/health?drive=d&when=idle", { method: "POST" }), ctx)).json()) as { skipped?: string };
+    const res = (await (await createHealthWriteRoute(v.deps)(new Request("http://h/health?drive=d&when=idle", { method: "POST" }), ctx)).json()) as { skipped?: string };
     expect(res.skipped).toBeUndefined();
   });
 });

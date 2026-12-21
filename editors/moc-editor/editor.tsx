@@ -174,11 +174,13 @@ export default function Editor() {
   );
   const initialized = !!state.title;
 
-  useEffect(() => {
+  const [previousId, setPreviousId] = useState(document.header.id);
+  if (previousId !== document.header.id) {
+    setPreviousId(document.header.id);
     setView("map");
     setDetailTab("ideas");
     setShowAllIdeas(false);
-  }, [document.header.id]);
+  }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

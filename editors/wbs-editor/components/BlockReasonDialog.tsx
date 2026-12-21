@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useDialogFocus } from "../../shared/use-dialog-focus.js";
 import { useEventCallback } from "../../shared/use-event-callback.js";
 
 type BlockReasonDialogProps = {
@@ -31,12 +32,15 @@ export function BlockReasonDialog({
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (open) {
       setValue("");
-      setTimeout(() => textareaRef.current?.focus(), 50);
     }
-  }, [open]);
+  }
+
+  useDialogFocus(open, textareaRef);
 
   // `onCancel` arrives from `StatusChipMenu` as an inline arrow, and a
   // StatusChipMenu is rendered once per goal row — so on a 65-goal tree this

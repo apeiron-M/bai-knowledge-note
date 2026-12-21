@@ -25,7 +25,7 @@ export function createClaimRoute(deps: HttpRouteDeps) {
       } catch {
         body = {};
       }
-      rejectUnknownFields(body as Record<string, unknown>, ["assignedTo"]);
+      rejectUnknownFields(body, ["assignedTo"]);
 
       const queueId = await findDocumentInDrive(
         deps,
