@@ -8,9 +8,11 @@
  * URL of its own (`/d/<drive>`). So while a drive is open, this puts a manifest
  * for that drive in the page, and takes it out again when the drive closes.
  *
- * It covers every drive app in the Connect that loads this package, not only
- * the vault: the apps share the site, and Connect has no hook for this. Once
- * Connect does it itself, delete this file and its call in index.ts.
+ * One runner per page covers every drive app in that Connect, whichever package
+ * brought it: the apps share the site, and Connect has no hook for this. Several
+ * packages carry a copy of this file (Knowledge Vault, Power BD, Atelier, Grant
+ * Management); the first one to start runs, and the others hand it their app's
+ * details. Keep the copies the same. Once Connect does it itself, delete them.
  *
  * Two manifest links are in the page at once, on purpose. The browser reads the
  * first link whose `rel` contains `manifest`, which is ours. Connect re-attaches
@@ -22,8 +24,6 @@ import {
   ensurePHStore,
   subscribePHStore,
 } from "@powerhousedao/reactor-browser";
-import { isBrowserHost, isDesktopHost } from "../../shared/host-config.js";
-import { VAULT_APP_ID } from "./drive-stub.js";
 
 const LINK_TOKEN = "ph-drive-app";
 const CONNECT_LINK = 'link[rel="manifest"]';
@@ -37,15 +37,23 @@ export type InstallableDrive = {
 export type DriveApp = { config: { id: string; name: string } };
 export type ManifestIcon = { src: string; sizes: string; type: string };
 
+/** What a package says about its own app, where the drive's details don't do. */
+export type AppDetails = {
+  /** The installed name, instead of the app module's. */
+  name?: string;
+  /** Loads an image to draw the icons from, instead of the drive's icon. */
+  icon?: () => Promise<string>;
+};
+
 /** What an installed app is made from; null when the open drive has no app. */
 export type InstallableApp = {
+  appId: string;
   driveId: string;
   name: string;
   /** The drive's URL, the base path included, without the open document. */
   url: string;
   /** The image to draw the icons from; null uses Connect's icons. */
   icon: string | null;
-  isVault: boolean;
 };
 
 /** The URL of the drive open at `href`, or null on any other page. */
@@ -65,24 +73,22 @@ export function installableApp(
   drives: readonly InstallableDrive[],
   apps: readonly DriveApp[],
   href: string,
+  details: ReadonlyMap<string, AppDetails> = new Map(),
 ): InstallableApp | null {
   const drive = drives.find((d) => d.header.id === driveId);
   const appId = drive?.header.meta?.preferredEditor;
   const app = apps.find((a) => a.config.id === appId);
   const url = driveUrlOf(href);
-  if (!drive || !app || !url) return null;
-  const isVault = appId === VAULT_APP_ID;
-  // The vault's module name comes from codegen, without the space.
-  const appName = isVault ? "Knowledge Vault" : app.config.name;
+  if (!drive || !appId || !app || !url) return null;
   const shared =
     drives.filter((d) => d.header.meta?.preferredEditor === appId).length > 1;
   const driveName = drive.header.name || drive.state?.global?.name;
   return {
+    appId,
     driveId: drive.header.id,
-    name: (shared && driveName) || appName,
+    name: (shared && driveName) || details.get(appId)?.name || app.config.name,
     url,
     icon: drive.state?.global?.icon || null,
-    isVault,
   };
 }
 
@@ -144,22 +150,32 @@ function connectIcons(connectManifest: string): ManifestIcon[] {
 
 async function iconsOf(
   app: InstallableApp,
+  details: AppDetails | undefined,
   connectManifest: string,
 ): Promise<ManifestIcon[]> {
-  // The vault drive's icon is 128 px, too small to install with.
-  const src = app.isVault
-    ? (await import("./vault-install-icon.js")).VAULT_INSTALL_ICON
-    : app.icon;
-  if (!src) return connectIcons(connectManifest);
   try {
-    return await drawIcons(src);
+    const src = (await details?.icon?.()) ?? app.icon;
+    if (src) return await drawIcons(src);
   } catch {
     // Not an image, or one from a server that does not allow reading it.
-    return connectIcons(connectManifest);
   }
+  return connectIcons(connectManifest);
 }
 
-let started = false;
+/** Shared by every copy of this file in the page. */
+type PageRunner = {
+  /** By drive app id. */
+  details: Map<string, AppDetails>;
+  /** Set once a copy runs. */
+  update?: () => void;
+};
+const RUNNER = Symbol.for("powerhouse.drive-app-install");
+
+function pageRunner(): PageRunner {
+  const page = globalThis as { [RUNNER]?: PageRunner };
+  return (page[RUNNER] ??= { details: new Map() });
+}
+
 /** The app whose manifest is in the page or being made; "" for none. */
 let current = "";
 let blobUrl: string | null = null;
@@ -170,8 +186,11 @@ function removeLink(): void {
   blobUrl = null;
 }
 
-async function show(app: InstallableApp | null): Promise<void> {
-  const key = app ? JSON.stringify(app) : "";
+async function show(
+  app: InstallableApp | null,
+  details: AppDetails | undefined,
+): Promise<void> {
+  const key = app ? JSON.stringify([app, Boolean(details?.icon)]) : "";
   if (key === current) return;
   // No link: Connect was built without offline support and installs nothing.
   const connectLink = document.querySelector<HTMLLinkElement>(CONNECT_LINK);
@@ -180,7 +199,7 @@ async function show(app: InstallableApp | null): Promise<void> {
   // At once, so the previous drive's app cannot be installed from this one.
   removeLink();
   if (!app) return;
-  const icons = await iconsOf(app, connectLink.href);
+  const icons = await iconsOf(app, details, connectLink.href);
   if (current !== key) return; // another drive was opened meanwhile
   blobUrl = URL.createObjectURL(
     new Blob([JSON.stringify(manifestOf(app, icons))], {
@@ -196,11 +215,21 @@ async function show(app: InstallableApp | null): Promise<void> {
   else document.head.prepend(link);
 }
 
-/** Follows the open drive for the life of the page. Safe to call twice. */
-export function startDriveAppInstall(): void {
-  if (started || typeof document === "undefined") return;
-  if (isDesktopHost() || isBrowserHost()) return;
-  started = true;
+/**
+ * Follows the open drive for the life of the page. Safe to call any number of
+ * times, from any package; `own` adds what a package knows about its app.
+ */
+export function startDriveAppInstall(own?: {
+  appId: string;
+  details: AppDetails;
+}): void {
+  if (typeof document === "undefined") return;
+  const runner = pageRunner();
+  if (own) runner.details.set(own.appId, own.details);
+  if (runner.update) {
+    runner.update();
+    return;
+  }
   const store = ensurePHStore();
   let stopFollowingPackages: (() => void) | undefined;
   const update = () => {
@@ -212,16 +241,20 @@ export function startDriveAppInstall(): void {
       store.drives ?? [],
       apps,
       window.location.href,
+      runner.details,
     );
-    show(app).catch((error: unknown) => {
-      console.warn("[DriveAppInstall] Could not prepare the app:", error);
-    });
+    show(app, app ? runner.details.get(app.appId) : undefined).catch(
+      (error: unknown) => {
+        console.warn("[DriveAppInstall] Could not prepare the app:", error);
+      },
+    );
   };
   const followPackages = () => {
     stopFollowingPackages?.();
     stopFollowingPackages = store.vetraPackageManager?.subscribe(update);
     update();
   };
+  runner.update = update;
   subscribePHStore(store, update, "selectedDriveId");
   subscribePHStore(store, update, "drives");
   subscribePHStore(store, followPackages, "vetraPackageManager");

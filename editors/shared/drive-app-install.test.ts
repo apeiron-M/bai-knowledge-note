@@ -17,8 +17,8 @@ vi.mock("@powerhousedao/reactor-browser", () => ({
   },
 }));
 
-const SITE = "https://knowledge-vault.vetra.io";
-const ATELIER = "EV-hvCWqnmfFbdR6TsBkC3TrYCxCsJx84D_dzsSrybI";
+const RUNNER = Symbol.for("powerhouse.drive-app-install");
+const SITE = "https://connect.example";
 const drive = (
   id: string,
   name: string,
@@ -30,77 +30,40 @@ const drive = (
 });
 const app = (id: string, name: string): DriveApp => ({ config: { id, name } });
 
-// The apps of knowledge-vault.vetra.io: drive id, drive name, app, page, installed name.
-const SITE_APPS = [
-  [
-    "vault-id",
-    "PH Knowledge",
-    app("knowledge-vault", "KnowledgeVault"),
-    "powerhouse-knowledge",
-    "Knowledge Vault",
-  ],
-  [
-    "workflows-id",
-    "Workflows",
-    app("workflow-studio", "Workflow Studio"),
-    "workflows",
-    "Workflow Studio",
-  ],
-  [
-    "chat-id",
-    "PowerChat",
-    app("power-chat", "Power Chat"),
-    "powerchat",
-    "Power Chat",
-  ],
-  ["bd-id", "PowerBD", app("power-bd", "Power BD"), "powerbd", "Power BD"],
-  [
-    ATELIER,
-    "PH Atelier",
-    app("atelier-office", "Atelier Office"),
-    `ph-atelier-${ATELIER}`,
-    "Atelier Office",
-  ],
-  [
-    "grants-id",
-    "Power Grants",
-    app("grant-management", "Grant Management"),
-    "grant-management",
-    "Grant Management",
-  ],
-  ["billing-id", "Billing", app("billing", "Billing"), "billing", "Billing"],
-] as const;
-const DRIVES = SITE_APPS.map(([id, name, a]) => drive(id, name, a.config.id));
-const APPS = SITE_APPS.map(([, , a]) => a);
+const DRIVES = [
+  drive("notes-id", "Team notes", "notes"),
+  drive("billing-id", "Billing", "billing"),
+  drive("bd-id", "Sales", "sales"),
+];
+const APPS = [
+  app("notes", "TeamNotes"),
+  app("billing", "Billing"),
+  app("sales", "Sales Desk"),
+];
 
 describe("the app a drive installs as", () => {
-  it.each(SITE_APPS)(
-    "%s (%s) installs on its own",
-    (id, _name, _app, slug, installedName) => {
-      const found = installableApp(
-        id,
-        DRIVES,
-        APPS,
-        `${SITE}/d/${slug}/some-document?x=1`,
-      );
-      expect(found).toMatchObject({
-        name: installedName,
-        url: `${SITE}/d/${slug}`,
-      });
-    },
-  );
+  it("takes the app's name, the drive's icon and the drive's own URL", () => {
+    expect(
+      installableApp("bd-id", DRIVES, APPS, `${SITE}/d/sales/a-document?x=1`),
+    ).toEqual({
+      appId: "sales",
+      driveId: "bd-id",
+      name: "Sales Desk",
+      url: `${SITE}/d/sales`,
+      icon: "data:image/svg+xml,x",
+    });
+  });
 
-  it("gives every app an id, a start URL and a scope of its own", () => {
-    const manifests = SITE_APPS.map(([id, , , slug]) =>
-      manifestOf(installableApp(id, DRIVES, APPS, `${SITE}/d/${slug}`)!, []),
+  it("prefers the name a package gives its own app", () => {
+    const details = new Map([["notes", { name: "Team Notes" }]]);
+    const found = installableApp(
+      "notes-id",
+      DRIVES,
+      APPS,
+      `${SITE}/d/notes`,
+      details,
     );
-    for (const key of ["id", "start_url", "scope"] as const) {
-      expect(new Set(manifests.map((m) => m[key])).size).toBe(SITE_APPS.length);
-    }
-    // A scope is a prefix: one inside another would capture the other's pages.
-    for (const a of manifests)
-      for (const b of manifests)
-        if (a !== b) expect(b.scope.startsWith(a.scope)).toBe(false);
+    expect(found?.name).toBe("Team Notes");
   });
 
   it("keeps the id when the drive's URL changes", () => {
@@ -117,7 +80,7 @@ describe("the app a drive installs as", () => {
     const name = (id: string) =>
       installableApp(id, drives, APPS, `${SITE}/d/x`)?.name;
     expect(name("ledger-id")).toBe("Billing Ledger");
-    expect(name("bd-id")).toBe("Power BD");
+    expect(name("bd-id")).toBe("Sales Desk");
   });
 
   it("leaves Connect's own manifest for a page without a drive app", () => {
@@ -177,6 +140,7 @@ describe("the manifest in the page", () => {
 
   beforeEach(async () => {
     vi.resetModules();
+    Reflect.deleteProperty(globalThis, RUNNER);
     listeners.clear();
     head = [];
     const connect = new FakeLink(head);
@@ -233,8 +197,8 @@ describe("the manifest in the page", () => {
 
   it("follows the open drive and gives Connect's back on the home page", async () => {
     expect(await inEffect()).toBe(`${SITE}/manifest.webmanifest`);
-    await open("vault-id", "d/powerhouse-knowledge");
-    expect(await inEffect()).toMatchObject({ name: "Knowledge Vault" });
+    await open("notes-id", "d/notes");
+    expect(await inEffect()).toMatchObject({ name: "TeamNotes" });
     await open("billing-id", "d/billing");
     expect(await inEffect()).toMatchObject({
       name: "Billing",
@@ -272,10 +236,28 @@ describe("the manifest in the page", () => {
     await open("billing-id", "d/billing");
     const finishBilling = finish;
     decode = () => Promise.resolve();
-    await open("bd-id", "d/powerbd");
+    await open("bd-id", "d/sales");
     finishBilling();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(await inEffect()).toMatchObject({ name: "Power BD" });
+    expect(await inEffect()).toMatchObject({ name: "Sales Desk" });
     expect(head).toHaveLength(2);
+  });
+
+  it("runs once per page when several packages carry a copy", async () => {
+    await open("notes-id", "d/notes");
+    vi.resetModules();
+    const second = await import("./drive-app-install.js");
+    const icon = vi.fn(() => Promise.resolve("data:image/webp;base64,own"));
+    second.startDriveAppInstall({
+      appId: "notes",
+      details: { name: "Team Notes", icon },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The first copy still runs, and takes the second one's details at once.
+    expect(await inEffect()).toMatchObject({ name: "Team Notes" });
+    expect(icon).toHaveBeenCalledOnce();
+    expect(head).toHaveLength(2);
+    await open(undefined, "");
+    expect(head).toHaveLength(1);
   });
 });

@@ -42,7 +42,7 @@ if (typeof window !== "undefined") {
     m.startRemoteFirstBoot(),
   );
   // Every drive app installs under its own name and icon, not as "Powerhouse Connect".
-  void import("./editors/knowledge-vault/lib/drive-app-install.js").then((m) =>
-    m.startDriveAppInstall(),
+  void import("./editors/knowledge-vault/lib/vault-app-install.js").then((m) =>
+    m.startVaultAppInstall(),
   );
 }
