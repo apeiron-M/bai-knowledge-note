@@ -28,7 +28,7 @@
  *
  * Usage:
  *   node scripts/record-changes-fixture.mjs \
- *     --endpoint https://switchboard.knowledge-vault.vetra.io/graphql \
+ *     --endpoint https://switchboard.example.com/graphql \
  *     --drive c5893e1b-854b-49b1-b8aa-6b133ab87969 \
  *     --profile remote-powerhouse-knowledge \
  *     --moc "Data Processing and CQRS" \

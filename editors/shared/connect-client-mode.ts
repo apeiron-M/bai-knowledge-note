@@ -15,6 +15,7 @@ type PHView = {
   reactorClient?: unknown;
   reactorClientModule?: unknown;
   defaultDrivesUrl?: unknown;
+  switchboards?: { list(): readonly { base: string }[] };
 };
 
 function ph(): PHView | undefined {
@@ -29,14 +30,20 @@ export function connectRunsRemoteClient(): boolean {
 }
 
 /**
- * The Switchboard Connect's remote client talks to, as an origin (plus any
- * path prefix), or null when Connect is not in remote mode. Connect derives
- * it from its first default drive's URL, `<origin>[/<prefix>]/d/<slug>`; the
- * same rule here keeps the vault on the same server.
+ * The Switchboard Connect uses, as an origin (plus any path prefix), or null
+ * when Connect names none. It is the server of Connect's first default drive,
+ * `<origin>[/<prefix>]/d/<slug>`, which Connect sets in every mode; without
+ * one, the only server its synced drives come from. So the vault follows
+ * Connect's own configuration, on any domain.
  */
 export function connectSwitchboardOrigin(): string | null {
-  if (!connectRunsRemoteClient()) return null;
-  const url = ph()?.defaultDrivesUrl;
+  const configured = originOfDriveUrl(ph()?.defaultDrivesUrl);
+  if (configured) return configured;
+  const reached = ph()?.switchboards?.list() ?? [];
+  return reached.length === 1 ? reached[0].base : null;
+}
+
+function originOfDriveUrl(url: unknown): string | null {
   if (typeof url !== "string") return null;
   let parsed: URL;
   try {

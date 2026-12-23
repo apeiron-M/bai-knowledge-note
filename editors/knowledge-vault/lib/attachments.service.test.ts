@@ -42,9 +42,9 @@ describe("attachment services", () => {
     const { getAttachmentService } = await import("./attachments.js");
     const local = getAttachmentService() as unknown as { remoteUrl: string };
     expect(getAttachmentService()).toBe(local); // cached while the origin stays
-    origin = "https://switchboard.knowledge-vault.vetra.io";
+    origin = "https://switchboard.my-vault.vetra.io";
     const remote = getAttachmentService() as unknown as { remoteUrl: string };
-    expect(remote.remoteUrl).toBe("https://switchboard.knowledge-vault.vetra.io");
+    expect(remote.remoteUrl).toBe("https://switchboard.my-vault.vetra.io");
     expect(remote).not.toBe(local);
   });
   it("the loader gives up at once on a refusal (401/403) instead of retrying for forty seconds", async () => {

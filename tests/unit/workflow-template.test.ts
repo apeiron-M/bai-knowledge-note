@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { deriveIds, instantiate, RUN_POLICY, templatize, TRIGGER_POLL_SECONDS } from "../../scripts/lib/workflow-template.mjs";
 import type { PipelineTemplate } from "../../scripts/lib/workflow-template.mjs";
 
-const ORIGIN = "https://switchboard.knowledge-vault.vetra.io";
+const ORIGIN = "https://switchboard.my-vault.vetra.io";
 const DRIVE = "c5893e1b-854b-49b1-b8aa-6b133ab87969";
 const CONN = "w7URVnjZgl-msYAd3DgQxJDf8dpCy_Iah3XlwoJGZrQ";
 const connection = [
@@ -15,7 +15,7 @@ const connection = [
   { type: "SET_SECRET_REF", input: { id: "bccb", ref: "secret://v1:3eb2", name: "token" } },
   { type: "SET_SECRET_REF", input: { id: "6491", ref: "secret://v1:6e41", name: "llm_api_key" } },
   { type: "RECORD_CHECK_RESULT", input: { ok: true, checkedAt: "2026-10-02T00:00:00.000Z" } },
-  { type: "SET_ACCOUNT_LABEL", input: { accountLabel: "0xadbA…BcA4 @ switchboard.knowledge-vault.vetra.io · 1 vault" } },
+  { type: "SET_ACCOUNT_LABEL", input: { accountLabel: "0xadbA…BcA4 @ switchboard.my-vault.vetra.io · 1 vault" } },
 ];
 const workflow = [
   { type: "CREATE_DOCUMENT", input: {} },

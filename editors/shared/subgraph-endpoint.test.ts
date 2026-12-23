@@ -27,12 +27,14 @@ afterEach(() => {
 describe("resolveSwitchboardOrigin", () => {
   it.each([
     // bare slug — a named Vetra domain
-    ["knowledge-vault.vetra.io", "https://switchboard.knowledge-vault.vetra.io"],
+    ["my-vault.vetra.io", "https://switchboard.my-vault.vetra.io"],
     // subdomain
-    ["connect.knowledge-vault.vetra.io", "https://switchboard.knowledge-vault.vetra.io"],
+    ["connect.my-vault.vetra.io", "https://switchboard.my-vault.vetra.io"],
     // suffix — per-environment cloud deployments
-    ["light-colt-c497cfbd-connect.vetra.io", "https://light-colt-c497cfbd-switchboard.vetra.io"],
-    // explicit map
+    ["my-vault-1a2b3c4d-connect.vetra.io", "https://my-vault-1a2b3c4d-switchboard.vetra.io"],
+    // a name that says connect, on any domain
+    ["connect.vault.example.com", "https://switchboard.vault.example.com"],
+    ["my-vault-connect.example.com", "https://my-vault-switchboard.example.com"],
     ["connect-dev.powerhouse.xyz", "https://switchboard-dev.powerhouse.xyz"],
     // local dev
     ["localhost", "http://localhost:4001"],
@@ -45,13 +47,13 @@ describe("resolveSwitchboardOrigin", () => {
   // The suffix form is a single label under vetra.io too. If the bare-slug rule
   // ran first it would produce `switchboard.<slug>-connect.vetra.io`.
   it("keeps the suffix mapping for a -connect host rather than the bare-slug one", () => {
-    onHost("rare-emu-780314b9-connect.vetra.io");
-    expect(resolveSwitchboardOrigin()).toBe("https://rare-emu-780314b9-switchboard.vetra.io");
+    onHost("my-vault-1a2b3c4d-connect.vetra.io");
+    expect(resolveSwitchboardOrigin()).toBe("https://my-vault-1a2b3c4d-switchboard.vetra.io");
   });
 
   // A page already served from a Switchboard host is co-hosted: same-origin is
   // correct, and prefixing it would point at a host that does not exist.
-  it.each(["switchboard.vetra.io", "light-colt-c497cfbd-switchboard.vetra.io"])(
+  it.each(["switchboard.vetra.io", "my-vault-1a2b3c4d-switchboard.vetra.io"])(
     "leaves a Switchboard host (%s) same-origin",
     (host) => {
       onHost(host);
@@ -59,7 +61,7 @@ describe("resolveSwitchboardOrigin", () => {
     },
   );
 
-  it.each(["vault.example.com", "switchboard.knowledge-vault.vetra.io"])(
+  it.each(["vault.example.com", "switchboard.my-vault.vetra.io"])(
     "returns null for a host it does not know (%s), meaning same-origin",
     (host) => {
       onHost(host);
@@ -75,11 +77,11 @@ describe("resolveSwitchboardOrigin", () => {
 
 describe("endpoints built on the origin", () => {
   it("point every Switchboard surface at the new domain", () => {
-    onHost("knowledge-vault.vetra.io");
-    expect(resolveReactorEndpoint()).toBe("https://switchboard.knowledge-vault.vetra.io/graphql");
-    expect(resolveAuthEndpoint()).toBe("https://switchboard.knowledge-vault.vetra.io/graphql/auth");
+    onHost("my-vault.vetra.io");
+    expect(resolveReactorEndpoint()).toBe("https://switchboard.my-vault.vetra.io/graphql");
+    expect(resolveAuthEndpoint()).toBe("https://switchboard.my-vault.vetra.io/graphql/auth");
     expect(resolveKnowledgeGraphEndpoint()).toBe(
-      "https://switchboard.knowledge-vault.vetra.io/graphql/knowledge-graph",
+      "https://switchboard.my-vault.vetra.io/graphql/knowledge-graph",
     );
   });
 
@@ -114,8 +116,8 @@ describe("declared host configuration", () => {
   });
 
   it("leaves Connect behaviour untouched when no host is declared", () => {
-    onHost("knowledge-vault.vetra.io");
-    expect(resolveSwitchboardOrigin()).toBe("https://switchboard.knowledge-vault.vetra.io");
+    onHost("my-vault.vetra.io");
+    expect(resolveSwitchboardOrigin()).toBe("https://switchboard.my-vault.vetra.io");
   });
 });
 
@@ -132,20 +134,26 @@ describe("resolveMcpEndpoint", () => {
   });
 });
 
-describe("resolveSwitchboardOrigin under Connect's remote client", () => {
+describe("resolveSwitchboardOrigin when Connect names its Switchboard", () => {
   const router = { describeRouting: () => ({ backends: ["switchboard-remote"] }) };
 
   it("uses the Switchboard Connect was configured with, whatever the hostname", () => {
     vi.stubGlobal("window", { location: { hostname: "localhost" }, ph: { reactorClient: router, defaultDrivesUrl: "http://localhost:4101/d/liberuum" } });
     expect(resolveSwitchboardOrigin()).toBe("http://localhost:4101");
     expect(resolveReactorEndpoint()).toBe("http://localhost:4101/graphql");
-    vi.stubGlobal("window", { location: { hostname: "knowledge-vault.vetra.io" }, ph: { reactorClient: router, defaultDrivesUrl: "https://other-switchboard.example/d/vault" } });
+    vi.stubGlobal("window", { location: { hostname: "my-vault.vetra.io" }, ph: { reactorClient: router, defaultDrivesUrl: "https://other-switchboard.example/d/vault" } });
     expect(resolveSwitchboardOrigin()).toBe("https://other-switchboard.example");
   });
 
-  it("keeps the hostname rules when a reactor runs in the tab", () => {
-    vi.stubGlobal("window", { location: { hostname: "localhost" }, ph: { reactorClient: router, reactorClientModule: {}, defaultDrivesUrl: "http://localhost:4101/d/liberuum" } });
-    expect(resolveSwitchboardOrigin()).toBe("http://localhost:4001");
+  it("does so too when a reactor runs in the tab, on a domain no rule knows", () => {
+    vi.stubGlobal("window", { location: { hostname: "office.example.com" }, ph: { reactorClient: router, reactorClientModule: {}, defaultDrivesUrl: "https://api.example.net/d/vault" } });
+    expect(resolveSwitchboardOrigin()).toBe("https://api.example.net");
+    expect(resolveKnowledgeGraphEndpoint()).toBe("https://api.example.net/graphql/knowledge-graph");
+  });
+
+  it("falls back to the hostname only when Connect names none", () => {
+    vi.stubGlobal("window", { location: { hostname: "my-vault.vetra.io" }, ph: { reactorClient: router, reactorClientModule: {} } });
+    expect(resolveSwitchboardOrigin()).toBe("https://switchboard.my-vault.vetra.io");
   });
 
   it("still lets a declared desktop host win", () => {

@@ -10,7 +10,7 @@
  * These run the reactor-browser functions Connect itself calls (`getDriveNode`,
  * `loadDriveNodes`, `dispatchActions`) against the client `enableRemoteFirst`
  * installs, so a Connect that moves these calls again fails here instead of on
- * knowledge-vault.vetra.io. Only the network client is replaced.
+ * my-vault.vetra.io. Only the network client is replaced.
  *
  * Since 6.2.3-dev.91 a new document is base-reducer 3, and the document
  * toolbar undoes one through the client instead of dispatching UNDO

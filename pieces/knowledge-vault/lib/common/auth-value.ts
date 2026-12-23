@@ -89,7 +89,24 @@ function byName(props: Record<string, unknown>): Record<string, unknown> {
   return named;
 }
 
-export function readAuth(auth: unknown): KnowledgeVaultCredentials {
+/**
+ * The public address of the Switchboard a step runs on, as the runtime tells
+ * it (`context.server.publicUrl`, from the server's PUBLIC_URL). Undefined
+ * where the host tells none: a connection check, a form's dropdowns, or a
+ * runtime that answers with its `.invalid` stand-in.
+ */
+export function ownAddress(context: unknown): string | undefined {
+  try {
+    const url = (context as { server?: { publicUrl?: unknown } } | undefined)?.server?.publicUrl;
+    if (typeof url !== "string" || !url) return undefined;
+    return new URL(url).hostname.endsWith(".invalid") ? undefined : url;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The connection's own values, whichever shape they came in. */
+function propsOf(auth: unknown): Record<string, unknown> {
   const raw = isRecord(auth) && isRecord(auth.props) ? auth.props : auth;
   const source = isRecord(raw) ? byName(raw) : raw;
   if (!isRecord(source)) {
@@ -98,24 +115,51 @@ export function readAuth(auth: unknown): KnowledgeVaultCredentials {
       { category: "credential" },
     );
   }
-  const token = cleanToken(source.token);
+  return source;
+}
+
+/** Whether the connection names no Switchboard, which means the one the workflow runs on. */
+export function meansOwnServer(auth: unknown): boolean {
+  const { base_url } = propsOf(auth);
+  return base_url === undefined || base_url === null || (typeof base_url === "string" && base_url.trim() === "");
+}
+
+export function readToken(auth: unknown): string {
+  const token = cleanToken(propsOf(auth).token);
   if (!token) {
     throw new KnowledgeVaultApiError("The connection has no API token", {
       category: "credential",
     });
   }
-  const credentials: KnowledgeVaultCredentials = { baseUrl: normalizeBaseUrl(source.base_url), token };
+  return token;
+}
+
+/** The connection's model access, which needs no Switchboard address. */
+export function readLlm(auth: unknown): LlmCredentials | undefined {
+  const source = propsOf(auth);
   const apiKey = typeof source.llm_api_key === "string" ? source.llm_api_key.trim() : "";
-  if (apiKey) {
-    const rawBase = typeof source.llm_base_url === "string" ? source.llm_base_url.trim() : "";
-    const model = typeof source.llm_default_model === "string" ? source.llm_default_model.trim() : "";
-    const locality = source.llm_locality === "local" || source.llm_locality === "hosted" ? source.llm_locality : undefined;
-    credentials.llm = {
-      baseUrl: (rawBase || DEFAULT_LLM_BASE_URL).replace(/\/+$/, ""),
-      apiKey,
-      ...(model ? { defaultModel: model } : {}),
-      ...(locality ? { locality } : {}),
-    };
+  if (!apiKey) return undefined;
+  const rawBase = typeof source.llm_base_url === "string" ? source.llm_base_url.trim() : "";
+  const model = typeof source.llm_default_model === "string" ? source.llm_default_model.trim() : "";
+  const locality = source.llm_locality === "local" || source.llm_locality === "hosted" ? source.llm_locality : undefined;
+  return {
+    baseUrl: (rawBase || DEFAULT_LLM_BASE_URL).replace(/\/+$/, ""),
+    apiKey,
+    ...(model ? { defaultModel: model } : {}),
+    ...(locality ? { locality } : {}),
+  };
+}
+
+/** `context` is what the runtime handed the step: it holds this server's address when the connection names none. */
+export function readAuth(auth: unknown, context?: unknown): KnowledgeVaultCredentials {
+  const token = readToken(auth);
+  const address = meansOwnServer(auth) ? ownAddress(context) : propsOf(auth).base_url;
+  if (address === undefined) {
+    throw new KnowledgeVaultApiError(
+      "The connection has no Switchboard URL, and this server's own address isn't known here. Enter the URL on the connection, or set PUBLIC_URL on the server",
+      { category: "config" },
+    );
   }
-  return credentials;
+  const llm = readLlm(auth);
+  return { baseUrl: normalizeBaseUrl(address), token, ...(llm ? { llm } : {}) };
 }

@@ -1,4 +1,4 @@
-import { readAuth } from "../common/auth-value.js";
+import { readLlm } from "../common/auth-value.js";
 import { errorMessage, KnowledgeVaultApiError } from "../common/errors.js";
 import { LlmClient } from "./llm.js";
 import { patientFetch } from "./patient-fetch.js";
@@ -12,13 +12,13 @@ import { patientFetch } from "./patient-fetch.js";
 export type StageLine = { stage: string; seconds: number; summary: string };
 
 export function llmFor(context: { auth?: unknown }, model: unknown): { llm: LlmClient; model: string } {
-  const credentials = readAuth(context.auth);
-  if (!credentials.llm) {
+  const llm = readLlm(context.auth);
+  if (!llm) {
     throw new KnowledgeVaultApiError("This connection has no LLM API key. Add one to the Knowledge Vault connection to use this action.", { category: "credential" });
   }
-  const chosen = (typeof model === "string" && model.trim()) || credentials.llm.defaultModel;
+  const chosen = (typeof model === "string" && model.trim()) || llm.defaultModel;
   if (!chosen) throw new KnowledgeVaultApiError("Choose a model, or set a default model on the connection.", { category: "validation" });
-  return { llm: new LlmClient(credentials.llm, fetch, patientFetch as unknown as typeof fetch), model: chosen };
+  return { llm: new LlmClient(llm, fetch, patientFetch as unknown as typeof fetch), model: chosen };
 }
 
 async function pushLive(context: unknown, stages: StageLine[], running: string | null): Promise<void> {

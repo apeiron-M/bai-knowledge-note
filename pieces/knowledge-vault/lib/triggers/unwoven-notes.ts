@@ -3,7 +3,7 @@ import { driveNodes } from "../agent/pipeline.js";
 import { KNOWLEDGE_LINKS } from "../agent/reweave.js";
 import { knowledgeVaultAuth } from "../auth.js";
 import type { KnowledgeVaultClient } from "../common/client.js";
-import { clientFor, type StoreLike } from "../common/context.js";
+import { clientForContext, type StoreLike } from "../common/context.js";
 import { driveProp } from "../common/props.js";
 import { HELD_TOO_LONG_MS } from "./new-pipeline-task.js";
 
@@ -233,12 +233,12 @@ export const unwovenNotesTrigger = createTrigger({
   },
   async run(context) {
     const p = context.propsValue as { drive: string; batch?: unknown; select?: unknown; include_unlinked?: boolean };
-    return pollUnwoven(clientFor(context.auth), context.store as StoreLike, { drive: p.drive, batch: batchOf(p.batch), select: selectionOf(p) });
+    return pollUnwoven(clientForContext(context), context.store as StoreLike, { drive: p.drive, batch: batchOf(p.batch), select: selectionOf(p) });
   },
   async test(context) {
     const p = context.propsValue as { drive: string; batch?: unknown; select?: unknown; include_unlinked?: boolean };
     const t0 = Date.now();
-    const { notes } = await findUnwoven(clientFor(context.auth), { drive: p.drive, select: selectionOf(p) }, t0);
+    const { notes } = await findUnwoven(clientForContext(context), { drive: p.drive, select: selectionOf(p) }, t0);
     const picked = notes.slice(0, batchOf(p.batch));
     return picked.length ? [{ note_ids: picked.map((n) => n.id).join(","), count: picked.length, notes: picked.map((n) => ({ id: n.id, title: n.title, why: n.why })), _dedupe_key: `reweave:test:${t0}` }] : [];
   },

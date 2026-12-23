@@ -3,8 +3,9 @@ import { knowledgeVault } from "../index.js";
 import type { shapeSearch } from "../lib/actions/search.js";
 import { searchAction } from "../lib/actions/search.js";
 import { checkConnection, DEFAULT_RENOWN_URL, describeAuthFailure, knowledgeVaultAuth, loginExpiry, tokenExpiry } from "../lib/auth.js";
-import { AUTH_PROP_ORDER, normalizeBaseUrl, readAuth } from "../lib/common/auth-value.js";
+import { AUTH_PROP_ORDER, normalizeBaseUrl, readAuth, readLlm } from "../lib/common/auth-value.js";
 import { KnowledgeVaultClient } from "../lib/common/client.js";
+import { clientForContext } from "../lib/common/context.js";
 import { classify, KnowledgeVaultApiError } from "../lib/common/errors.js";
 import { ADDRESS, DRIVE, GOOD_TOKEN, LAPSED_TOKEN, startVaultServer, type VaultServer } from "./vault-server.js";
 
@@ -39,6 +40,37 @@ describe("the base URL", () => {
     const flat = { base_url: "https://v.example", token: "t" };
     expect(readAuth(flat)).toEqual({ baseUrl: "https://v.example", token: "t" });
     expect(readAuth({ type: "CUSTOM_AUTH", props: flat })).toEqual({ baseUrl: "https://v.example", token: "t" });
+  });
+
+  describe("a connection without a Switchboard URL means the Switchboard the workflow runs on", () => {
+    const own = { server: { publicUrl: "https://switchboard.renamed.example" } };
+
+    it.each([undefined, null, "", "  "])("follows the server's own address for %j", (base_url) => {
+      expect(readAuth({ base_url, token: "t" }, own).baseUrl).toBe("https://switchboard.renamed.example");
+      expect(clientForContext({ auth: { props: { base_url, token: "t" } }, ...own }).credentials.baseUrl).toBe("https://switchboard.renamed.example");
+    });
+
+    it("keeps an address the connection names", () => {
+      expect(readAuth({ base_url: "https://v.example", token: "t" }, own).baseUrl).toBe("https://v.example");
+    });
+
+    it("says what to do where the server's address isn't known", () => {
+      const refusing = { get server(): never { throw new Error("not here"); } };
+      for (const context of [undefined, {}, { server: { publicUrl: "http://reactor.invalid" } }, refusing]) {
+        expect(() => readAuth({ token: "t" }, context)).toThrow(/Enter the URL on the connection, or set PUBLIC_URL/);
+      }
+    });
+
+    it("needs no address for the model's key", () => {
+      expect(readLlm({ token: "t", llm_api_key: "k" })?.apiKey).toBe("k");
+      expect(readLlm({ token: "t" })).toBeUndefined();
+    });
+
+    it("passes the check on its token and is labelled as this Switchboard", async () => {
+      expect(await knowledgeVaultAuth.validate!({ auth: { token: GOOD_TOKEN } } as never)).toEqual({ valid: true });
+      expect(await knowledgeVaultAuth.validate!({ auth: { token: " " } } as never)).toMatchObject({ valid: false });
+      expect(await knowledgeVaultAuth.getConnectionIdentifier!({ auth: { token: GOOD_TOKEN } } as never)).toMatch(/^this Switchboard/);
+    });
   });
 });
 

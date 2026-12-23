@@ -175,7 +175,9 @@ async function findExisting(gql, workflowsDrive, origin, vaultDriveId) {
     const global = state?.global ?? {};
     const text = JSON.stringify(global);
     const config = typeof global.config === "string" ? JSON.parse(global.config) : (global.config ?? {});
-    const here = String(config.base_url ?? "").replace(/\/+$/, "") === origin.replace(/\/+$/, "");
+    // An empty address means the Switchboard the workflow runs on.
+    const address = String(config.base_url ?? "").trim().replace(/\/+$/, "");
+    const here = address === "" || address === origin.replace(/\/+$/, "");
     if (node.documentType === "powerhouse/connection" && global.connectorId === CONNECTOR && here && !found.connectionId) {
       found.connectionId = node.id;
       found.connectionHasLlm = (global.secretRefs ?? []).some((/** @type {{ name: string }} */ r) => r.name === "llm_api_key");

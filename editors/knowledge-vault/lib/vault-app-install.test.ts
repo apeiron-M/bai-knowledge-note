@@ -7,7 +7,7 @@ import {
 } from "../../shared/drive-app-install.js";
 import { VAULT_APP } from "./vault-app-install.js";
 
-const SITE = "https://knowledge-vault.vetra.io";
+const SITE = "https://my-vault.vetra.io";
 const ATELIER = "EV-hvCWqnmfFbdR6TsBkC3TrYCxCsJx84D_dzsSrybI";
 const DETAILS = new Map([[VAULT_APP.appId, VAULT_APP.details]]);
 const drive = (
@@ -17,7 +17,7 @@ const drive = (
 ): InstallableDrive => ({ header: { id, name, meta: { preferredEditor } } });
 const app = (id: string, name: string): DriveApp => ({ config: { id, name } });
 
-// The apps of knowledge-vault.vetra.io: drive id, drive name, app, page, installed name.
+// The apps of my-vault.vetra.io: drive id, drive name, app, page, installed name.
 const SITE_APPS = [
   [
     "vault-id",
@@ -61,7 +61,7 @@ const DRIVES = SITE_APPS.map(([id, name, a]) => drive(id, name, a.config.id));
 const APPS = SITE_APPS.map(([, , a]) => a);
 
 /** The vault package runs this for every app of the site it is installed on. */
-describe("the apps of knowledge-vault.vetra.io", () => {
+describe("the apps of my-vault.vetra.io", () => {
   it.each(SITE_APPS)(
     "%s (%s) installs on its own",
     (id, _name, _app, slug, installedName) => {

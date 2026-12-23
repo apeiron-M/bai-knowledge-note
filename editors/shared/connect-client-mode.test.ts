@@ -33,16 +33,29 @@ describe("connectRunsRemoteClient", () => {
 });
 
 describe("connectSwitchboardOrigin", () => {
-  it("is the default drive's Switchboard in remote mode, path prefix included", () => {
+  it("is the default drive's Switchboard, path prefix included", () => {
     withPh({ reactorClient: router, defaultDrivesUrl: "https://switchboard.example.io/d/vault" });
     expect(connectSwitchboardOrigin()).toBe("https://switchboard.example.io");
     withPh({ reactorClient: router, defaultDrivesUrl: "http://localhost:4101/api/sb/d/liberuum/" });
     expect(connectSwitchboardOrigin()).toBe("http://localhost:4101/api/sb");
   });
 
-  it("is null outside remote mode, or without a usable drive URL", () => {
+  it("is the same when a reactor runs in the tab, on any domain", () => {
     withPh({ reactorClient: router, reactorClientModule: {}, defaultDrivesUrl: "https://sb.example/d/vault" });
+    expect(connectSwitchboardOrigin()).toBe("https://sb.example");
+  });
+
+  it("is the one server synced drives come from when no default drive is set", () => {
+    const reaching = (...bases: string[]) => ({ switchboards: { list: () => bases.map((base) => ({ base })) } });
+    withPh(reaching("https://sb.example"));
+    expect(connectSwitchboardOrigin()).toBe("https://sb.example");
+    withPh(reaching("https://sb.example", "https://other.example"));
     expect(connectSwitchboardOrigin()).toBeNull();
+    withPh(reaching());
+    expect(connectSwitchboardOrigin()).toBeNull();
+  });
+
+  it("is null without a usable drive URL", () => {
     withPh({ reactorClient: router });
     expect(connectSwitchboardOrigin()).toBeNull();
     withPh({ reactorClient: router, defaultDrivesUrl: "not a url" });

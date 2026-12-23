@@ -2,8 +2,8 @@ import { createTrigger, Property, TriggerStrategy } from "@powerhousedao/pieces-
 import { driveNodes } from "../agent/pipeline.js";
 import { knowledgeVaultAuth } from "../auth.js";
 import type { KnowledgeVaultClient } from "../common/client.js";
-import { clientFor, type StoreLike } from "../common/context.js";
-import { readAuth } from "../common/auth-value.js";
+import { clientForContext, type StoreLike } from "../common/context.js";
+import { readLlm } from "../common/auth-value.js";
 import { isLocalModel } from "../agent/llm.js";
 import { driveProp } from "../common/props.js";
 
@@ -171,7 +171,7 @@ export async function pollTasks(
 /** One at a time when the connection's model is on this computer or the local network. */
 export function oneAtATimeFor(auth: unknown): boolean {
   try {
-    const llm = readAuth(auth).llm;
+    const llm = readLlm(auth);
     return llm ? isLocalModel(llm) : false;
   } catch {
     return false;
@@ -243,7 +243,7 @@ export const newPipelineTaskTrigger = createTrigger({
     const phase = phaseOf(p.phase);
     // The backlog is everything waiting now, at this phase or a later one: none of it is replayed.
     const backlog = [phase, ...laterThan(phase)];
-    const tasks = (await liveTasks(clientFor(context.auth), p.drive)).filter((t) => t.status === "PENDING" && backlog.includes(t.currentPhase ?? ""));
+    const tasks = (await liveTasks(clientForContext(context), p.drive)).filter((t) => t.status === "PENDING" && backlog.includes(t.currentPhase ?? ""));
     await context.store.put(SEEN_KEY, tasks.map(seenKey).slice(-MAX_SEEN));
   },
   async onDisable(context) {
@@ -253,12 +253,12 @@ export const newPipelineTaskTrigger = createTrigger({
   },
   async run(context) {
     const p = context.propsValue as { drive: string; phase: string; per_poll?: unknown };
-    return pollTasks(clientFor(context.auth), context.store as StoreLike, { drive: p.drive, phase: phaseOf(p.phase), per_poll: perPoll(p.per_poll), oneAtATime: oneAtATimeFor(context.auth) });
+    return pollTasks(clientForContext(context), context.store as StoreLike, { drive: p.drive, phase: phaseOf(p.phase), per_poll: perPoll(p.per_poll), oneAtATime: oneAtATimeFor(context.auth) });
   },
   async test(context) {
     const p = context.propsValue as { drive: string; phase: string };
     const phase = phaseOf(p.phase);
-    const tasks = (await liveTasks(clientFor(context.auth), p.drive)).filter((t) => t.status === "PENDING" && t.currentPhase === phase);
+    const tasks = (await liveTasks(clientForContext(context), p.drive)).filter((t) => t.status === "PENDING" && t.currentPhase === phase);
     return tasks.slice(-1).map(toItem);
   },
 });

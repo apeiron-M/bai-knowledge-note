@@ -14,7 +14,7 @@ export type PipelineTemplate = {
   placeholders: string[];
   connection: { documentType: "powerhouse/connection"; operations: TemplateOp[] };
   workflow: { documentType: "powerhouse/workflow"; operations: TemplateOp[] };
-  source?: { switchboard: string; workflowId: string; connectionId: string };
+  source?: { workflowId: string; connectionId: string };
 };
 export const TRIGGER_POLL_SECONDS: 10;
 export const RUN_POLICY: Readonly<{ concurrency: "PARALLEL"; runTimeoutSeconds: 0; onFailure: "NOTIFY" }>;

@@ -72,7 +72,7 @@ const bare = JSON.stringify(template);
 for (const [name, value] of Object.entries({ driveId: ids.driveId, connectionId: ids.connectionId, origin: ids.switchboardOrigin, model: ids.model, pieceVersion: ids.pieceVersion, ...ids.secretRefs })) {
   if (typeof value === "string" && value && bare.includes(value)) throw new Error(`concrete value survived in the template: ${name}`);
 }
-template.source = { switchboard: new URL(url).origin, workflowId, connectionId };
+template.source = { workflowId, connectionId };
 const text = JSON.stringify(template, null, 2) + "\n";
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, text);

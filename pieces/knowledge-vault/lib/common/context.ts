@@ -11,14 +11,16 @@ export interface StoreLike {
 // Only what the client needs, so every context the host hands a hook fits.
 export interface KnowledgeVaultRunContext {
   auth?: unknown;
+  server?: unknown;
 }
 
-export function clientFor(auth: unknown): KnowledgeVaultClient {
-  return new KnowledgeVaultClient(readAuth(auth));
+/** `context`: what the runtime handed the hook, for a connection that means this Switchboard. */
+export function clientFor(auth: unknown, context?: unknown): KnowledgeVaultClient {
+  return new KnowledgeVaultClient(readAuth(auth, context));
 }
 
 export function clientForContext(
   context: KnowledgeVaultRunContext,
 ): KnowledgeVaultClient {
-  return clientFor(context.auth);
+  return clientFor(context.auth, context);
 }

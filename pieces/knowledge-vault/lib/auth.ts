@@ -1,6 +1,6 @@
 import { PieceAuth, Property } from "@powerhousedao/pieces-framework";
 import { LlmClient } from "./agent/llm.js";
-import { readAuth, type LlmCredentials } from "./common/auth-value.js";
+import { meansOwnServer, readAuth, readLlm, readToken, type LlmCredentials } from "./common/auth-value.js";
 import { KnowledgeVaultClient } from "./common/client.js";
 import { isLapsedLogin, KnowledgeVaultApiError, RENEW_LOGIN } from "./common/errors.js";
 
@@ -23,8 +23,8 @@ export const knowledgeVaultAuth = PieceAuth.CustomAuth({
   props: {
     base_url: Property.ShortText({
       displayName: "Switchboard URL",
-      required: true,
-      description: "e.g. https://vault.example.com — the origin, without /graphql or /api",
+      required: false,
+      description: "Leave empty when the vault is on this Switchboard: the workflow then follows the server's PUBLIC_URL, also after a rename, but the vault and source lists here stay empty. Otherwise e.g. https://vault.example.com — the origin, without /graphql or /api",
     }),
     token: PieceAuth.SecretText({
       displayName: "Access token",
@@ -55,6 +55,13 @@ export const knowledgeVaultAuth = PieceAuth.CustomAuth({
   // `auth` here is the flat property value, not the envelope ctx.auth carries.
   validate: async ({ auth }) => {
     try {
+      // A check isn't told this server's address, so only the token's shape and the model key are checked.
+      if (meansOwnServer(auth)) {
+        readToken(auth);
+        const llm = readLlm(auth);
+        if (llm) await checkLlm(llm);
+        return { valid: true as const };
+      }
       await checkConnection(new KnowledgeVaultClient(readAuth(auth)));
       return { valid: true as const };
     } catch (error) {
@@ -63,18 +70,22 @@ export const knowledgeVaultAuth = PieceAuth.CustomAuth({
   },
   // Called only after validate passes; best-effort.
   getConnectionIdentifier: async ({ auth }) => {
-    const credentials = readAuth(auth);
-    const [{ address, vaults, llm }, login] = await Promise.all([
-      checkConnection(new KnowledgeVaultClient(credentials)),
-      loginExpiry(credentials.token),
+    const token = readToken(auth);
+    const credentials = meansOwnServer(auth) ? undefined : readAuth(auth);
+    const ownLlm = credentials ? undefined : readLlm(auth);
+    const [state, login, ownModel] = await Promise.all([
+      credentials ? checkConnection(new KnowledgeVaultClient(credentials)) : undefined,
+      loginExpiry(token),
+      ownLlm ? checkLlm(ownLlm) : undefined,
     ]);
-    const expiry = tokenExpiry(credentials.token);
+    const expiry = tokenExpiry(token);
     return [
-      `${shortAddress(address)} @ ${new URL(credentials.baseUrl).host}`,
-      `${vaults} vault${vaults === 1 ? "" : "s"}`,
+      ...(credentials && state
+        ? [`${shortAddress(state.address)} @ ${new URL(credentials.baseUrl).host}`, `${state.vaults} vault${state.vaults === 1 ? "" : "s"}`]
+        : ["this Switchboard"]),
       expiry ? `token expires ${expiry}` : undefined,
       login ? `login expires ${login}` : undefined,
-      llm,
+      state?.llm ?? ownModel,
     ]
       .filter(Boolean)
       .join(" · ");

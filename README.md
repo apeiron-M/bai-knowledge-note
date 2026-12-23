@@ -129,7 +129,7 @@ Set these environment variables on Switchboard (see [powerhouse.manifest.json](p
 | Variable | What it does |
 | --- | --- |
 | `DATABASE_URL` & `PH_REACTOR_DATABASE_URL` | Postgres URLs for the read-model store and reactor document store (without `PH_REACTOR_DATABASE_URL`, documents live in container-local PGlite) |
-| `PUBLIC_URL` & `PH_SWITCHBOARD_PUBLIC_URL` | Public HTTPS origin for webhook URLs and attachment downloads |
+| `PUBLIC_URL` & `PH_SWITCHBOARD_PUBLIC_URL` | Public HTTPS origin for webhook URLs and attachment downloads. A Knowledge Vault connection without a Switchboard URL uses `PUBLIC_URL`, so workflows follow a new domain |
 | `PH_WORKFLOWS_SECRETS_MASTER_KEY` | 64-hex-char key used to encrypt workflow connection secrets |
 | `AUTH_ENABLED` | Sign people in with Renown and check who they are (`true`) |
 | `ADMINS` | Comma-separated admin addresses that have full access to all drives (list at least two) |

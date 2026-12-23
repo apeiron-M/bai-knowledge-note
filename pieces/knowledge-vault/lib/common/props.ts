@@ -1,7 +1,7 @@
 import { Property } from "@powerhousedao/pieces-framework";
 import { LlmClient, MODEL_CRITERIA, vaultModelLabel, vaultModels } from "../agent/llm.js";
 import { knowledgeVaultAuth } from "../auth.js";
-import { readAuth } from "./auth-value.js";
+import { readLlm } from "./auth-value.js";
 import { clientFor } from "./context.js";
 import { errorMessage, KnowledgeVaultApiError } from "./errors.js";
 
@@ -16,12 +16,12 @@ export const driveProp = Property.Dropdown({
   description: "The vault drive to act on",
   required: true,
   refreshers: [],
-  options: async ({ auth }) => {
+  options: async ({ auth }, ctx) => {
     if (!auth) {
       return { disabled: true, placeholder: "Connect a Knowledge Vault first", options: [] };
     }
     try {
-      const { drives } = await clientFor(auth).drives();
+      const { drives } = await clientFor(auth, ctx).drives();
       return {
         disabled: false,
         placeholder: drives.length ? "Choose a vault" : "This identity can read no vault",
@@ -54,7 +54,7 @@ export const modelProp = Property.Dropdown({
     if (!auth) return { disabled: true, placeholder: "Connect a Knowledge Vault first", options: [] };
     let llm;
     try {
-      llm = readAuth(auth).llm;
+      llm = readLlm(auth);
     } catch (error) {
       return { disabled: true, placeholder: errorMessage(error), options: [] };
     }
@@ -91,7 +91,7 @@ export const sourceProp = Property.Dropdown({
     if (!auth) return { disabled: true, placeholder: "Connect a Knowledge Vault first", options: [] };
     if (typeof drive !== "string" || !drive) return { disabled: true, placeholder: "Choose a vault first", options: [] };
     try {
-      const doc = await clientFor(auth).request<{ state?: { global?: { nodes?: DriveNode[] } } }>({ path: `notes/${encodeURIComponent(drive)}`, query: { drive } });
+      const doc = await clientFor(auth, ctx).request<{ state?: { global?: { nodes?: DriveNode[] } } }>({ path: `notes/${encodeURIComponent(drive)}`, query: { drive } });
       const nodes = doc.state?.global?.nodes ?? [];
       const folders = new Map(nodes.filter((n) => !n.documentType).map((n) => [n.id, n.name]));
       const search = (ctx as { searchValue?: string } | undefined)?.searchValue?.trim().toLowerCase() ?? "";
