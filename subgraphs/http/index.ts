@@ -7,6 +7,7 @@ import {
 import type { ScopedRouteHandle } from "@powerhousedao/shared/processors";
 import { ph } from "document-model";
 import { HttpQueries } from "./schema.js";
+import { startWorkflowUpdates } from "./workflow-updates.js";
 
 export class HttpSubgraph extends Subgraph {
   static override readonly subgraphName = "http";
@@ -23,6 +24,8 @@ export class HttpSubgraph extends Subgraph {
         `[http] route registration skipped: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+    // Not awaited: it waits for the Switchboard to answer.
+    void startWorkflowUpdates();
   }
 
   onDisconnect(): Promise<void> {

@@ -212,6 +212,12 @@
       "required": false
     },
     {
+      "name": "KNOWLEDGE_VAULT_PUBLISHER_KEY",
+      "type": "secret",
+      "description": "Optional. The workflow publisher's keypair and Renown login as one JSON object: {\"keyPair\": …, \"user\": …}, the contents of its .ph/.keypair.json and .ph/.renown.json merged. The same format as Grant Management's GRANTS_PUBLISHER_KEY, and it may be the same value. Set, the Switchboard moves the workflows that use the Knowledge Vault piece onto the installed version each time it starts, signed by the publisher. Left empty, someone updates and publishes them by hand. Never the Switchboard's own key, and not a wallet's private key. The publisher needs write access to the Workflows drive. The login expires with the publisher's ph login; renew it before then.",
+      "required": false
+    },
+    {
       "name": "PUBLIC_URL",
       "type": "var",
       "description": "The address of this Switchboard, such as https://switchboard.example.org, without /graphql. A workflow connection without a Switchboard URL uses it, and webhook addresses start with it. Change it when the domain changes.",

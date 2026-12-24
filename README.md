@@ -89,6 +89,10 @@ bun run vetra
   - It is created only with sign-in off and `KNOWLEDGE_VAULT_OPEN_MODE=1`, where the connection needs no Renown token. With sign-in on, build the connection in Workflow Studio with a token from `bunx ph-cli login` followed by `bunx ph-cli access-token --expiry 90d`.
   - The workflow runtime calls the vault on `localhost`, which `PH_WORKFLOWS_EGRESS_ALLOW_ADDRESSES=127.0.0.1/32,::1/128` in `.env` allows.
   - A pipeline you delete is not created again; `node scripts/seed-vault-pipeline.mjs --force` brings it back. `KNOWLEDGE_VAULT_SEED_PIPELINE=0` turns the whole thing off.
+- **Workflow updates on a shared Switchboard:** a workflow step names its piece's exact version, so a new release does not reach the vault's workflows until each one is moved and published, and a run acts as whoever published it. Set `KNOWLEDGE_VAULT_PUBLISHER_KEY` and the Switchboard does this each time it starts, signed by a Renown account kept for workflows instead of a person's wallet.
+  - The value is that account's `.ph/.keypair.json` and `.ph/.renown.json` merged: `jq -c -s '.[0] + .[1]' .ph/.keypair.json .ph/.renown.json`. It has the format of Grant Management's `GRANTS_PUBLISHER_KEY`, and can be the same value. It is not the wallet's private key. The account needs write access to the Workflows drive.
+  - It updates every published workflow that uses the Knowledge Vault piece, and publishes again one that someone else published. It creates nothing and switches nothing on or off. It leaves a workflow with unpublished edits alone and says so in the log (`[vault-workflows]`). A workflow paused after a failed run starts again when it moves to a new version.
+  - By hand: `node scripts/update-vault-workflows.mjs --url https://<switchboard> --key <file> --dry-run`, then without `--dry-run`.
 - **Add files as sources (PDF, DOCX, HTML, …):** the vault converts files through a separate service that `bun run vetra` does not start. Run it in a second terminal:
 
   ```bash
