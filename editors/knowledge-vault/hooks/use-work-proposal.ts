@@ -20,12 +20,12 @@ import { triggerVaultPull } from "./use-remote-first.js";
 import { applyAndWait } from "./use-save-answer.js";
 import { writeErrorText } from "../../shared/use-doc-write.js";
 import {
+  RefIds,
   SCOPE_TYPE,
   WBS_TYPE,
   buildAction,
   forThePerson,
   formToChanges,
-  isNewRef,
   missingIn,
   withEdit,
   withoutEntry,
@@ -57,39 +57,6 @@ export const REAL_WORK_DEPS: WorkDeps = {
   refresh: triggerVaultPull,
 };
 
-/**
- * Every `new:` name the proposal declares, resolved: documents from their
- * creation, everything else minted once. A value that only looks like a name
- * — a title that happens to start "new:" — is left as written.
- */
-class Ids {
-  private map = new Map<string, string>();
-  constructor(
-    private mint: () => string,
-    private declared: ReadonlySet<string>,
-  ) {}
-  set(ref: string, id: string) {
-    this.map.set(ref, id);
-  }
-  of(value: string): string {
-    if (!isNewRef(value) || !this.declared.has(value)) return value;
-    let id = this.map.get(value);
-    if (!id) {
-      id = this.mint();
-      this.map.set(value, id);
-    }
-    return id;
-  }
-  resolve(v: unknown): unknown {
-    if (typeof v === "string") return this.of(v);
-    if (Array.isArray(v)) return v.map((x) => this.resolve(x));
-    if (v && typeof v === "object") {
-      return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, this.resolve(x)]));
-    }
-    return v;
-  }
-}
-
 /** Where a failure is reported: the first error, in plain words. */
 const firstError = (errors: string[]) => errors[0] ?? "The vault did not accept this change.";
 
@@ -105,7 +72,7 @@ export async function applyWorkProposal(
   onChange?: (from: number, to: number) => void,
   mint: () => string = generateId,
 ): Promise<WorkOutcome> {
-  const ids = new Ids(mint, new Set(proposal.refs));
+  const ids = new RefIds(mint, new Set(proposal.refs));
   const results: WorkOutcome["results"] = proposal.changes.map(() => ({ status: "skipped" as ChangeStatus }));
   const created: WorkOutcome["created"] = [];
   // Existing documents changed — a created one is already in `created`.

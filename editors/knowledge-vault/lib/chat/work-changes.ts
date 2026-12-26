@@ -33,7 +33,9 @@
  * instead of stopping the person's Apply halfway.
  *
  * Pure: no network, no React. vault-tools.ts loads the documents a proposal
- * touches and calls `checkProposal`; the UI renders what it returns.
+ * touches and calls `checkProposal`; the UI renders what it returns. The
+ * Switchboard makes the same changes for bots of other apps
+ * (subgraphs/knowledge-graph/changes-work.ts).
  */
 import {
   actions as scopeActions,
@@ -53,7 +55,7 @@ import * as wbsModel from "document-models/work-breakdown-structure";
 
 export const SCOPE_TYPE = "powerhouse/scopeofwork";
 export const WBS_TYPE = "bai/wbs";
-type WorkDocType = typeof SCOPE_TYPE | typeof WBS_TYPE;
+export type WorkDocType = typeof SCOPE_TYPE | typeof WBS_TYPE;
 
 /* ------------------------------------------------------------------ */
 /*  The operations                                                    */
@@ -204,6 +206,12 @@ const OPERATION_NOTES: Record<string, string> = {
   SET_REFERENCES: "Replaces the whole list.",
   SET_PROJECT_REFERENCES: "Replaces the whole list.",
 };
+
+/** One operation as the catalog says it: its input, and what the validator cannot say. */
+export function operationHelp(docType: WorkDocType, type: string): string {
+  const note = OPERATION_NOTES[type];
+  return `${type} { ${inputSignature(docType, type)} }${note ? ` ${note}` : ""}`;
+}
 
 /**
  * The form propose_work_changes takes: one list per kind of change, each with
@@ -375,6 +383,39 @@ export type CheckResult = { ok: true; proposal: WorkProposal } | { ok: false; er
 /** "new:" and a name — any name, spaces and all: a model writes "new:Vault operations 2027" as readily as "new:ops". */
 const NEW_RE = /^new:\S/;
 export const isNewRef = (v: unknown): v is `new:${string}` => typeof v === "string" && NEW_RE.test(v);
+
+/**
+ * Every `new:` name the proposal declares, resolved: documents from their
+ * creation, everything else minted once. A value that only looks like a name
+ * — a title that happens to start "new:" — is left as written.
+ */
+export class RefIds {
+  private map = new Map<string, string>();
+  constructor(
+    private mint: (ref: string) => string,
+    private declared: ReadonlySet<string>,
+  ) {}
+  set(ref: string, id: string) {
+    this.map.set(ref, id);
+  }
+  of(value: string): string {
+    if (!isNewRef(value) || !this.declared.has(value)) return value;
+    let id = this.map.get(value);
+    if (!id) {
+      id = this.mint(value);
+      this.map.set(value, id);
+    }
+    return id;
+  }
+  resolve(v: unknown): unknown {
+    if (typeof v === "string") return this.of(v);
+    if (Array.isArray(v)) return v.map((x) => this.resolve(x));
+    if (v && typeof v === "object") {
+      return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, this.resolve(x)]));
+    }
+    return v;
+  }
+}
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 /** A value from an input, as text: strings and numbers as they are, anything else as JSON. */
@@ -1282,6 +1323,54 @@ const REHEARSAL: Record<WorkDocType, { create: (global?: Record<string, unknown>
   },
 };
 
+/** A document in memory, to try steps on. */
+export interface WorkCopy {
+  type: WorkDocType;
+  doc: RehearsalDoc;
+}
+
+/** A copy of a document with this state — or a new, empty one. */
+export const workCopy = (type: WorkDocType, state?: Record<string, unknown>): WorkCopy => ({ type, doc: REHEARSAL[type].create(state) });
+
+/** Run steps on a copy; the first refusal, with the step refused — or null. */
+export function runSteps(copy: WorkCopy, steps: readonly Step[]): { type: string; error: string } | null {
+  for (const step of steps) {
+    const before = copy.doc.operations.global.length;
+    copy.doc = REHEARSAL[copy.type].reduce(copy.doc, buildAction(copy.type, step.type, step.input));
+    const error = copy.doc.operations.global.at(before)?.error;
+    if (error) return { type: step.type, error };
+  }
+  return null;
+}
+
+/**
+ * The steps a change runs, document by document: its own, and the follow-ups
+ * to a creation. A deletion has none.
+ */
+export function stepsByDocument(c: ProposedChange): { document: string; type: WorkDocType; steps: Step[] }[] {
+  if (c.kind === "create_scope") {
+    return [{
+      document: c.ref!, type: SCOPE_TYPE,
+      steps: [{ type: "EDIT_SCOPE_OF_WORK", input: { title: c.title, ...(c.description ? { description: c.description } : {}), status: c.status ?? "DRAFT" } }],
+    }];
+  }
+  if (c.kind === "create_wbs") {
+    const linked = c.scope && c.project ? { scope: c.scope, project: c.project } : null;
+    return [
+      ...(linked ? [{ document: linked.scope, type: SCOPE_TYPE, steps: [{ type: "LINK_PROJECT_WBS", input: { projectId: linked.project, wbsRef: c.ref } }] } as const] : []),
+      {
+        document: c.ref!, type: WBS_TYPE,
+        steps: [
+          ...(linked ? [{ type: "SET_SOW_PROJECT_REF", input: { sowRef: linked.scope, sowProjectId: linked.project } }] : []),
+          ...(c.owner ? [{ type: "SET_OWNER", input: { owner: c.owner } }] : []),
+        ],
+      },
+    ];
+  }
+  if (c.kind === "delete_document") return [];
+  return [{ document: c.document ?? "", type: c.documentType!, steps: c.steps ?? [] }];
+}
+
 /** What to do about a refusal, by what was missing. */
 function remedy(refusal: string): string {
   if (/project .*not found/i.test(refusal)) return "Add the project first (projects), or use a project id from read_document.";
@@ -1301,31 +1390,21 @@ function remedy(refusal: string): string {
  * read are not rehearsed — their changes are checked when applied.
  */
 export function rehearse(changes: readonly ProposedChange[], docs: Map<string, LoadedDocument>): string[] {
-  const copies = new Map<string, { type: WorkDocType; doc: RehearsalDoc }>();
+  const copies = new Map<string, WorkCopy>();
   const deletedBy = new Map<string, string>();
   const errors: string[] = [];
 
   /** The copy of a document, made on first use — or null when it cannot be rehearsed. */
-  const copyOf = (id: string): { type: WorkDocType; doc: RehearsalDoc } | null => {
+  const copyOf = (id: string): WorkCopy | null => {
     const have = copies.get(id);
     if (have) return have;
     const loaded = docs.get(id);
     const type = loaded?.documentType;
     if (type !== SCOPE_TYPE && type !== WBS_TYPE) return null;
     if (!loaded?.state) return null;
-    const copy: { type: WorkDocType; doc: RehearsalDoc } = { type, doc: REHEARSAL[type].create(loaded.state) };
+    const copy = workCopy(type, loaded.state);
     copies.set(id, copy);
     return copy;
-  };
-  /** Run steps on a copy; the first refusal, with the step refused — or null. */
-  const run = (copy: { type: WorkDocType; doc: RehearsalDoc }, steps: Step[]): { type: string; error: string } | null => {
-    for (const step of steps) {
-      const before = copy.doc.operations.global.length;
-      copy.doc = REHEARSAL[copy.type].reduce(copy.doc, buildAction(copy.type, step.type, step.input));
-      const error = copy.doc.operations.global.at(before)?.error;
-      if (error) return { type: step.type, error };
-    }
-    return null;
   };
 
   changes.forEach((c, k) => {
@@ -1337,26 +1416,24 @@ export function rehearse(changes: readonly ProposedChange[], docs: Map<string, L
       return;
     }
     if (c.kind === "create_scope") {
-      const copy = { type: SCOPE_TYPE as WorkDocType, doc: REHEARSAL[SCOPE_TYPE].create() };
+      const copy = workCopy(SCOPE_TYPE);
       copies.set(c.ref!, copy);
-      const refused = run(copy, [{ type: "EDIT_SCOPE_OF_WORK", input: { title: c.title, ...(c.description ? { description: c.description } : {}), status: c.status ?? "DRAFT" } }]);
+      const refused = runSteps(copy, stepsByDocument(c)[0].steps);
       if (refused) errors.push(`${at}: the new scope's title and status were refused — ${refused.error}.`);
       return;
     }
     if (c.kind === "create_wbs") {
-      const copy = { type: WBS_TYPE as WorkDocType, doc: REHEARSAL[WBS_TYPE].create() };
+      const copy = workCopy(WBS_TYPE);
       copies.set(c.ref!, copy);
+      const sides = stepsByDocument(c);
       if (c.scope && c.project) {
         const scope = copyOf(c.scope);
         if (scope) {
-          const refused = run(scope, [{ type: "LINK_PROJECT_WBS", input: { projectId: c.project, wbsRef: c.ref } }]);
+          const refused = runSteps(scope, sides[0].steps);
           if (refused) return void errors.push(`${at}: the scope refused to link project ${c.project} to the new work breakdown — ${refused.error}. ${remedy(refused.error)}`);
         }
       }
-      const refused = run(copy, [
-        ...(c.scope && c.project ? [{ type: "SET_SOW_PROJECT_REF", input: { sowRef: c.scope, sowProjectId: c.project } }] : []),
-        ...(c.owner ? [{ type: "SET_OWNER", input: { owner: c.owner } }] : []),
-      ]);
+      const refused = runSteps(copy, sides[sides.length - 1].steps);
       if (refused) errors.push(`${at}: the new work breakdown refused its link or owner — ${refused.error}.`);
       return;
     }
@@ -1367,7 +1444,7 @@ export function rehearse(changes: readonly ProposedChange[], docs: Map<string, L
     // Steps, on a copy: a document created earlier in the proposal, or a loaded one.
     const copy = copyOf(doc);
     if (!copy) return;
-    const refused = run(copy, c.steps ?? []);
+    const refused = runSteps(copy, c.steps ?? []);
     if (refused) {
       errors.push(`${at}: ${refused.type} would be refused by ${isNewRef(doc) ? doc : `document ${doc}`} — ${refused.error}. ${remedy(refused.error)}`);
     }
