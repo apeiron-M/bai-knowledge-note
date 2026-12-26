@@ -91,6 +91,13 @@ const minter = () => {
 };
 
 describe("applying a proposal", () => {
+  it("makes the ids itself when none are given, as the app's button does", async () => {
+    const vault = new FakeVault();
+    const r = checkProposal({ changes: formToChanges({ scopes: [{ ref: "new:s", title: "Operations 2027" }], projects: [{ scope: "new:s", code: "INF", title: "Infrastructure", owner: "Bob" }] }) }, new Map());
+    if (!r.ok) throw new Error(r.errors.join());
+    expect(await applyWorkProposal(r.proposal, "drive-1", vault.deps)).toMatchObject({ status: "applied" });
+  });
+
   it("creates a scope with a project and its breakdown, links them both ways, and sends each document's changes as one batch", async () => {
     const proposal = proposalOf([
       { kind: "create_scope", ref: "new:ops", title: "Operations 2027", description: "Running the vault in production" },

@@ -24,6 +24,7 @@ import { DOC_QUERY, documentFrom, type DocumentPayload } from "../../editors/sha
 import { ASSISTANT_INSTRUCTIONS } from "./assistant-instructions.js";
 import { saveNote } from "./changes-notes.js";
 import { addSource } from "./changes-sources.js";
+import { workChanges } from "./changes-work.js";
 
 export interface AssistantContext {
   driveId: string;
@@ -145,7 +146,7 @@ export const assistant = {
     reads: true,
     run: (args: Record<string, unknown>, ctx: AssistantContext) => run(name, args, ctx),
   })),
-  changes: [addSource, saveNote],
+  changes: [addSource, saveNote, ...workChanges],
 } as const;
 
 /** Called when the Switchboard sets the subgraph up; again after a reload, which replaces the offer. */
