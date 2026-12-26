@@ -139,8 +139,14 @@ export function fitDescription(sentences: string[], max = DESCRIPTION_MAX): stri
 
 const NOTE_LIKE = new Set(["bai/knowledge-note", "bai/research-claim"]);
 
+/** How a note is linked to what it rests on, by the type of that; null for what a note does not link to. */
+export function linkTypeTo(documentType: string): LinkType | null {
+  if (documentType === "bai/source") return "DERIVED_FROM";
+  return NOTE_LIKE.has(documentType) ? "BUILDS_ON" : null;
+}
+
 /** A title safe inside [[…]]: no brackets or pipes to break the reference. */
-const referenceTitle = (title: string) => title.replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim();
+export const referenceTitle = (title: string) => title.replace(/[[\]|]/g, " ").replace(/\s+/g, " ").trim();
 
 /**
  * The whole sentence a marker sits in, up to the marker, in plain text — kept
@@ -203,8 +209,7 @@ export function draftFromAnswer(message: StoredMessage, question: string): Answe
       continue;
     }
     // An untyped citation came from a tool that did not say; nearly all are notes.
-    const linkType: LinkType | null =
-      type === "bai/source" ? "DERIVED_FROM" : type === null || NOTE_LIKE.has(type) ? "BUILDS_ON" : null;
+    const linkType = type === null ? "BUILDS_ON" : linkTypeTo(type);
     if (!linkType) {
       notLinked.push(c);
       continue;
@@ -274,6 +279,45 @@ export function draftProblems(d: Pick<AnswerDraft, "title" | "description">): Dr
     });
   }
   return problems;
+}
+
+/** What gives a new note its content, in the order it runs; `newId` makes the ids of its topics. */
+export function noteActions(
+  note: Pick<AnswerDraft, "title" | "description" | "kind" | "content" | "topics">,
+  from: { author: string; sessionId: string | null; at: string },
+  newId: (topic: string) => string,
+): { type: string; input: Record<string, unknown> }[] {
+  const updatedAt = from.at;
+  return [
+    { type: "SET_TITLE", input: { title: note.title.trim(), updatedAt } },
+    { type: "SET_DESCRIPTION", input: { description: note.description.trim(), updatedAt } },
+    { type: "SET_NOTE_TYPE", input: { noteType: note.kind, updatedAt } },
+    { type: "SET_CONTENT", input: { content: note.content, updatedAt } },
+    ...note.topics.map((name) => ({ type: "ADD_TOPIC", input: { id: newId(name), name } })),
+    {
+      type: "SET_PROVENANCE",
+      input: {
+        author: from.author,
+        sourceOrigin: "SESSION_MINE",
+        ...(from.sessionId ? { sessionId: from.sessionId } : {}),
+        createdAt: from.at,
+      },
+    },
+  ];
+}
+
+/** A link between two documents, as the note and map editors write one; it belongs to the first. */
+export function linkAction(
+  sourceId: string,
+  targetId: string,
+  relationshipType: LinkType | "CORE_IDEA",
+  metadata?: { reason: string; confidence?: string },
+): { type: string; scope: string; input: Record<string, unknown> } {
+  return {
+    type: "ADD_RELATIONSHIP",
+    scope: "document",
+    input: { sourceId, targetId, relationshipType, ...(metadata ? { metadata } : {}) },
+  };
 }
 
 /** The document's name in the drive: the title as a slug, as the pipeline names notes. */

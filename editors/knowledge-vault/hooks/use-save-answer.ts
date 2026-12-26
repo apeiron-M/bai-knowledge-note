@@ -22,11 +22,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { dispatchActions } from "@powerhousedao/reactor-browser";
 import { generateId } from "document-model/core";
-import { actions } from "document-models/knowledge-note";
 import { createDocumentRemote } from "../lib/remote-reactor.js";
 import { triggerVaultPull } from "./use-remote-first.js";
 import { NO_ANSWER, WRITE_TIMEOUT_MS, writeErrorText } from "../../shared/use-doc-write.js";
-import { noteSlug, type AnswerDraft } from "../lib/chat/save-answer.js";
+import { toEnvelopes } from "../../shared/action-envelope.js";
+import { linkAction, noteActions, noteSlug, type AnswerDraft } from "../lib/chat/save-answer.js";
 import { executeTool, noteTopics } from "../lib/chat/vault-tools-browser.js";
 import type { TopicMapRow } from "../lib/chat/vault-structure.js";
 
@@ -91,22 +91,6 @@ export const REAL_SAVE_DEPS: SaveDeps = {
   refresh: triggerVaultPull,
 };
 
-/** A reactor relationship action, as the note and map editors write one. */
-function relationship(
-  sourceId: string,
-  targetId: string,
-  relationshipType: string,
-  metadata?: { reason: string; confidence: string },
-) {
-  return {
-    id: generateId(),
-    type: "ADD_RELATIONSHIP",
-    scope: "document",
-    timestampUtcMs: new Date().toISOString(),
-    input: { sourceId, targetId, relationshipType, ...(metadata ? { metadata } : {}) },
-  };
-}
-
 /** What each step was doing, for the sentence that says which one failed. */
 const STEP_FAILED: Record<SaveStep, string> = {
   create: "The note could not be created.",
@@ -138,21 +122,9 @@ export async function saveAnswerAsNote(
   }
 
   onStep?.("content");
-  const title = draft.title.trim();
-  const description = draft.description.trim();
-  const content = [
-    actions.setTitle({ title, updatedAt: now }),
-    actions.setDescription({ description, updatedAt: now }),
-    actions.setNoteType({ noteType: draft.kind, updatedAt: now }),
-    actions.setContent({ content: draft.content, updatedAt: now }),
-    ...draft.topics.map((name) => actions.addTopic({ id: generateId(), name })),
-    actions.setProvenance({
-      author: target.author,
-      sourceOrigin: "SESSION_MINE",
-      ...(target.sessionId ? { sessionId: target.sessionId } : {}),
-      createdAt: now,
-    }),
-  ];
+  const content = toEnvelopes(
+    noteActions(draft, { author: target.author, sessionId: target.sessionId, at: now }, () => generateId()),
+  );
   const contentErrors = await deps.apply(content, noteId);
   if (contentErrors.length) return failed("content", noteId, contentErrors[0]);
 
@@ -160,8 +132,8 @@ export async function saveAnswerAsNote(
   if (links.length > 0) {
     onStep?.("links");
     const linkErrors = await deps.apply(
-      links.map((l) =>
-        relationship(noteId, l.documentId, l.linkType, { reason: l.reason, confidence: l.confidence }),
+      toEnvelopes(
+        links.map((l) => linkAction(noteId, l.documentId, l.linkType, { reason: l.reason, confidence: l.confidence })),
       ),
       noteId,
     );
@@ -170,7 +142,7 @@ export async function saveAnswerAsNote(
 
   if (target.mapId) {
     onStep?.("map");
-    const mapErrors = await deps.apply([relationship(target.mapId, noteId, "CORE_IDEA")], target.mapId);
+    const mapErrors = await deps.apply(toEnvelopes([linkAction(target.mapId, noteId, "CORE_IDEA")]), target.mapId);
     if (mapErrors.length) return failed("map", noteId, mapErrors[0]);
   }
 
