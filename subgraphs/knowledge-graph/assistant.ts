@@ -7,7 +7,8 @@
  * globalThis, a Map by package name), so neither side imports the other. Who
  * uses it checks who may read the vault, and passes `ask`: queries to this
  * Switchboard, in process, with the access of the person it answers for. No
- * tool here fetches anything itself, and none of them writes.
+ * tool here fetches anything itself, and none of them writes: what a bot may
+ * change stands apart, in `changes` (changes-write.ts).
  */
 import {
   driveMembers,
@@ -21,6 +22,8 @@ import {
 } from "../../editors/knowledge-vault/lib/chat/vault-tools.js";
 import { DOC_QUERY, documentFrom, type DocumentPayload } from "../../editors/shared/document-query.js";
 import { ASSISTANT_INSTRUCTIONS } from "./assistant-instructions.js";
+import { saveNote } from "./changes-notes.js";
+import { addSource } from "./changes-sources.js";
 
 export interface AssistantContext {
   driveId: string;
@@ -142,6 +145,7 @@ export const assistant = {
     reads: true,
     run: (args: Record<string, unknown>, ctx: AssistantContext) => run(name, args, ctx),
   })),
+  changes: [addSource, saveNote],
 } as const;
 
 /** Called when the Switchboard sets the subgraph up; again after a reload, which replaces the offer. */
