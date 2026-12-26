@@ -26,7 +26,7 @@ import {
   executeTool as realExecuteTool,
   resetVaultDocumentListing,
   type ChangesWindow,
-} from "../lib/chat/vault-tools.js";
+} from "../lib/chat/vault-tools-browser.js";
 import { classifyFailure, type Failure } from "../lib/chat/failure.js";
 import {
   COMPACTION_THRESHOLD_RATIO,

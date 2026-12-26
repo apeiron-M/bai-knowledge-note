@@ -33,7 +33,7 @@ import {
   type ProposedChange,
   type WorkProposal,
 } from "../lib/chat/work-changes.js";
-import { checkWorkProposal } from "../lib/chat/vault-tools.js";
+import { checkWorkProposal } from "../lib/chat/vault-tools-browser.js";
 import { readEdited, readOutcome, writeEdited, writeOutcome, type ChangeStatus, type WorkOutcome } from "../lib/chat/proposal-outcomes.js";
 
 export type { ChangeStatus, WorkOutcome } from "../lib/chat/proposal-outcomes.js";

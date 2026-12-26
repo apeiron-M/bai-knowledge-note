@@ -5,7 +5,7 @@
  */
 import "../../../shared/test/browser-globals.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { executeTool, resetVaultDocumentListing } from "./vault-tools.js";
+import { executeTool, resetVaultDocumentListing } from "./vault-tools-browser.js";
 import { SCOPE_TYPE, WBS_TYPE, WORK_OPERATIONS, type WorkProposal } from "./work-changes.js";
 import { linkedWorkDocs, scopeState, wbsState } from "./test/work-fixtures.js";
 

@@ -17,47 +17,10 @@
  * Collapsing both into `null` would make a 502 look like a deletion.
  */
 import { authedGraphQLFetch } from "./authed-fetch.js";
+import { DOC_QUERY, documentFrom, type DocumentPayload, type RawDocument } from "./document-query.js";
 import { resolveReactorEndpoint } from "./subgraph-endpoint.js";
 
-export interface RawDocument {
-  id: string;
-  name: string | null;
-  documentType: string | null;
-  createdAtUtcIso: string | null;
-  lastModifiedAtUtcIso: string | null;
-  state: Record<string, unknown>;
-}
-
-const DOC_QUERY = `
-  query DocState($id: String!) {
-    document(idOrSlug: $id) {
-      document {
-        id
-        name
-        documentType
-        createdAtUtcIso
-        lastModifiedAtUtcIso
-        state
-      }
-    }
-  }
-`;
-
-type Payload = {
-  data?: {
-    document?: {
-      document?: {
-        id?: string;
-        name?: string | null;
-        documentType?: string | null;
-        createdAtUtcIso?: string | null;
-        lastModifiedAtUtcIso?: string | null;
-        state?: unknown;
-      } | null;
-    } | null;
-  };
-  errors?: unknown[];
-};
+export type { RawDocument } from "./document-query.js";
 
 export async function fetchDocumentState(
   id: string,
@@ -67,31 +30,6 @@ export async function fetchDocumentState(
     variables: { id },
   });
   if (!res.ok) throw new Error(`reactor responded HTTP ${res.status}`);
-  const json = (await res.json()) as Payload;
-
-  if (json.errors?.length) return null;
-  const doc = json.data?.document?.document;
-  if (!doc?.state) return null;
-
-  // Some reactor builds serialise `state` as a JSON string; others send an
-  // object. Normalise so callers never have to check.
-  let state: Record<string, unknown>;
-  if (typeof doc.state === "string") {
-    try {
-      state = JSON.parse(doc.state) as Record<string, unknown>;
-    } catch {
-      return null;
-    }
-  } else {
-    state = doc.state as Record<string, unknown>;
-  }
-
-  return {
-    id: doc.id ?? id,
-    name: doc.name ?? null,
-    documentType: doc.documentType ?? null,
-    createdAtUtcIso: doc.createdAtUtcIso ?? null,
-    lastModifiedAtUtcIso: doc.lastModifiedAtUtcIso ?? null,
-    state,
-  };
+  const json = (await res.json()) as DocumentPayload;
+  return documentFrom(id, json);
 }

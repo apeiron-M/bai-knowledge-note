@@ -9,7 +9,7 @@ import {
   chatStory,
   executeTool,
   resetVaultDocumentListing,
-} from "./vault-tools.js";
+} from "./vault-tools-browser.js";
 import { resetEnsCache } from "./ens.js";
 
 const CTX = { driveId: "drive-1" };

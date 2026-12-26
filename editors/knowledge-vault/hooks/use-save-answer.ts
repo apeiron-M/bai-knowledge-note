@@ -27,7 +27,7 @@ import { createDocumentRemote } from "../lib/remote-reactor.js";
 import { triggerVaultPull } from "./use-remote-first.js";
 import { NO_ANSWER, WRITE_TIMEOUT_MS, writeErrorText } from "../../shared/use-doc-write.js";
 import { noteSlug, type AnswerDraft } from "../lib/chat/save-answer.js";
-import { executeTool, noteTopics } from "../lib/chat/vault-tools.js";
+import { executeTool, noteTopics } from "../lib/chat/vault-tools-browser.js";
 import type { TopicMapRow } from "../lib/chat/vault-structure.js";
 
 /** Where the note goes and who it records as its author. */

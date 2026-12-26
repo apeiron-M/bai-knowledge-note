@@ -12,7 +12,7 @@ vi.mock(import("../lib/timeline/source-timeline-client.js"), async (original) =>
 }));
 vi.mock("./use-reactor-docs.js", () => ({ useReactorDocsWithRefetch: () => mocks }));
 vi.mock("./reactor-doc-cache.js", () => ({ subscribeDocMutations: () => () => {} }));
-vi.mock("../lib/chat/vault-tools.js", () => ({
+vi.mock("../lib/chat/vault-tools-browser.js", () => ({
   executeTool: mocks.maps, noteTopics: () => Promise.resolve(new Map()),
 }));
 

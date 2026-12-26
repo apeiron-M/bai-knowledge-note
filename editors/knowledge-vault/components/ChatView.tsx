@@ -40,7 +40,7 @@ import { chatRun, subscribeChatRun } from "../hooks/chat-runs.js";
 import { useVaultName } from "../hooks/use-vault-name.js";
 import { useChatProvider } from "../hooks/use-chat-provider.js";
 import { useChat, type ChatFailure } from "../hooks/use-chat.js";
-import { executeTool } from "../lib/chat/vault-tools.js";
+import { executeTool } from "../lib/chat/vault-tools-browser.js";
 import {
   buildSystemPrompt,
   localDate,

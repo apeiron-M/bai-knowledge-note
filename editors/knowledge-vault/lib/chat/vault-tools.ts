@@ -20,17 +20,16 @@
  * returns all 600+ topics), so caps are applied client-side here.
  *
  * Every tool returns a one-line `summary` for the reading trail in the UI.
+ *
+ * Where the tools run is the caller's business: `VaultToolHost` carries every
+ * read. The page passes its fetch (vault-tools-browser.ts), the Switchboard
+ * asks itself (subgraphs/knowledge-graph/assistant.ts). So nothing that only
+ * exists in a browser may be imported here.
  */
-import { authHeaders } from "../../../shared/authed-fetch.js";
-import { fetchKnowledgeGraph } from "../../../shared/knowledge-graph-route.js";
-import {
-  resolveKnowledgeGraphEndpoint,
-  resolveReactorEndpoint,
-} from "../../../shared/subgraph-endpoint.js";
-import { fetchDocumentState } from "../../../shared/document-state.js";
+import type { RawDocument } from "../../../shared/document-query.js";
 import type { WorkBreakdownStructureState } from "document-models/work-breakdown-structure";
 import type { ToolSchema } from "./completions-client.js";
-import { resolveEns, resolveEnsNames } from "./ens.js";
+import { resolveEns } from "./ens.js";
 import {
   PAGE_MAX_CHARS,
   readUrl,
@@ -85,8 +84,51 @@ export type ToolResult =
   | { ok: true; data: unknown; summary: string; forModel?: unknown }
   | { ok: false; error: string };
 
+/** How the tools reach the vault, and what they keep between calls. */
+export interface VaultToolHost {
+  /** The package's knowledge-graph subgraph. */
+  graph: GqlSend;
+  /** The Switchboard's own documents. */
+  reactor: GqlSend;
+  /** One document's state; null when there is none. Throws when it cannot be read. */
+  document(id: string): Promise<RawDocument | null>;
+  /** Names for signing addresses, by address as given; the unknown ones are absent. */
+  names(addresses: readonly string[]): Promise<Map<string, string>>;
+  memory: VaultToolMemory;
+  /**
+   * Whether a tool fails when the drive's list of documents cannot be read.
+   * Without it such a tool lets everything through, which is right for a
+   * person who asks with their own access and wrong for one who answers others.
+   */
+  strictMembership?: boolean;
+}
+
+export type GqlOutcome<T> = { data: T } | { error: string };
+export type GqlSend = (query: string, variables: Record<string, unknown>) => Promise<GqlOutcome<unknown>>;
+
+export interface VaultToolMemory {
+  listing: Map<string, VaultDocumentListing>;
+  members: Map<string, { at: number; members: Map<string, DriveMember>; nodes: TreeNode[] }>;
+  library: Map<string, { at: number; library: SourceLibrary; more: boolean }>;
+  /**
+   * Note bodies search has already handed the model in this answer. A model
+   * that searches five times for the same thing would otherwise be sent the
+   * same three bodies five times; once is enough to answer from. Forgotten at
+   * the start of each answer, and after a while for callers that never say
+   * when one starts (Connect's assistant).
+   */
+  bodiesSent: Map<string, number>;
+}
+export const newVaultToolMemory = (): VaultToolMemory => ({
+  listing: new Map(),
+  members: new Map(),
+  library: new Map(),
+  bodiesSent: new Map(),
+});
+
 export interface ToolContext {
   driveId: string;
+  host: VaultToolHost;
   /**
    * The period of this conversation's latest what_changed call that named one
    * (Addendum D3): a follow-up without since reuses it.
@@ -733,42 +775,17 @@ export const VAULT_TOOLS: ToolSchema[] = [
 /*  Transport                                                         */
 /* ------------------------------------------------------------------ */
 
-type GqlOutcome<T> = { data: T } | { error: string };
-
 async function gql<T>(
-  endpoint: string,
+  send: GqlSend,
   query: string,
   variables: Record<string, unknown>,
 ): Promise<GqlOutcome<T>> {
-  let res: Response;
-  try {
-    res = await fetchKnowledgeGraph(endpoint, {
-      method: "POST",
-      headers: await authHeaders(),
-      body: JSON.stringify({ query, variables }),
-    });
-  } catch (err) {
-    return {
-      error: `network: ${err instanceof Error ? err.message : String(err)}`,
-    };
-  }
-  if (!res.ok) return { error: `Switchboard responded HTTP ${res.status}` };
-  const json = (await res.json()) as {
-    data?: T;
-    errors?: { message?: string }[];
-  };
-  if (json.errors?.length) {
-    return { error: json.errors.map((e) => e.message ?? "unknown").join("; ") };
-  }
-  if (json.data === undefined) return { error: "empty response" };
-  return { data: json.data };
+  return (await send(query, variables)) as GqlOutcome<T>;
 }
 
-const graphEndpoint = () => resolveKnowledgeGraphEndpoint();
-const reactorEndpoint = () => resolveReactorEndpoint();
-
 /** Titles for up to `limit` note ids in ONE aliased request; unknown ids are absent. */
-async function noteTitles(
+export async function noteTitles(
+  host: VaultToolHost,
   driveId: string,
   ids: string[],
   limit: number,
@@ -788,7 +805,7 @@ async function noteTitles(
     variables[`d${i}`] = id;
   });
   const r = await gql<Record<string, { title: string | null } | null>>(
-    graphEndpoint(),
+    host.graph,
     `query NT($driveId: ID!, ${vars}) { ${aliases} }`,
     variables,
   );
@@ -810,6 +827,7 @@ const TOPIC_SOURCES = 12;
  * index does not know is absent; a failed read is an empty map.
  */
 export async function noteTopics(
+  host: VaultToolHost,
   driveId: string,
   ids: readonly string[],
 ): Promise<Map<string, string[]>> {
@@ -825,7 +843,7 @@ export async function noteTopics(
     variables[`d${i}`] = id;
   });
   const r = await gql<Record<string, { topics: string[] | null } | null>>(
-    graphEndpoint(),
+    host.graph,
     `query NTop($driveId: ID!, ${vars}) { ${aliases} }`,
     variables,
   );
@@ -851,6 +869,7 @@ interface ForwardEdge {
  * only when every request did.
  */
 async function forwardLinksOf(
+  host: VaultToolHost,
   driveId: string,
   ids: string[],
 ): Promise<Map<string, ForwardEdge[]> | { error: string }> {
@@ -872,7 +891,7 @@ async function forwardLinksOf(
         variables[`d${i}`] = id;
       });
       return gql<Record<string, ForwardEdge[] | null>>(
-        graphEndpoint(),
+        host.graph,
         `query FL($driveId: ID!, ${vars}) { ${aliases} }`,
         variables,
       );
@@ -898,21 +917,22 @@ async function forwardLinksOf(
  * The refusal for a document the vault no longer holds, or null when it does
  * (or when membership could not be checked, which must never hide the vault).
  */
-async function notInVault(driveId: string, documentId: string): Promise<string | null> {
-  const live = await liveDocumentIds(driveId);
+async function notInVault(host: VaultToolHost, driveId: string, documentId: string): Promise<string | null> {
+  const live = await liveDocumentIds(host, driveId);
   if (!live || live.has(documentId)) return null;
   return `${documentId} is not in this vault — it was deleted, or it belongs to another drive. Do not report its contents; use recent_changes or search_vault to find what the vault holds now.`;
 }
 
 /** Read a document, or return the failure the tool should report. */
 async function readDoc(
+  host: VaultToolHost,
   documentId: string,
 ): Promise<
-  | { doc: NonNullable<Awaited<ReturnType<typeof fetchDocumentState>>> }
+  | { doc: NonNullable<Awaited<ReturnType<VaultToolHost["document"]>>> }
   | { error: string }
 > {
   try {
-    const doc = await fetchDocumentState(documentId);
+    const doc = await host.document(documentId);
     return doc ? { doc } : { error: `no document with id ${documentId}` };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };
@@ -1148,6 +1168,7 @@ export const WORK_TOOLS: ToolSchema[] = [
  * identity: its id, when it was made, which entries the person changed.
  */
 export async function checkWorkProposal(
+  host: VaultToolHost,
   form: Record<string, unknown>,
   driveId: string,
   keep?: { id: string; createdAt: string; edited?: readonly string[] },
@@ -1156,7 +1177,7 @@ export async function checkWorkProposal(
   // The documents the proposal names, read for their names and current
   // contents: the card says "project KV “Knowledge Vault”", and a deletion
   // says what else it takes with it.
-  const members = await driveMembers(driveId);
+  const members = await driveMembers(host, driveId);
   const wanted = new Set<string>();
   for (const c of changes) {
     for (const key of ["document", "scope", "wbs"] as const) {
@@ -1171,7 +1192,7 @@ export async function checkWorkProposal(
         const member = members?.get(id);
         // Not in the vault's tree: deleted, or another drive's — never offered.
         if (members && !member) return;
-        const read = await readDoc(id);
+        const read = await readDoc(host, id);
         if ("error" in read) return;
         docs.set(id, {
           documentId: id,
@@ -1243,17 +1264,12 @@ interface VaultDocumentListing {
 
 /** Long enough to make the follow-up calls of one answer free; short enough to see this hour's edits. */
 const LISTING_TTL_MS = 60_000;
-const listingCache = new Map<string, VaultDocumentListing>();
 
 /** A file in the drive tree: the vault's own record of what it holds. */
 interface DriveMember {
   name: string | null;
   documentType: string;
 }
-const membersCache = new Map<
-  string,
-  { at: number; members: Map<string, DriveMember>; nodes: TreeNode[] }
->();
 
 /**
  * What the drive holds, from the drive document's own node list.
@@ -1266,10 +1282,13 @@ const membersCache = new Map<
  * `null` means the tree could not be read. Callers then let everything
  * through: a failed request must not make the vault look empty.
  */
-async function driveMembers(
+export async function driveMembers(
+  host: VaultToolHost,
   driveId: string,
 ): Promise<Map<string, DriveMember> | null> {
-  return (await driveTree(driveId))?.members ?? null;
+  const members = (await driveTree(host, driveId))?.members ?? null;
+  if (!members && host.strictMembership) throw new Error("could not read which documents the vault holds");
+  return members;
 }
 
 /**
@@ -1277,14 +1296,15 @@ async function driveMembers(
  * derived from it. Folders are what the source library navigates by.
  */
 async function driveTree(
+  host: VaultToolHost,
   driveId: string,
 ): Promise<{ members: Map<string, DriveMember>; nodes: TreeNode[] } | null> {
-  const cached = membersCache.get(driveId);
+  const cached = host.memory.members.get(driveId);
   if (cached && Date.now() - cached.at < LISTING_TTL_MS) return cached;
   const tree = await gql<{
     document: { document: { state: unknown } | null } | null;
   }>(
-    reactorEndpoint(),
+    host.reactor,
     `query DriveTree($id: String!) { document(idOrSlug: $id) { document { state } } }`,
     { id: driveId },
   );
@@ -1320,7 +1340,7 @@ async function driveTree(
     });
   }
   const entry = { at: Date.now(), members, nodes: treeNodes };
-  membersCache.set(driveId, entry);
+  host.memory.members.set(driveId, entry);
   return entry;
 }
 
@@ -1348,15 +1368,16 @@ async function driveTree(
  * One cached result per drive; `recent_changes` filters and slices it.
  */
 async function vaultDocumentListing(
+  host: VaultToolHost,
   driveId: string,
 ): Promise<VaultDocumentListing | { error: string }> {
-  const cached = listingCache.get(driveId);
+  const cached = host.memory.listing.get(driveId);
   if (cached && Date.now() - cached.fetchedAt < LISTING_TTL_MS) return cached;
 
   const [members, contained, indexed] = await Promise.all([
-    driveMembers(driveId),
+    driveMembers(host, driveId),
     gql<{ findDocuments: { items: { id: string; lastModifiedAtUtcIso: string | null }[] } }>(
-      reactorEndpoint(),
+      host.reactor,
       `query Contained($parentId: String!) {
         findDocuments(search: { parentId: $parentId }, paging: { limit: 5000 }) {
           items { id lastModifiedAtUtcIso }
@@ -1365,7 +1386,7 @@ async function vaultDocumentListing(
       { parentId: driveId },
     ),
     gql<{ knowledgeGraphRecent: { documentId: string; title: string | null; noteType: string | null; status: string | null; updatedAt: string }[] }>(
-      graphEndpoint(),
+      host.graph,
       `query Indexed($driveId: ID!) {
         knowledgeGraphRecent(driveId: $driveId, limit: 5000) { documentId title noteType status updatedAt }
       }`,
@@ -1410,7 +1431,7 @@ async function vaultDocumentListing(
   }
   documents.sort((a, b) => (a.lastModifiedAt < b.lastModifiedAt ? 1 : a.lastModifiedAt > b.lastModifiedAt ? -1 : 0));
   const listing = { documents, undated, memberIds: new Set(members.keys()), fetchedAt: Date.now() };
-  listingCache.set(driveId, listing);
+  host.memory.listing.set(driveId, listing);
   return listing;
 }
 
@@ -1422,14 +1443,13 @@ async function vaultDocumentListing(
  * open any more. `null` means the tree could not be read: the caller lets
  * everything through rather than hiding the vault behind a failed request.
  */
-async function liveDocumentIds(driveId: string): Promise<Set<string> | null> {
-  const members = await driveMembers(driveId);
+async function liveDocumentIds(host: VaultToolHost, driveId: string): Promise<Set<string> | null> {
+  const members = await driveMembers(host, driveId);
   return members ? new Set(members.keys()) : null;
 }
 
 /** Sources the reactor serves per request; the result says when a vault holds more. */
 const SOURCES_PAGE = 1000;
-const libraryCache = new Map<string, { at: number; library: SourceLibrary; more: boolean }>();
 
 /**
  * Every source in the vault with its state, and the tree that places it.
@@ -1443,12 +1463,13 @@ const libraryCache = new Map<string, { at: number; library: SourceLibrary; more:
  * browse in the same answer read the vault once.
  */
 async function sourceLibrary(
+  host: VaultToolHost,
   driveId: string,
 ): Promise<{ library: SourceLibrary; more: boolean } | { error: string }> {
-  const cached = libraryCache.get(driveId);
+  const cached = host.memory.library.get(driveId);
   if (cached && Date.now() - cached.at < LISTING_TTL_MS) return cached;
   const [tree, found] = await Promise.all([
-    driveTree(driveId),
+    driveTree(host, driveId),
     gql<{
       findDocuments: {
         hasNextPage: boolean;
@@ -1461,7 +1482,7 @@ async function sourceLibrary(
         }[];
       };
     }>(
-      reactorEndpoint(),
+      host.reactor,
       `query Sources($parentId: String!, $limit: Int) {
         findDocuments(search: { type: "bai/source", parentId: $parentId }, paging: { limit: $limit }) {
           hasNextPage items { id name createdAtUtcIso lastModifiedAtUtcIso state }
@@ -1488,7 +1509,7 @@ async function sourceLibrary(
     library: buildSourceLibrary(tree.nodes, documents),
     more: found.data.findDocuments.hasNextPage,
   };
-  libraryCache.set(driveId, entry);
+  host.memory.library.set(driveId, entry);
   return entry;
 }
 
@@ -1510,6 +1531,7 @@ interface LastOperation {
  * of which the highest index is the one being asked about.
  */
 async function lastOperationOf(
+  host: VaultToolHost,
   documentId: string,
   lastModifiedAt: string,
 ): Promise<LastOperation | null> {
@@ -1532,7 +1554,7 @@ async function lastOperationOf(
       }[];
     };
   }>(
-    reactorEndpoint(),
+    host.reactor,
     `query LastOp($id: String!, $from: String) {
       documentOperations(
         filter: { documentId: $id, scopes: ["global"], timestampFrom: $from }
@@ -1565,26 +1587,10 @@ async function lastOperationOf(
   };
 }
 
-/**
- * Note bodies search has already handed the model in this answer. A model
- * that searches five times for the same thing would otherwise be sent the
- * same three bodies five times; once is enough to answer from. Forgotten at
- * the start of each answer, and after a while for callers that never say
- * when one starts (Connect's assistant).
- */
-const bodiesSent = new Map<string, number>();
 const BODY_MEMORY_MS = 10 * 60_000;
-function sentRecently(documentId: string): boolean {
-  const at = bodiesSent.get(documentId);
+function sentRecently(host: VaultToolHost, documentId: string): boolean {
+  const at = host.memory.bodiesSent.get(documentId);
   return at !== undefined && Date.now() - at < BODY_MEMORY_MS;
-}
-
-/** Test seam: forget the cached listing and drive membership. */
-export function resetVaultDocumentListing(): void {
-  listingCache.clear();
-  membersCache.clear();
-  libraryCache.clear();
-  bodiesSent.clear();
 }
 
 /* ------------------------------------------------------------------ */
@@ -2180,7 +2186,7 @@ export async function executeTool(
   args: Record<string, unknown>,
   ctx: ToolContext,
 ): Promise<ToolResult> {
-  const { driveId } = ctx;
+  const { driveId, host } = ctx;
   const name = TOOL_ALIASES[rawName] ?? rawName;
 
   switch (name) {
@@ -2203,7 +2209,7 @@ export async function executeTool(
           linkedHits?: ViaRow[] | null;
         }[];
       }>(
-        graphEndpoint(),
+        host.graph,
         // `related` is the neighbourhood AROUND the hits; `linkedHits` the
         // edges BETWEEN them. Both are needed: search returns both sides of a
         // disagreement often enough that the CONTRADICTS joining two hits
@@ -2228,10 +2234,10 @@ export async function executeTool(
         const { content, ...node } = h.node;
         const id = typeof node.documentId === "string" ? node.documentId : "";
         const text = typeof content === "string" ? content : "";
-        const withBody = bodies < LIMITS.searchBodies && text.trim() !== "" && id !== "" && !sentRecently(id);
+        const withBody = bodies < LIMITS.searchBodies && text.trim() !== "" && id !== "" && !sentRecently(host, id);
         if (withBody) {
           bodies++;
-          bodiesSent.set(id, Date.now());
+          host.memory.bodiesSent.set(id, Date.now());
         }
         return {
           ...node,
@@ -2253,7 +2259,7 @@ export async function executeTool(
         .slice(0, LIMITS.searchSources)
         .map((h) => h.documentId)
         .filter((id): id is string => typeof id === "string");
-      const [links, members] = await Promise.all([forwardLinksOf(driveId, topIds), driveMembers(driveId)]);
+      const [links, members] = await Promise.all([forwardLinksOf(host, driveId, topIds), driveMembers(host, driveId)]);
       if (!("error" in links)) {
         for (const h of hits) {
           const id = typeof h.documentId === "string" ? h.documentId : "";
@@ -2284,7 +2290,7 @@ export async function executeTool(
     }
 
     case "propose_work_changes": {
-      const checked = await checkWorkProposal(args, driveId);
+      const checked = await checkWorkProposal(host, args, driveId);
       if (!checked.ok) {
         return fail(`Nothing was proposed. Fix these and propose again: ${checked.errors.join(" ")}`);
       }
@@ -2310,7 +2316,7 @@ export async function executeTool(
       // `content` is read to cut a snippet from, and never sent on.
       const run = (q: string, n: number) =>
         gql<{ knowledgeGraphFullSearch: Record<string, unknown>[] }>(
-          graphEndpoint(),
+          host.graph,
           `query K($driveId: ID!, $query: String!, $limit: Int, $includeArchived: Boolean) {
             knowledgeGraphFullSearch(driveId: $driveId, query: $query, limit: $limit, includeArchived: $includeArchived) {
               ${NOTE_FIELDS} content updatedAt
@@ -2386,7 +2392,7 @@ export async function executeTool(
       type Row = Record<string, unknown> & { documentId: string; documentType: string | null };
       const editedAt = (n: Row) => (typeof n.updatedAt === "string" ? n.updatedAt : "");
       const r = await gql<Record<string, Row[] | undefined>>(
-        graphEndpoint(),
+        host.graph,
         `query NS($driveId: ID!${topic ? ", $topic: String!" : ""}) {
           ${selections}
           ${topic ? "inTopic: knowledgeGraphByTopic(driveId: $driveId, topic: $topic, includeArchived: true) { documentId }" : ""}
@@ -2430,7 +2436,7 @@ export async function executeTool(
       }
       const limit = int(args, "limit", LIMITS.contradictions.default, LIMITS.contradictions.max);
       const r = await gql<{ knowledgeGraphNodesByType: TensionNode[] }>(
-        graphEndpoint(),
+        host.graph,
         `query C($driveId: ID!) {
           knowledgeGraphNodesByType(driveId: $driveId, documentType: "bai/tension") {
             documentId title description status author createdAt updatedAt
@@ -2443,7 +2449,7 @@ export async function executeTool(
       const wanted = want as TensionStatus | "ALL";
       const shown = shapeContradictions(tensions, new Map(), wanted).rows.slice(0, limit);
       // The notes each one is between: its INVOLVES edges, for the shown rows only.
-      const links = await forwardLinksOf(driveId, shown.map((t) => t.documentId));
+      const links = await forwardLinksOf(host, driveId, shown.map((t) => t.documentId));
       const involved = new Map<string, { documentId: string; title: string | null }[]>();
       if (!("error" in links)) {
         const untitled = new Set<string>();
@@ -2455,7 +2461,7 @@ export async function executeTool(
           involved.set(t.documentId, notes);
         }
         if (untitled.size > 0) {
-          const titles = await noteTitles(driveId, [...untitled], untitled.size);
+          const titles = await noteTitles(host, driveId, [...untitled], untitled.size);
           for (const notes of involved.values()) {
             for (const n of notes) n.title ??= titles.get(n.documentId) ?? null;
           }
@@ -2474,7 +2480,7 @@ export async function executeTool(
       const wantedMap = str(args, "map");
       const limit = int(args, "limit", LIMITS.mapNotes.default, LIMITS.mapNotes.max);
       const r = await gql<{ knowledgeGraphNodesByStatus: MocNode[] }>(
-        graphEndpoint(),
+        host.graph,
         `query M($driveId: ID!) {
           knowledgeGraphNodesByStatus(driveId: $driveId, status: "MOC") { documentId title description noteType }
         }`,
@@ -2485,7 +2491,7 @@ export async function executeTool(
       if (mocs.length === 0) {
         return ok({ maps: [], hubs: 0, unattached: [], notesInMaps: 0 }, "this vault has no maps of content yet");
       }
-      const edges = await forwardLinksOf(driveId, mocs.map((m) => m.documentId));
+      const edges = await forwardLinksOf(host, driveId, mocs.map((m) => m.documentId));
       if ("error" in edges) return fail(edges.error);
       const links = new Map<string, MocLinks>();
       for (const m of mocs) {
@@ -2535,8 +2541,8 @@ export async function executeTool(
       // Titles the edges did not carry, then each note's kind, from the tree.
       const untitled = listedNotes.filter((n) => !n.title).map((n) => n.documentId);
       const [titles, members] = await Promise.all([
-        noteTitles(driveId, untitled, untitled.length),
-        driveMembers(driveId),
+        noteTitles(host, driveId, untitled, untitled.length),
+        driveMembers(host, driveId),
       ]);
       const notes = listedNotes.map((n) => ({
         documentId: n.documentId,
@@ -2579,7 +2585,7 @@ export async function executeTool(
         variables[`d${i}`] = id;
       });
       const r = await gql<Record<string, Record<string, unknown> | null>>(
-        graphEndpoint(),
+        host.graph,
         `query RN($driveId: ID!, ${vars}) { ${aliases} }`,
         variables,
       );
@@ -2611,7 +2617,7 @@ export async function executeTool(
       const r = await gql<{
         knowledgeGraphNodeByDocumentId: Record<string, unknown> | null;
       }>(
-        graphEndpoint(),
+        host.graph,
         `query N($driveId: ID!, $documentId: String!) {
           knowledgeGraphNodeByDocumentId(driveId: $driveId, documentId: $documentId) {
             ${NOTE_FIELDS} content author sourceOrigin createdAt updatedAt topics
@@ -2648,7 +2654,7 @@ export async function executeTool(
           signerApp: string | null;
         }[];
       }>(
-        graphEndpoint(),
+        host.graph,
         `query Editors($driveId: ID!, $limit: Int, $since: String) {
           knowledgeGraphActivity(driveId: $driveId, limit: $limit, since: $since) {
             documentId timestamp signerAddress signerApp
@@ -2701,7 +2707,7 @@ export async function executeTool(
         .slice(0, limit);
       // One person, one row: the same address editing through two apps is
       // not two editors, which is exactly the mistake a hand count makes.
-      const names = await resolveEnsNames(ranked.map((e) => e.address));
+      const names = await host.names(ranked.map((e) => e.address));
       const editors = ranked.map((e) => ({
         name: names.get(e.address) ?? null,
         address: e.address,
@@ -2745,7 +2751,7 @@ export async function executeTool(
       if (type && !(DOCUMENT_TYPES as readonly string[]).includes(type)) {
         return fail(`documentType must be one of: ${DOCUMENT_TYPES.join(", ")}`);
       }
-      const listing = await vaultDocumentListing(driveId);
+      const listing = await vaultDocumentListing(host, driveId);
       if ("error" in listing) return fail(listing.error);
       const { documents, undated } = listing;
       const rows = documents
@@ -2759,9 +2765,9 @@ export async function executeTool(
       // requests done slowly and usually not done at all.
       const detailed = rows.slice(0, LIMITS.recentDetail);
       const lastOps = await Promise.all(
-        detailed.map((d) => lastOperationOf(d.documentId, d.lastModifiedAt)),
+        detailed.map((d) => lastOperationOf(host, d.documentId, d.lastModifiedAt)),
       );
-      const names = await resolveEnsNames(
+      const names = await host.names(
         lastOps.map((op) => op?.address ?? "").filter((a) => a !== ""),
       );
       const items = rows.map((row, i) => {
@@ -2811,7 +2817,7 @@ export async function executeTool(
         // Titles only: a broad subject's first step must hand the model no
         // whole-vault growth or totals to mistake for the subject's.
         const r = await gql<{ knowledgeGraphChanges: { window: ChangeDigestWire["window"]; story?: { areas: { id: string | null; title: string }[] } | null } }>(
-          graphEndpoint(),
+          host.graph,
           CHANGE_AREAS_QUERY,
           { driveId, since, until },
         );
@@ -2858,7 +2864,7 @@ export async function executeTool(
         limit: int(args, "limit", LIMITS.changes.default, LIMITS.changes.max),
         detail,
       };
-      const r = await gql<{ knowledgeGraphChanges: ChangeDigestWire }>(graphEndpoint(), CHANGES_QUERY, variables);
+      const r = await gql<{ knowledgeGraphChanges: ChangeDigestWire }>(host.graph, CHANGES_QUERY, variables);
       if ("error" in r) return fail(r.error);
       const wire = r.data.knowledgeGraphChanges;
       const digest: ChangeDigestWire = {
@@ -2867,7 +2873,7 @@ export async function executeTool(
         thenVsNow: wire.thenVsNow ? fromWire(wire.thenVsNow) : wire.thenVsNow,
       };
       const events = detail ? (digest.events ?? []).slice(0, LIMITS.changes.max) : null;
-      const names = await resolveEnsNames((events ?? []).map((e) => e.by ?? "").filter((a) => a !== ""));
+      const names = await host.names((events ?? []).map((e) => e.by ?? "").filter((a) => a !== ""));
       const named = <T extends { by?: string | null }>(e: T): T & { byName: string | null } => ({
         ...e,
         byName: e.by ? (names.get(e.by) ?? null) : null,
@@ -2935,7 +2941,7 @@ export async function executeTool(
       const r = await gql<{
         knowledgeGraphTopics: { name: string; noteCount: number }[];
       }>(
-        graphEndpoint(),
+        host.graph,
         `query T($driveId: ID!) { knowledgeGraphTopics(driveId: $driveId) { name noteCount } }`,
         { driveId },
       );
@@ -2957,7 +2963,7 @@ export async function executeTool(
         LIMITS.byTopic.max,
       );
       const r = await gql<{ knowledgeGraphByTopic: Record<string, unknown>[] }>(
-        graphEndpoint(),
+        host.graph,
         `query B($driveId: ID!, $topic: String!, $includeArchived: Boolean) {
           knowledgeGraphByTopic(driveId: $driveId, topic: $topic, includeArchived: $includeArchived) { ${NOTE_FIELDS} }
         }`,
@@ -2986,7 +2992,7 @@ export async function executeTool(
           node: Record<string, unknown>;
         }[];
       }>(
-        graphEndpoint(),
+        host.graph,
         `query R($driveId: ID!, $documentId: String!, $limit: Int, $includeArchived: Boolean) {
           knowledgeGraphSimilar(driveId: $driveId, documentId: $documentId, limit: $limit, includeArchived: $includeArchived) {
             similarity node { ${NOTE_FIELDS} }
@@ -3011,7 +3017,7 @@ export async function executeTool(
       // The tree names what the graph cannot: a source at the end of a
       // DERIVED_FROM link is not a graph node, so the edge arrives without a
       // title — and a document without a title cannot be cited.
-      const membersRead = driveMembers(driveId);
+      const membersRead = driveMembers(host, driveId);
       const r = await gql<{
         out: {
           targetDocumentId: string;
@@ -3027,7 +3033,7 @@ export async function executeTool(
           confidence: string | null;
         }[];
       }>(
-        graphEndpoint(),
+        host.graph,
         `query L($driveId: ID!, $documentId: String!) {
           out: knowledgeGraphForwardLinks(driveId: $driveId, documentId: $documentId) { targetDocumentId linkType targetTitle reason confidence }
           inc: knowledgeGraphBacklinks(driveId: $driveId, documentId: $documentId) { sourceDocumentId linkType reason confidence }
@@ -3067,7 +3073,7 @@ export async function executeTool(
           variables[`d${i}`] = e.sourceDocumentId;
         });
         const t = await gql<Record<string, { title: string | null } | null>>(
-          graphEndpoint(),
+          host.graph,
           `query LT($driveId: ID!, ${vars}) { ${aliases} }`,
           variables,
         );
@@ -3092,7 +3098,7 @@ export async function executeTool(
       // `sources: false` skips the heavier read when only the notes matter.
       const wantSources = args.sources !== false && args.sources !== "false";
       const sourcesRead = wantSources
-        ? sourceLibrary(driveId)
+        ? sourceLibrary(host, driveId)
         : Promise.resolve({ error: "not asked for" } as const);
       const r = await gql<{
         knowledgeGraphStats: {
@@ -3110,7 +3116,7 @@ export async function executeTool(
         };
         knowledgeGraphDensity: number;
       }>(
-        graphEndpoint(),
+        host.graph,
         `query V($driveId: ID!) {
           knowledgeGraphStats(driveId: $driveId) {
             nodeCount noteCount mocCount claimCount tensionCount openTensionCount observationCount
@@ -3149,7 +3155,7 @@ export async function executeTool(
     }
 
     case "list_sources": {
-      const lib = await sourceLibrary(driveId);
+      const lib = await sourceLibrary(host, driveId);
       if ("error" in lib) return fail(lib.error);
       const limit = int(args, "limit", LIMITS.sources.default, LIMITS.sources.max);
       const r = browseSources(lib.library, {
@@ -3205,7 +3211,7 @@ export async function executeTool(
           }[];
         };
       }>(
-        reactorEndpoint(),
+        host.reactor,
         `query D($type: String!, $limit: Int) {
           findDocuments(search: { type: $type }, paging: { limit: $limit }) {
             hasNextPage items { id name documentType }
@@ -3220,7 +3226,7 @@ export async function executeTool(
       const held = `${items.length}${hasNextPage ? "+" : ""}`;
       // The reactor answers for every drive it holds, and keeps deleted
       // documents; the vault is what its drive tree lists.
-      const live = await liveDocumentIds(driveId);
+      const live = await liveDocumentIds(host, driveId);
       const inVault = live ? items.filter((d) => live.has(d.id)) : items;
       const matching = nameContains
         ? inVault.filter((d) => (d.name ?? "").toLowerCase().includes(nameContains))
@@ -3254,7 +3260,7 @@ export async function executeTool(
       const sc = await gql<{
         findDocuments: { items: { id: string; name: string | null }[] };
       }>(
-        reactorEndpoint(),
+        host.reactor,
         `query S($limit: Int) {
           findDocuments(search: { type: "powerhouse/scopeofwork" }, paging: { limit: $limit }) {
             items { id name }
@@ -3272,13 +3278,13 @@ export async function executeTool(
       {
         // Scopes deleted from the drive still answer here — read them and
         // their envelopes would be reported as work in progress.
-        const live = await liveDocumentIds(driveId);
+        const live = await liveDocumentIds(host, driveId);
         const scopes = live
           ? sc.data.findDocuments.items.filter((d) => live.has(d.id))
           : sc.data.findDocuments.items;
         scopeCount = scopes.length;
         for (const item of scopes) {
-          const read = await readDoc(item.id);
+          const read = await readDoc(host, item.id);
           if ("error" in read) continue;
           const g = scopeState(read.doc.state);
           const agentName = new Map(g.contributors.map((c) => [c.id, c.name] as const));
@@ -3420,7 +3426,7 @@ export async function executeTool(
     case "document_history": {
       const documentId = str(args, "documentId");
       if (!documentId) return fail("document_history needs a documentId");
-      const gone = await notInVault(driveId, documentId);
+      const gone = await notInVault(host, driveId, documentId);
       if (gone) return fail(gone);
       const limit = int(args, "limit", LIMITS.history.default, LIMITS.history.max);
 
@@ -3439,7 +3445,7 @@ export async function executeTool(
           } | null;
         } | null;
       }>(
-        reactorEndpoint(),
+        host.reactor,
         `query History($id: String!) {
           document(idOrSlug: $id) {
             document {
@@ -3477,7 +3483,7 @@ export async function executeTool(
           }[];
         };
       }>(
-        reactorEndpoint(),
+        host.reactor,
         `query Ops($id: String!, $since: Int, $limit: Int) {
           documentOperations(
             filter: { documentId: $id, scopes: ["global"], sinceRevision: $since }
@@ -3501,7 +3507,7 @@ export async function executeTool(
         .filter((a) => a !== "");
       // Usually one or two people touched a document; a name costs a cached
       // lookup and turns 0xadbA…BcA4 into someone the reader knows.
-      const signerNames = await resolveEnsNames(addresses);
+      const signerNames = await host.names(addresses);
       const changes = ops.data.documentOperations.items
         .map((op) => {
           const signer = op.action.context?.signer;
@@ -3548,9 +3554,9 @@ export async function executeTool(
       const documentId = str(args, "documentId");
       if (!documentId) return fail("read_document needs a documentId");
       const offset = nonNegativeInt(args, "offset");
-      const gone = await notInVault(driveId, documentId);
+      const gone = await notInVault(host, driveId, documentId);
       if (gone) return fail(gone);
-      const read = await readDoc(documentId);
+      const read = await readDoc(host, documentId);
       if ("error" in read) return fail(read.error);
       const { doc } = read;
 
@@ -3561,8 +3567,8 @@ export async function executeTool(
         const wbsRefs = g.projects.map((e) => e.wbsRef).filter((x): x is string => Boolean(x));
         const allRefs = g.projects.flatMap((e) => envelopeRefs(e));
         const [wbsReads, titles] = await Promise.all([
-          Promise.all(wbsRefs.map((id) => readDoc(id))),
-          noteTitles(driveId, allRefs, LIMITS.knowledgeRefTitles),
+          Promise.all(wbsRefs.map((id) => readDoc(host, id))),
+          noteTitles(host, driveId, allRefs, LIMITS.knowledgeRefTitles),
         ]);
         const wbsById = new Map<string, WorkBreakdownStructureState>();
         wbsRefs.forEach((id, i) => {
@@ -3580,7 +3586,7 @@ export async function executeTool(
       if (doc.documentType === "bai/wbs") {
         const w = wbsState(doc.state);
         // The work breakdown delivers an envelope inside a scope of work.
-        const scopeRead = w.sowRef ? await readDoc(w.sowRef) : null;
+        const scopeRead = w.sowRef ? await readDoc(host, w.sowRef) : null;
         const projectName =
           scopeRead && !("error" in scopeRead)
             ? (scopeState(scopeRead.doc.state).projects.find((e) => e.id === w.sowProjectId)?.title ?? null)

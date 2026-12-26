@@ -3,6 +3,7 @@ import {
   type SchemaBuilder,
   type SubgraphSchemaEntry,
 } from "@powerhousedao/reactor-api";
+import { offerAssistant } from "./assistant.js";
 import { knowledgeGraphEntries } from "./entries.js";
 
 /**
@@ -15,7 +16,9 @@ import { knowledgeGraphEntries } from "./entries.js";
 export class KnowledgeGraphSubgraph extends Subgraph {
   static override readonly subgraphName = "knowledge-graph";
   additionalContextFields = {};
-  async onSetup() {}
+  async onSetup() {
+    offerAssistant();
+  }
   async onDisconnect() {}
 
   static override getSchema(

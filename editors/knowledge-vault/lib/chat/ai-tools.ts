@@ -20,7 +20,7 @@
  * explicit `driveId` for anything else.
  */
 import { z, type ZodRawShape, type ZodType } from "zod";
-import { executeTool as realExecuteTool, VAULT_TOOLS } from "./vault-tools.js";
+import { executeTool as realExecuteTool, VAULT_TOOLS } from "./vault-tools-browser.js";
 
 /** MCP-compatible annotation hints, as `PhAiToolAnnotations` names them. */
 export interface VaultAiToolAnnotations {
