@@ -21,6 +21,7 @@ import {
 } from "../../editors/knowledge-vault/lib/chat/vault-tools.js";
 import { DOC_QUERY, documentFrom, type DocumentPayload } from "../../editors/shared/document-query.js";
 import { ASSISTANT_INSTRUCTIONS } from "./assistant-instructions.js";
+import { workChanges } from "./changes-work.js";
 
 export interface AssistantContext {
   driveId: string;
@@ -142,6 +143,7 @@ export const assistant = {
     reads: true,
     run: (args: Record<string, unknown>, ctx: AssistantContext) => run(name, args, ctx),
   })),
+  changes: [...workChanges],
 } as const;
 
 /** Called when the Switchboard sets the subgraph up; again after a reload, which replaces the offer. */
