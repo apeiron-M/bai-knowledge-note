@@ -72,7 +72,7 @@ export async function applyWorkProposal(
   onChange?: (from: number, to: number) => void,
   mint: () => string = generateId,
 ): Promise<WorkOutcome> {
-  const ids = new RefIds(mint, new Set(proposal.refs));
+  const ids = new RefIds(() => mint(), new Set(proposal.refs));
   const results: WorkOutcome["results"] = proposal.changes.map(() => ({ status: "skipped" as ChangeStatus }));
   const created: WorkOutcome["created"] = [];
   // Existing documents changed — a created one is already in `created`.

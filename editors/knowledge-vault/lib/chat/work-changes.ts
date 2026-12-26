@@ -423,7 +423,7 @@ const txt = (v: unknown): string =>
   typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : JSON.stringify(v);
 
 /** A change's `input`, whether the model sent an object or (as a string parameter asks) JSON text. */
-function inputOf(raw: unknown): Record<string, unknown> | null {
+export function inputOf(raw: unknown): Record<string, unknown> | null {
   if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, unknown>;
   if (typeof raw === "string" && raw.trim()) {
     try {
@@ -797,7 +797,7 @@ function placeholderIn(entry: Record<string, unknown>): string | null {
 }
 
 /** A milestone's target as the editor's date picker holds it — YYYY-MM-DD — or why not. */
-function targetDate(v: unknown): { date?: string; problem?: string } {
+export function targetDate(v: unknown): { date?: string; problem?: string } {
   const t = str(v);
   if (!t) return {};
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(t);
@@ -1343,11 +1343,18 @@ export function runSteps(copy: WorkCopy, steps: readonly Step[]): { type: string
   return null;
 }
 
+/** Steps that run on one document, in order. */
+export interface DocumentSteps {
+  document: string;
+  type: WorkDocType;
+  steps: Step[];
+}
+
 /**
  * The steps a change runs, document by document: its own, and the follow-ups
  * to a creation. A deletion has none.
  */
-export function stepsByDocument(c: ProposedChange): { document: string; type: WorkDocType; steps: Step[] }[] {
+export function stepsByDocument(c: ProposedChange): DocumentSteps[] {
   if (c.kind === "create_scope") {
     return [{
       document: c.ref!, type: SCOPE_TYPE,
@@ -1356,16 +1363,12 @@ export function stepsByDocument(c: ProposedChange): { document: string; type: Wo
   }
   if (c.kind === "create_wbs") {
     const linked = c.scope && c.project ? { scope: c.scope, project: c.project } : null;
-    return [
-      ...(linked ? [{ document: linked.scope, type: SCOPE_TYPE, steps: [{ type: "LINK_PROJECT_WBS", input: { projectId: linked.project, wbsRef: c.ref } }] } as const] : []),
-      {
-        document: c.ref!, type: WBS_TYPE,
-        steps: [
-          ...(linked ? [{ type: "SET_SOW_PROJECT_REF", input: { sowRef: linked.scope, sowProjectId: linked.project } }] : []),
-          ...(c.owner ? [{ type: "SET_OWNER", input: { owner: c.owner } }] : []),
-        ],
-      },
-    ];
+    const own: Step[] = [];
+    if (linked) own.push({ type: "SET_SOW_PROJECT_REF", input: { sowRef: linked.scope, sowProjectId: linked.project } });
+    if (c.owner) own.push({ type: "SET_OWNER", input: { owner: c.owner } });
+    const breakdown: DocumentSteps = { document: c.ref!, type: WBS_TYPE, steps: own };
+    if (!linked) return [breakdown];
+    return [{ document: linked.scope, type: SCOPE_TYPE, steps: [{ type: "LINK_PROJECT_WBS", input: { projectId: linked.project, wbsRef: c.ref } }] }, breakdown];
   }
   if (c.kind === "delete_document") return [];
   return [{ document: c.document ?? "", type: c.documentType!, steps: c.steps ?? [] }];
