@@ -201,14 +201,14 @@ export const saveNote = {
     type: "object",
     properties: {
       claim: { type: "string", description: "The one claim, as a sentence. It is the note's title." },
-      description: { type: "string", description: "What the claim leaves out, in at most 200 letters. Not the claim again." },
+      description: { type: "string", description: "One sentence that adds to the claim, in at most 200 letters: why it holds, for whom or until when. Not the claim again, and not what is unknown." },
       content: {
         type: "string",
         description: "The note itself, in Markdown with real line breaks: what the claim says and why it holds. Name documents by their titles, without marks like [[d1]].",
       },
       kind: { type: "string", enum: [...NOTE_KINDS], description: "What kind of note it is: DECISION for what was decided, PROCEDURE or WORKFLOW for how something is done, OBSERVATION for what was seen, REFERENCE for facts to look up, CONCEPT when nothing else fits." },
       topics: { type: "array", items: { type: "string" }, description: "One to four topics, spelled as list_topics has them." },
-      rests_on: { type: "array", items: { type: "string" }, description: "The ids of the notes and sources that it rests on, from your results." },
+      rests_on: { type: "array", items: { type: "string" }, description: "The ids of the notes and sources that it rests on, from your results. Search finds no sources: look for the text it comes from, such as a conversation somebody kept earlier, with list_sources." },
       because: {
         type: "array",
         items: { type: "string" },
