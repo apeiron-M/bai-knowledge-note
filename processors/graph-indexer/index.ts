@@ -1071,7 +1071,7 @@ export class GraphIndexerProcessor extends RelationalDbProcessor<DB> {
     if (!this.source) return;
     const started = Date.now();
     const db = this.relationalDb;
-    const { documents, behind, gone } = await catchUp(db, this.source, this, driveId, () => !this.closed);
+    const { documents, behind, gone, unheld } = await catchUp(db, this.source, this, driveId, () => !this.closed);
     if (this.closed) return;
     // A link keeps the title its target had when the link was made. The replay
     // after each update used to bring it up to date.
@@ -1086,6 +1086,11 @@ export class GraphIndexerProcessor extends RelationalDbProcessor<DB> {
       .deleteFrom("note_embeddings")
       .where("document_id", "not in", db.selectFrom("graph_nodes").select("document_id"))
       .execute();
+    if (unheld > 0) {
+      console.warn(
+        `[GraphIndexer] ${unheld} document(s) of drive ${driveId} lack the drive's "child" relationship, so their changes are not indexed. scripts/repair-containment.mjs adds it.`,
+      );
+    }
     console.log(
       `[GraphIndexer] Drive ${driveId} is up to date: ${documents} document(s) compared, ${behind} read, ${gone} removed, ${Date.now() - started} ms`,
     );

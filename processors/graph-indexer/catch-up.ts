@@ -143,7 +143,13 @@ function isBehind(
 
 const breath = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-export type CatchUpResult = { documents: number; behind: number; gone: number };
+export type CatchUpResult = {
+  documents: number;
+  behind: number;
+  gone: number;
+  /** Indexed by an earlier version, but no drive holds them: nothing keeps their rows up to date. */
+  unheld: number;
+};
 
 /**
  * Compares every document the drive holds with the index, once. A document
@@ -168,7 +174,12 @@ export async function catchUp(
   // The rows before the documents: one that is made meanwhile isn't taken for gone.
   const rows = await indexedRows(db);
   const held = await heldDocuments(source.index, driveId);
-  const result: CatchUpResult = { documents: held.size, behind: 0, gone: 0 };
+  const result: CatchUpResult = {
+    documents: held.size,
+    behind: 0,
+    gone: 0,
+    unheld: 0,
+  };
 
   const [drive] = await source.headers([driveId]);
   const driveRevision = drive?.revision?.document ?? 0;
@@ -211,9 +222,11 @@ export async function catchUp(
         await source.index.getIncoming(id, ["child"])
       ).results.map((edge) => edge.sourceId);
       if (containers.includes(driveId)) return target.bringUpToDate(id);
-      // In no drive at all, but there: the edges may not have been read yet.
-      if (containers.length === 0 && (await source.headers([id])).length > 0)
+      // In no drive at all, but there: made by a batch that wrote only the tree.
+      if (containers.length === 0 && (await source.headers([id])).length > 0) {
+        result.unheld += 1;
         return;
+      }
       result.gone += 1;
       await target.forget(id);
     });

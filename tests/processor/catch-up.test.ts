@@ -385,6 +385,38 @@ describe("a document that left while nobody listened", () => {
   });
 });
 
+describe("a note that is only in the drive's list", () => {
+  it("keeps the rows an earlier version made, the log says so, and the drive's edge brings it up to date", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await indexer(db).onOperations(vault());
+    reactor.create(null, "listed");
+    reactor.change("listed", { title: "New" });
+    await db
+      .insertInto("graph_nodes")
+      .values({
+        id: "listed",
+        document_id: "listed",
+        title: "Old",
+        description: null,
+        note_type: null,
+        status: null,
+        updated_at: "2026",
+      })
+      .execute();
+    const processor = indexer(db);
+    await processor.recovery!.run();
+    const titles = async () =>
+      (await shown(db)).nodes.map((node) => node.title);
+    expect(await titles()).toEqual(["A", "B", "Old"]);
+    expect(warn.mock.calls.flat().join()).toMatch(
+      /1 document\(s\) of drive vault lack the drive's "child" relationship/,
+    );
+    await processor.onOperations([reactor.link(VAULT, "listed", "child")]);
+    expect(await titles()).toEqual(["A", "B", "New"]);
+    warn.mockRestore();
+  });
+});
+
 describe("a note made in another drive", () => {
   it("brings its history and links, though it is changed in the delivery that moves it", async () => {
     const processor = indexer(db);
