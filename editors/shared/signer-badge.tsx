@@ -2,9 +2,9 @@
  * Who is behind an operation, and whether the signature checks out.
  *
  * Leads with the PERSON: the user address the signing app acted for,
- * shown as their ENS name and avatar when one resolves (same lookup the
+ * shown as their Renown name and avatar when they have a profile (same lookup the
  * document toolbar's revision history uses), else the shortened address.
- * Clicking the identity copies the full address — never the ENS name —
+ * Clicking the identity copies the full address — never the name —
  * so it pastes into explorers and allow-lists unchanged.
  *
  * Three honest verification states: verified (the did:key really produced
@@ -14,7 +14,7 @@
  * is verified, not who the reader is looking for.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { ENSAvatar, useEns } from "@powerhousedao/design-system/connect";
+import { ENSAvatar } from "@powerhousedao/design-system/connect";
 import type { VerificationResult } from "./verify-signature.js";
 import { shortDid } from "./verify-signature.js";
 import {
@@ -23,6 +23,7 @@ import {
   isHexAddress,
   viaLabel,
 } from "./identity.js";
+import { useProfile } from "./renown-profile.js";
 
 export type SignerInfo = {
   address: string | null;
@@ -69,7 +70,7 @@ function verdictTone(verdict: VerificationResult | undefined): {
 }
 
 /**
- * `[avatar] liberuum.eth` — click to copy the address behind it. Rendered
+ * `[avatar] liberuum` — click to copy the address behind it. Rendered
  * as a span with the button role because it usually sits inside a row that
  * is itself a <button>.
  */
@@ -83,9 +84,9 @@ export function IdentityChip({
   compact?: boolean;
 }) {
   const hex = isHexAddress(address) ? address : undefined;
-  const { data: ens } = useEns(hex);
-  const label = identityLabel(address, ens) ?? address;
-  const avatarUrl = identityAvatar(ens) ?? undefined;
+  const profile = useProfile(hex);
+  const label = identityLabel(address, profile) ?? address;
+  const avatarUrl = identityAvatar(profile) ?? undefined;
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(

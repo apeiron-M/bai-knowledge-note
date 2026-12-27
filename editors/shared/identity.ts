@@ -4,22 +4,24 @@
  * A signed operation carries three identity facts: the user address the
  * signing app claims to act for, the app's did:key that actually produced
  * the signature, and the app's (unsigned) name. Readers care about the
- * first — a person, ideally by their ENS name and avatar — so that is what
+ * first — a person, ideally by their Renown name and avatar — so that is what
  * the UI leads with; the key stays available in tooltips for verification.
  */
 
-/** The subset of the design-system's `EnsData` the badge reads. */
-export type EnsLike = {
-  ens?: string | null;
-  ens_primary?: string | null;
-  avatar?: string | null;
-  avatar_small?: string | null;
-  avatar_url?: string | null;
+/**
+ * The part of a Renown profile the badge reads. `name` and `avatarUrl` are what
+ * renown.id shows; a Renown that does not send them yet has the other two.
+ */
+export type ProfileLike = {
+  name?: string | null;
+  username?: string | null;
+  avatarUrl?: string | null;
+  userImage?: string | null;
 } | null | undefined;
 
 export type HexAddress = `0x${string}`;
 
-/** `true` for a 20-byte hex address — the only thing ENS can resolve. */
+/** `true` for a 20-byte hex address — the only thing Renown can resolve. */
 export function isHexAddress(value: string | null | undefined): value is HexAddress {
   return typeof value === "string" && /^0x[0-9a-fA-F]{40}$/.test(value);
 }
@@ -32,18 +34,18 @@ export function shortAddress(address: string): string {
 }
 
 /**
- * What to print for an address: the primary ENS name when one resolves,
- * else the plain name, else the shortened address. Never the empty string.
+ * What to print for an address: the name renown.id shows when there
+ * is a profile, else its username, else the shortened address. Never the empty string.
  */
-export function identityLabel(address: string | null, ens: EnsLike): string | null {
+export function identityLabel(address: string | null, profile: ProfileLike): string | null {
   if (!address) return null;
-  const name = ens?.ens_primary?.trim() || ens?.ens?.trim();
+  const name = profile?.name?.trim() || profile?.username?.trim();
   return name || shortAddress(address);
 }
 
-/** The avatar URL ENS publishes for the address, small variant preferred. */
-export function identityAvatar(ens: EnsLike): string | null {
-  return ens?.avatar_small || ens?.avatar_url || ens?.avatar || null;
+/** The picture renown.id shows, else the one the person set. */
+export function identityAvatar(profile: ProfileLike): string | null {
+  return profile?.avatarUrl || profile?.userImage || null;
 }
 
 /**

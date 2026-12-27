@@ -23,21 +23,18 @@ describe("identity helpers", () => {
     expect(shortAddress("0xabc")).toBe("0xabc");
   });
 
-  it("prefers the primary ENS name, then any ENS name, then the address", () => {
-    expect(identityLabel(ADDR, { ens_primary: "liberuum.eth", ens: "other.eth" })).toBe("liberuum.eth");
-    expect(identityLabel(ADDR, { ens: "other.eth" })).toBe("other.eth");
-    expect(identityLabel(ADDR, { ens_primary: "  " })).toBe("0xadbA…BcA4");
+  it("prefers the Renown name, then the username, then the address", () => {
+    expect(identityLabel(ADDR, { name: "Liberuum", username: "other" })).toBe("Liberuum");
+    expect(identityLabel(ADDR, { username: "other" })).toBe("other");
+    expect(identityLabel(ADDR, { name: "  " })).toBe("0xadbA…BcA4");
     expect(identityLabel(ADDR, undefined)).toBe("0xadbA…BcA4");
-    expect(identityLabel(null, { ens: "x.eth" })).toBeNull();
+    expect(identityLabel(null, { username: "x" })).toBeNull();
   });
 
-  it("picks the smallest avatar ENS publishes", () => {
-    expect(
-      identityAvatar({ avatar_small: "s", avatar_url: "u", avatar: "a" }),
-    ).toBe("s");
-    expect(identityAvatar({ avatar_url: "u", avatar: "a" })).toBe("u");
-    expect(identityAvatar({ avatar: "a" })).toBe("a");
-    expect(identityAvatar({ avatar: null })).toBeNull();
+  it("prefers the picture renown.id shows", () => {
+    expect(identityAvatar({ avatarUrl: "a", userImage: "u" })).toBe("a");
+    expect(identityAvatar({ userImage: "u" })).toBe("u");
+    expect(identityAvatar({ userImage: null })).toBeNull();
     expect(identityAvatar(null)).toBeNull();
   });
 
