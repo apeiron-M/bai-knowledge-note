@@ -228,9 +228,19 @@ const MAX_MEMORY_SNAPSHOTS = 3;
 
 /** Snapshots fetched during this page load, shared by all hook instances. */
 const memorySnapshots = new Map<string, GraphSnapshot>();
+/** The `refreshGeneration` for which each `memorySnapshots` entry was fetched, and when. */
+const snapshotGeneration = new Map<string, { generation: number; at: number }>();
 /** In-flight fetches, so N instances mounting together make 1 request. */
 const inflightFetches = new Map<string, Promise<FetchOutcome>>();
 const lastPersistedAt = new Map<string, number>();
+
+/** Test seam: clear in-memory graph snapshot cache and generation stamps. */
+export function clearGraphSnapshotCache(): void {
+  memorySnapshots.clear();
+  snapshotGeneration.clear();
+  inflightFetches.clear();
+  lastPersistedAt.clear();
+}
 
 function snapshotKey(driveId: string): string {
   return `${SNAPSHOT_KEY_PREFIX}:${SNAPSHOT_VERSION}:${driveId}`;
@@ -298,11 +308,24 @@ function pruneOtherSnapshots(keepKey: string): void {
   }
 }
 
-function cacheSnapshot(driveId: string, snapshot: GraphSnapshot): void {
+function cacheSnapshot(
+  driveId: string,
+  snapshot: GraphSnapshot,
+  generation?: number,
+): void {
+  if (generation !== undefined) {
+    // An older fetch that ends last must not replace the newer one.
+    const known = snapshotGeneration.get(driveId)?.generation ?? -1;
+    if (known > generation) return;
+    snapshotGeneration.set(driveId, { generation, at: Date.now() });
+  }
   memorySnapshots.set(driveId, snapshot);
   for (const key of memorySnapshots.keys()) {
     if (memorySnapshots.size <= MAX_MEMORY_SNAPSHOTS) break;
-    if (key !== driveId) memorySnapshots.delete(key);
+    if (key !== driveId) {
+      memorySnapshots.delete(key);
+      snapshotGeneration.delete(key);
+    }
   }
   const now = Date.now();
   const last = lastPersistedAt.get(driveId) ?? 0;
@@ -422,19 +445,61 @@ async function fetchGraphSnapshot(driveId: string): Promise<FetchOutcome> {
   };
 }
 
+/** How long a snapshot is good for while nobody tells this page of changes. */
+const UNTOLD_SNAPSHOT_MS = 10_000;
+
 /**
- * Share an in-flight refresh between hook instances. `useKnowledgeNotes`
- * and `useKnowledgeMocs` both call `useGraphMetadata()` from the same
- * `DriveExplorer` mount and React does not dedupe hook calls, so without
- * this every query ran twice on drive open.
+ * Share an in-flight refresh between hook instances, and reuse a snapshot
+ * already fetched for the same `refreshGeneration`.
+ *
+ * `useKnowledgeNotes` and `useKnowledgeMocs` mount in `DriveExplorer`, and
+ * child views / document editors mount additional instances on navigation.
+ * Without the generation check, every view switch or note click re-fetched
+ * ~3.5 MB of identical nodes, edges, and drive tree even seconds after the
+ * previous load landed. Without the live feed a change doesn't raise the
+ * generation, so there a snapshot is only reused for a moment.
  */
-function loadGraphSnapshot(driveId: string): Promise<FetchOutcome> {
-  const existing = inflightFetches.get(driveId);
+export function loadGraphSnapshot(
+  driveId: string,
+  generation: number = refreshGeneration,
+  fetcher: (id: string) => Promise<FetchOutcome> = fetchGraphSnapshot,
+): Promise<FetchOutcome> {
+  const cached = memorySnapshots.get(driveId);
+  const fetched = snapshotGeneration.get(driveId);
+  if (
+    cached &&
+    fetched?.generation === generation &&
+    (isVaultLive() || Date.now() - fetched.at < UNTOLD_SNAPSHOT_MS)
+  ) {
+    return Promise.resolve({
+      graph: { nodes: cached.nodes, edges: cached.edges },
+      allNodes: cached.allNodes,
+      error: null,
+    });
+  }
+  // One that began before the change this is asked for would not show it.
+  const inflightKey = `${generation}:${driveId}`;
+  const existing = inflightFetches.get(inflightKey);
   if (existing) return existing;
-  const pending = fetchGraphSnapshot(driveId).finally(() => {
-    inflightFetches.delete(driveId);
-  });
-  inflightFetches.set(driveId, pending);
+  const pending = fetcher(driveId)
+    .then((outcome) => {
+      if (outcome.graph && outcome.allNodes && !outcome.error) {
+        cacheSnapshot(
+          driveId,
+          {
+            nodes: outcome.graph.nodes,
+            edges: outcome.graph.edges,
+            allNodes: outcome.allNodes,
+          },
+          generation,
+        );
+      }
+      return outcome;
+    })
+    .finally(() => {
+      inflightFetches.delete(inflightKey);
+    });
+  inflightFetches.set(inflightKey, pending);
   return pending;
 }
 
@@ -505,6 +570,7 @@ const POLL_MS = 60_000;
 let sharedConsumers = 0;
 let sharedTimer: ReturnType<typeof setInterval> | null = null;
 let stopSharedRemote: (() => void) | null = null;
+let stopSharedVisibility: (() => void) | null = null;
 let sharedDriveId: string | undefined;
 
 /**
@@ -516,6 +582,7 @@ export function attachSharedRefresh(driveId: string | undefined): () => void {
   sharedDriveId = driveId;
   if (sharedConsumers === 1) {
     let lastPollAt = Date.now();
+    let pendingRemoteRefresh = false;
     sharedTimer = setInterval(() => {
       if (
         typeof document !== "undefined" &&
@@ -529,12 +596,35 @@ export function attachSharedRefresh(driveId: string | undefined): () => void {
 
     // An agent's `docs apply` lands several operations within milliseconds
     // and the indexer rebuilds the projection a beat after the reactor
-    // commits, so coalesce and give it that beat.
+    // commits, so coalesce and give it that beat. When the tab is hidden,
+    // mark dirty instead of firing a ~3.5 MB fetch nobody can see, and catch
+    // up once the tab becomes visible again.
     const refetchSoon = debounced(bumpGeneration, 1_500);
     stopSharedRemote = onVaultRemoteChange((change) => {
       if (change.driveId !== sharedDriveId) return;
-      if (projectionAffected(change)) refetchSoon();
+      if (!projectionAffected(change)) return;
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState !== "visible"
+      ) {
+        pendingRemoteRefresh = true;
+        return;
+      }
+      refetchSoon();
     });
+
+    if (typeof document !== "undefined") {
+      const onVisibilityChange = () => {
+        if (document.visibilityState !== "visible") return;
+        if (!pendingRemoteRefresh) return;
+        pendingRemoteRefresh = false;
+        lastPollAt = Date.now();
+        bumpGeneration();
+      };
+      document.addEventListener("visibilitychange", onVisibilityChange);
+      stopSharedVisibility = () =>
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+    }
   }
   return () => {
     sharedConsumers = Math.max(0, sharedConsumers - 1);
@@ -543,6 +633,10 @@ export function attachSharedRefresh(driveId: string | undefined): () => void {
     sharedTimer = null;
     stopSharedRemote?.();
     stopSharedRemote = null;
+    stopSharedVisibility?.();
+    stopSharedVisibility = null;
+    // Nobody listens for changes from here on.
+    snapshotGeneration.clear();
   };
 }
 
@@ -626,7 +720,7 @@ export function useGraphMetadata(): GraphMetadata {
   useEffect(() => {
     if (!driveId) return;
     let cancelled = false;
-    loadGraphSnapshot(driveId)
+    loadGraphSnapshot(driveId, generation)
       .then((outcome) => {
         if (cancelled) return;
         // Apply each leg only if it succeeded, so a transient failure
@@ -639,13 +733,6 @@ export function useGraphMetadata(): GraphMetadata {
           setAllNodes(outcome.allNodes);
         }
         setError(outcome.error);
-        if (outcome.graph && outcome.allNodes && !outcome.error) {
-          cacheSnapshot(driveId, {
-            nodes: outcome.graph.nodes,
-            edges: outcome.graph.edges,
-            allNodes: outcome.allNodes,
-          });
-        }
       })
       .catch((err: unknown) => {
         if (cancelled) return;

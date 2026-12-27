@@ -21,7 +21,8 @@
  * the UI frozen on stale data. Connectedness alone is not enough for that
  * promise: a socket can hold an acked handshake and deliver nothing (a
  * server restart between pings, a proxy buffering the stream), so liveness
- * expires unless events keep renewing it.
+ * expires unless events, or the server's answers to the socket's pings
+ * (a quiet vault has no events), keep renewing it.
  */
 
 export const VAULT_REMOTE_CHANGE_EVENT = "vault:remote-change";

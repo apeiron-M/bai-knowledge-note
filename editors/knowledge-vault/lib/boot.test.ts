@@ -599,4 +599,108 @@ describe("startRemoteFirstBoot / adopt", () => {
       expect(refreshDriveMembershipMock).not.toHaveBeenCalled();
     });
   });
+
+  describe("boot-time hydration & recovery backoff", () => {
+    it("skips re-hydrating an unchanged drive on the first 180s tick", async () => {
+      const STAMP = "2026-12-27T10:00:00.000Z";
+      const fetchMock = vi.fn((_url: unknown, init?: { body?: string }) => {
+        const body = String(init?.body ?? "");
+        if (body.includes("lastModifiedAtUtcIso")) {
+          return Promise.resolve({
+            ok: true,
+            json: () =>
+              Promise.resolve({
+                data: {
+                  document: { document: { lastModifiedAtUtcIso: STAMP } },
+                },
+              }),
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              data: { document: { document: { preferredEditor: VAULT_APP } } },
+            }),
+        });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const getDrive = vi.fn(async () => ({
+        header: {
+          id: DRIVE_ID,
+          lastModifiedAtUtcIso: STAMP,
+          meta: { preferredEditor: VAULT_APP },
+        },
+        state: { global: { nodes: [] } },
+      }));
+      enableRemoteFirstMock.mockReturnValue({
+        remoteClient: { get: getDrive },
+      });
+      vi.stubGlobal("document", { visibilityState: "visible" });
+      vi.stubGlobal("window", globalThis);
+      vi.stubGlobal("location", { pathname: "/", search: "" });
+      const sync = makeSync(makeRemote([SENTINEL]));
+      vi.stubGlobal("ph", {
+        drives: [],
+        reactorClient: {},
+        reactorClientModule: {
+          reactorModule: { syncModule: { syncManager: sync } },
+        },
+      });
+      const { startRemoteFirstBoot } = await import("./boot.js");
+      startRemoteFirstBoot();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(getDrive).toHaveBeenCalledTimes(1);
+
+      // 180s later, stamp matches the initial hydration -> 0 redundant full-drive fetches.
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(getDrive).toHaveBeenCalledTimes(1);
+    });
+
+    it("backs off when a remembered drive is unreachable instead of probing every 400ms", async () => {
+      const probes = vi.fn(() => Promise.reject(new Error("offline")));
+      vi.stubGlobal("fetch", probes);
+      vi.stubGlobal("document", { visibilityState: "visible" });
+      vi.stubGlobal("window", globalThis);
+      vi.stubGlobal("location", { pathname: "/", search: "" });
+      const storage = new Map<string, string>();
+      const fakeStorage = {
+        getItem: (k: string) => storage.get(k) ?? null,
+        setItem: (k: string, v: string) => void storage.set(k, v),
+        removeItem: (k: string) => void storage.delete(k),
+      };
+      vi.stubGlobal("localStorage", fakeStorage);
+      const { createRemoteMemory } = await import("./remote-memory.js");
+      createRemoteMemory(fakeStorage).remember({
+        driveId: DRIVE_ID,
+        name: "remote-1",
+        branch: "main",
+        scope: ["global"],
+        channelConfig: { type: "gql" },
+        options: undefined,
+      });
+
+      const sync = makeSync(makeRemote([SENTINEL]));
+      sync.list.mockReturnValue([]);
+      vi.stubGlobal("ph", {
+        drives: [],
+        renown: {
+          user: { address: "0xabc" },
+          getBearerToken: () => Promise.resolve("token"),
+        },
+        reactorClient: {},
+        reactorClientModule: {
+          reactorModule: { syncModule: { syncManager: sync } },
+        },
+      });
+      const { startRemoteFirstBoot } = await import("./boot.js");
+      startRemoteFirstBoot();
+
+      // Advance 20 seconds (past 3s recovery grace -> 17s of 400ms sweeps).
+      // Without backoff this fired ~42 probes; with 5s->10s backoff it fires <= 3.
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(probes.mock.calls.length).toBeGreaterThanOrEqual(1);
+      expect(probes.mock.calls.length).toBeLessThanOrEqual(3);
+    });
+  });
 });

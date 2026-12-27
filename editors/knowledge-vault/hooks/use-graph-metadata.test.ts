@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  announceVaultRemoteChange,
+  type VaultRemoteChange,
+} from "../../shared/vault-live.js";
+import {
   attachSharedRefresh,
+  clearGraphSnapshotCache,
   getGeneration,
+  loadGraphSnapshot,
   projectionAffected,
   subscribeGeneration,
 } from "./use-graph-metadata.js";
@@ -122,5 +128,117 @@ describe("attachSharedRefresh", () => {
     attach();
     vi.advanceTimersByTime(60_000);
     expect(bumps).not.toHaveBeenCalled();
+  });
+
+  it("defers remote-change refreshes while the tab is hidden and catches up on visibilitychange", () => {
+    vi.useFakeTimers();
+    const listeners: Record<string, Array<() => void>> = {};
+    const doc = {
+      visibilityState: "hidden" as "hidden" | "visible",
+      addEventListener: (type: string, fn: () => void) => {
+        (listeners[type] ??= []).push(fn);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        const list = listeners[type];
+        if (!list) return;
+        const idx = list.indexOf(fn);
+        if (idx >= 0) list.splice(idx, 1);
+      },
+    };
+    const winListeners: Record<string, Array<(e: Event) => void>> = {};
+    const win = {
+      addEventListener: (type: string, fn: (e: Event) => void) => {
+        (winListeners[type] ??= []).push(fn);
+      },
+      removeEventListener: (type: string, fn: (e: Event) => void) => {
+        const list = winListeners[type];
+        if (!list) return;
+        const idx = list.indexOf(fn);
+        if (idx >= 0) list.splice(idx, 1);
+      },
+      dispatchEvent: (e: Event) => {
+        for (const fn of winListeners[e.type] ?? []) fn(e);
+        return true;
+      },
+    };
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("window", win);
+
+    const bumps = vi.fn();
+    const off = subscribeGeneration(bumps);
+    const detach = attach("d1");
+    try {
+      const change: VaultRemoteChange = {
+        driveId: "d1",
+        type: "UPDATED",
+        documents: [{ id: "n1", documentType: "bai/knowledge-note" }],
+        structural: false,
+        at: Date.now(),
+      };
+      announceVaultRemoteChange(change);
+      announceVaultRemoteChange(change);
+      vi.advanceTimersByTime(5_000);
+      expect(bumps).not.toHaveBeenCalled();
+
+      doc.visibilityState = "visible";
+      for (const fn of listeners.visibilitychange ?? []) fn();
+      expect(bumps).toHaveBeenCalledTimes(1);
+    } finally {
+      detach();
+      off();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("loadGraphSnapshot generation cache", () => {
+  afterEach(() => {
+    clearGraphSnapshotCache();
+  });
+
+  it("reuses the cached snapshot at the same generation and refetches when generation advances", async () => {
+    const fetcher = vi.fn(async () => ({
+      graph: { nodes: [], edges: [] },
+      allNodes: [],
+      error: null,
+    }));
+
+    // Multiple mounts / view switches at generation 10 make only 1 fetch.
+    await loadGraphSnapshot("drive-a", 10, fetcher);
+    await loadGraphSnapshot("drive-a", 10, fetcher);
+    await loadGraphSnapshot("drive-a", 10, fetcher);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    // Next generation triggers 1 fresh fetch.
+    await loadGraphSnapshot("drive-a", 11, fetcher);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again after a moment where nobody tells the page of changes, and never passes off an older answer", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const answers: Array<() => void> = [];
+      const fetcher = vi.fn(
+        () =>
+          new Promise<Awaited<ReturnType<typeof loadGraphSnapshot>>>((resolve) =>
+            answers.push(() => resolve({ graph: { nodes: [], edges: [] }, allNodes: [], error: null })),
+          ),
+      );
+      const before = loadGraphSnapshot("drive-a", 20, fetcher);
+      const after = loadGraphSnapshot("drive-a", 21, fetcher);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      answers[1]();
+      await after;
+      answers[0]();
+      await before;
+      await loadGraphSnapshot("drive-a", 21, fetcher);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+
+      vi.setSystemTime(Date.now() + 10_000);
+      void loadGraphSnapshot("drive-a", 21, fetcher);
+      expect(fetcher).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

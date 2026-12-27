@@ -142,29 +142,72 @@ async function fetchIndex(driveId: string): Promise<IndexData> {
 const store = createDocIndexStore({ fetch: fetchIndex, isLive: isVaultLive });
 
 /**
+ * Subscribe to `onVaultRemoteChange` for the doc index, deferring invalidations
+ * while the tab is hidden and flushing them once on `visibilitychange`.
+ * Exported for unit tests; `attachRemoteListener` is the production caller.
+ */
+export function createVaultDocIndexRemoteListener(
+  invalidate: (driveId: string) => void,
+): () => void {
+  const perDrive = new Map<string, () => void>();
+  const pendingDrives = new Set<string>();
+
+  const stopRemote = onVaultRemoteChange((change) => {
+    if (!indexAffected(change)) return;
+    // Defer invalidation while the tab is hidden so background tabs don't
+    // re-fetch ~1.2 MB of nodes + drive tree until the user returns to them.
+    if (
+      typeof document !== "undefined" &&
+      document.visibilityState !== "visible"
+    ) {
+      pendingDrives.add(change.driveId);
+      return;
+    }
+    let soon = perDrive.get(change.driveId);
+    if (!soon) {
+      soon = debounced(
+        () => invalidate(change.driveId),
+        INVALIDATE_DEBOUNCE_MS,
+      );
+      perDrive.set(change.driveId, soon);
+    }
+    soon();
+  });
+
+  let stopVisibility: (() => void) | null = null;
+  if (typeof document !== "undefined") {
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible" || pendingDrives.size === 0)
+        return;
+      const drives = [...pendingDrives];
+      pendingDrives.clear();
+      for (const id of drives) invalidate(id);
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    stopVisibility = () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  }
+
+  return () => {
+    stopRemote();
+    stopVisibility?.();
+    perDrive.clear();
+    pendingDrives.clear();
+  };
+}
+
+/**
  * One change-feed listener for the whole process, ref-counted by mounted
  * consumers — not one per hook instance, which would invalidate the shared
  * entry N times for one remote write.
  */
 let remoteConsumers = 0;
 let stopRemote: (() => void) | null = null;
-const perDriveInvalidator = new Map<string, () => void>();
 
 function attachRemoteListener(): void {
   remoteConsumers++;
   if (stopRemote) return;
-  stopRemote = onVaultRemoteChange((change) => {
-    if (!indexAffected(change)) return;
-    let soon = perDriveInvalidator.get(change.driveId);
-    if (!soon) {
-      soon = debounced(
-        () => store.invalidate(change.driveId),
-        INVALIDATE_DEBOUNCE_MS,
-      );
-      perDriveInvalidator.set(change.driveId, soon);
-    }
-    soon();
-  });
+  stopRemote = createVaultDocIndexRemoteListener((id) => store.invalidate(id));
 }
 
 function detachRemoteListener(): void {
@@ -172,7 +215,6 @@ function detachRemoteListener(): void {
   if (remoteConsumers > 0) return;
   stopRemote?.();
   stopRemote = null;
-  perDriveInvalidator.clear();
 }
 
 export function useVaultDocIndex(): VaultDocIndex {

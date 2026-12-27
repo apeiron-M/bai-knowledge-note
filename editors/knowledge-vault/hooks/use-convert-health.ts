@@ -68,7 +68,178 @@ export function convertProblem(
 const NO_EXTENSIONS: readonly string[] = [];
 
 /**
- * What the conversion service can do, read once per mount.
+ * Retry delays while a converter may still be starting up (ms):
+ * 3s, 6s, 12s, 24s, 30s×6 ≈ 3.7 minutes across 10 attempts instead of
+ * hammering Switchboard 40 times at a flat 3s cadence on every remount.
+ */
+const RETRY_BASE_MS = 3_000;
+const RETRY_MAX_MS = 30_000;
+const MAX_RETRY_ATTEMPTS = 10;
+/** How long a converter that answered is taken to be ready. */
+const READY_FOR_MS = 5 * 60_000;
+
+export type ConvertHealthSnapshot = {
+  health: ConvertHealth | null;
+  failure: unknown;
+  settled: boolean;
+  checking: boolean;
+};
+
+type HealthFetcher = () => Promise<ConvertHealth>;
+
+/**
+ * Shared health-check poller so multiple consumers and remounts reuse one
+ * in-flight/cached result, pause retries while the tab is hidden, back off
+ * exponentially, and stop retrying immediately on 401 (signed-out).
+ */
+export function createConvertHealthPoller(fetchHealth: HealthFetcher) {
+  let state: ConvertHealthSnapshot = {
+    health: null,
+    failure: null,
+    settled: false,
+    checking: true,
+  };
+  const listeners = new Set<() => void>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let visibilityCleanup: (() => void) | null = null;
+  let inFlight = false;
+  let started = false;
+  let attempts = 0;
+  let settledAt = 0;
+
+  const emit = () => {
+    settledAt = Date.now();
+    for (const l of [...listeners]) l();
+  };
+
+  const isHidden = () =>
+    typeof document !== "undefined" && document.visibilityState !== "visible";
+
+  const clearScheduled = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    visibilityCleanup?.();
+    visibilityCleanup = null;
+  };
+
+  const scheduleNext = () => {
+    clearScheduled();
+    if (listeners.size === 0 || !state.checking) return;
+    if (isHidden() && typeof document !== "undefined") {
+      const onVis = () => {
+        if (document.visibilityState !== "visible") return;
+        visibilityCleanup?.();
+        visibilityCleanup = null;
+        void probe();
+      };
+      document.addEventListener("visibilitychange", onVis);
+      visibilityCleanup = () =>
+        document.removeEventListener("visibilitychange", onVis);
+      return;
+    }
+    const delay = Math.min(
+      RETRY_MAX_MS,
+      RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1),
+    );
+    timer = setTimeout(() => {
+      timer = undefined;
+      void probe();
+    }, delay);
+  };
+
+  const probe = async () => {
+    if (inFlight || listeners.size === 0) return;
+    inFlight = true;
+    try {
+      const result = await fetchHealth();
+      attempts += 1;
+      const ready = result?.configured === true && result.ok;
+      const keepAsking = !ready && attempts < MAX_RETRY_ATTEMPTS;
+      state = {
+        health: result,
+        failure: null,
+        settled: true,
+        checking: keepAsking,
+      };
+      emit();
+      if (keepAsking) scheduleNext();
+    } catch (error) {
+      attempts += 1;
+      // An unauthenticated 401 won't resolve on its own without a sign-in;
+      // stop polling so signed-out tabs don't spam 401s.
+      const signedOut =
+        error instanceof VaultApiFailure && error.status === 401;
+      const keepAsking = !signedOut && attempts < MAX_RETRY_ATTEMPTS;
+      state = {
+        health: null,
+        failure: error,
+        settled: true,
+        checking: keepAsking,
+      };
+      emit();
+      if (keepAsking) scheduleNext();
+    } finally {
+      inFlight = false;
+    }
+  };
+
+  return {
+    getSnapshot: (): ConvertHealthSnapshot => state,
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      // Start once on first subscriber; ask again on a new mount when the last
+      // answer was no good one (signed out then, a converter still being
+      // installed), or is old.
+      const isDone = state.settled && !state.checking;
+      const isReady = state.health?.configured === true && state.health.ok;
+      const askAgain =
+        isDone && (!isReady || Date.now() - settledAt > READY_FOR_MS);
+      if (!started || askAgain) {
+        started = true;
+        attempts = 0;
+        if (askAgain && !isReady) {
+          state = { ...state, checking: true };
+        }
+        void probe();
+      } else if (state.checking && !inFlight && timer === undefined) {
+        scheduleNext();
+      }
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) clearScheduled();
+      };
+    },
+    reset(): void {
+      clearScheduled();
+      listeners.clear();
+      inFlight = false;
+      started = false;
+      attempts = 0;
+      state = { health: null, failure: null, settled: false, checking: true };
+    },
+  };
+}
+
+let sharedPoller: ReturnType<typeof createConvertHealthPoller> | null = null;
+function getSharedPoller() {
+  if (!sharedPoller) {
+    sharedPoller = createConvertHealthPoller(() =>
+      createVaultApi().get<ConvertHealth>("/convert/health"),
+    );
+  }
+  return sharedPoller;
+}
+
+/** Test seam: drop shared convert-health state. */
+export function resetConvertHealthCache(): void {
+  sharedPoller?.reset();
+  sharedPoller = null;
+}
+
+/**
+ * What the conversion service can do, shared across mounts.
  *
  * The formats drive the picker's `accept` — a hard-coded list would drift from
  * what the service actually reads, and an unconfigured vault should not offer a
@@ -76,42 +247,18 @@ const NO_EXTENSIONS: readonly string[] = [];
  * `configured: false` rather than 503, so the vault is never reported broken.
  */
 export function useConvertHealth() {
-  const [health, setHealth] = useState<ConvertHealth | null>(null);
-  const [failure, setFailure] = useState<unknown>(null);
-  const [settled, setSettled] = useState(false);
-  const [checking, setChecking] = useState(true);
+  const poller = getSharedPoller();
+  const [snap, setSnap] = useState<ConvertHealthSnapshot>(() =>
+    poller.getSnapshot(),
+  );
 
   useEffect(() => {
-    const api = createVaultApi();
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let attempts = 0;
-    // A converter still starting (the desktop app installs it at first launch) answers "not configured"
-    // or not at all: ask again for a while, so a vault opened early still reads files once it is ready.
-    const check = () => {
-      void api
-        .get<ConvertHealth>("/convert/health")
-        .then(
-          (result) => ({ result, error: null as unknown }),
-          (error: unknown) => ({ result: null, error }),
-        )
-        .then(({ result, error }) => {
-          if (cancelled) return;
-          setHealth(result);
-          setFailure(error);
-          setSettled(true);
-          attempts += 1;
-          const ready = result?.configured === true && result.ok;
-          if (!ready && attempts < 40) timer = setTimeout(check, 3000);
-          else setChecking(false);
-        });
-    };
-    check();
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, []);
+    const sync = () => setSnap(poller.getSnapshot());
+    sync();
+    return poller.subscribe(sync);
+  }, [poller]);
+
+  const { health, failure, settled, checking } = snap;
 
   return {
     settled,

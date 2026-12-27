@@ -130,6 +130,17 @@ let recovering = false;
 let shareLinkReplayed = false;
 /** Drives whose read probe was refused this page: signed in, but not granted. */
 const refused = new Set<string>();
+/**
+ * Per-drive backoff when `probeDriveReadable` returns `"unreachable"`, so the
+ * 400 ms boot sweep does not fire a `POST /r` probe storm for 2 minutes.
+ */
+const unreachableBackoff = new Map<
+  string,
+  { until: number; delayMs: number }
+>();
+const UNREACHABLE_BACKOFF_MIN_MS = 5_000;
+/** Short: the boot sweep itself gives up after two minutes. */
+const UNREACHABLE_BACKOFF_MAX_MS = 15_000;
 /** Drives already shown as a locked tile this page, so the log line is said once. */
 const stubbed = new Set<string>();
 let shareLinkStubbed = false;
@@ -306,7 +317,12 @@ async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
   // and re-adds the drive. `useRemoteFirst` takes over freshness once the
   // editor mounts.
   await hydrateDriveSnapshot(driveId, handle.remoteClient);
-  setInterval(() => {
+  const hydrateTimer = setInterval(() => {
+    if (!stillRegistered(driveId)) {
+      clearInterval(hydrateTimer);
+      lastHydratedAt.delete(driveId);
+      return;
+    }
     if (document.visibilityState !== "visible") return;
     // Stand down once the editor is mounted: `useRemoteFirst` installs its
     // own hydrator with a tighter cadence, a change-feed subscription and
@@ -339,10 +355,11 @@ async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
  * app — overwriting it flips the UI to the generic explorer.
  */
 /**
- * Last value we hydrated, so an unchanged drive can be skipped without pulling
- * its whole node list.
+ * Last modified stamp hydrated per drive, so unchanged drives can be skipped
+ * without pulling their whole ~300 kB node list (and multiple adopted vault
+ * drives do not overwrite each other's stamp).
  */
-let lastHydratedAt: string | null = null;
+const lastHydratedAt = new Map<string, string>();
 
 /**
  * Cheap check: has the drive changed since we last hydrated?
@@ -369,8 +386,8 @@ async function driveChangedSince(driveId: string): Promise<boolean> {
     };
     const stamp = json.data?.document?.document?.lastModifiedAtUtcIso;
     if (!stamp) return true;
-    if (stamp === lastHydratedAt) return false;
-    lastHydratedAt = stamp;
+    if (stamp === lastHydratedAt.get(driveId)) return false;
+    lastHydratedAt.set(driveId, stamp);
     return true;
   } catch {
     return true;
@@ -441,8 +458,15 @@ async function hydrateDriveSnapshot(
   client: { get: (id: string) => Promise<unknown> },
 ): Promise<void> {
   const serverDrive = (await client.get(driveId)) as {
-    header: { id: string; meta?: Record<string, unknown> };
+    header: {
+      id: string;
+      lastModifiedAtUtcIso?: string;
+      meta?: Record<string, unknown>;
+    };
   };
+  if (typeof serverDrive.header?.lastModifiedAtUtcIso === "string") {
+    lastHydratedAt.set(driveId, serverDrive.header.lastModifiedAtUtcIso);
+  }
   const current = currentDrives();
   const prior = current.find((d) => d.header.id === driveId);
   const merged = {
@@ -622,10 +646,13 @@ async function recover(sync: SyncManager): Promise<void> {
     }
     for (const r of mem.missing(listed)) {
       if (claimed.has(r.driveId) || refused.has(r.driveId)) continue;
+      const backoff = unreachableBackoff.get(r.driveId);
+      if (backoff && Date.now() < backoff.until) continue;
       claimed.add(r.driveId);
       try {
         const verdict = await probeDriveReadable(r.driveId);
         if (verdict === "refused") {
+          unreachableBackoff.delete(r.driveId);
           // Signed in, not granted. Show the tile anyway: opening it lands on
           // AuthGate's "not yet granted" screen with the address to hand an
           // administrator — far better than the drive silently not existing.
@@ -637,9 +664,17 @@ async function recover(sync: SyncManager): Promise<void> {
           continue;
         }
         if (verdict === "unreachable") {
-          claimed.delete(r.driveId); // try again next tick
+          claimed.delete(r.driveId);
+          const nextDelay = backoff
+            ? Math.min(UNREACHABLE_BACKOFF_MAX_MS, backoff.delayMs * 2)
+            : UNREACHABLE_BACKOFF_MIN_MS;
+          unreachableBackoff.set(r.driveId, {
+            until: Date.now() + nextDelay,
+            delayMs: nextDelay,
+          });
           continue;
         }
+        unreachableBackoff.delete(r.driveId);
         // Same name as the dropped record, so the persisted entry is
         // overwritten rather than joined by a duplicate channel.
         const { DriveCollectionId } = await import("@powerhousedao/reactor-browser");
@@ -685,6 +720,7 @@ async function recoverSession(): Promise<void> {
 
   // A new identity: the previous user's refusals say nothing about this one.
   refused.clear();
+  unreachableBackoff.clear();
 
   const remembered = remoteMemory().recall();
   if (remembered.length === 0 && adoptedClients.size === 0) return;

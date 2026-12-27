@@ -155,6 +155,72 @@ let anonymousRefused = false;
 const SYNC_NOTHING = "remote-first-sync-nothing";
 
 /**
+ * Visibility-aware push dispatcher + keepAlive pong handler for the vault's
+ * live change socket.
+ *
+ * Extracted so its two server-load invariants can be tested without mounting
+ * React or opening a real socket:
+ *  1. A server keepAlive `pong` renews `setVaultLive(true)` so quiet vaults
+ *     stay on the 5-minute safety-net cadence instead of dropping back to
+ *     20s–60s polling after `LIVE_EVENT_TTL_MS`.
+ *  2. Push-triggered HTTP fetches (`revalidateInBackground`, `hydrateSoon`)
+ *     are deferred while `document.visibilityState !== "visible"` and flushed
+ *     once the tab becomes visible again.
+ */
+export function createLivePushController(deps: {
+  revalidate: (id: string) => void;
+  hydrate: () => void;
+  onLive?: (live: boolean) => void;
+}) {
+  let stopped = false;
+  const pendingRevalidate = new Set<string>();
+  let pendingHydrate = false;
+  const isHidden = () =>
+    typeof document !== "undefined" && document.visibilityState !== "visible";
+
+  const flush = () => {
+    if (stopped || isHidden()) return;
+    if (pendingRevalidate.size > 0) {
+      const ids = [...pendingRevalidate];
+      pendingRevalidate.clear();
+      for (const id of ids) deps.revalidate(id);
+    }
+    if (pendingHydrate) {
+      pendingHydrate = false;
+      deps.hydrate();
+    }
+  };
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", flush);
+  }
+
+  return {
+    onPong(received: boolean): void {
+      if (received && !stopped) (deps.onLive ?? setVaultLive)(true);
+    },
+    revalidate(id: string): void {
+      if (stopped) return;
+      if (isHidden()) pendingRevalidate.add(id);
+      else deps.revalidate(id);
+    },
+    hydrate(): void {
+      if (stopped) return;
+      if (isHidden()) pendingHydrate = true;
+      else deps.hydrate();
+    },
+    stop(): void {
+      stopped = true;
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", flush);
+      }
+      pendingRevalidate.clear();
+      pendingHydrate = false;
+    },
+  };
+}
+
+/**
  * Runs remote-first mode for the selected drive. Returns whether the vault may
  * render what reads documents: true once the client and cache swap is in place
  * for this drive, and at once when there is nothing to swap.
@@ -480,6 +546,20 @@ export function useRemoteFirst(): boolean {
     const realtime = connectOwnsRemote ? keepConnectRealtimeAlive() : null;
 
     const wsUrl = subscriptionsUrlFromGraphqlUrl(resolveReactorEndpoint());
+    const cacheOf = () =>
+      (
+        window as unknown as {
+          ph?: {
+            documentCache?: IDocumentCache & {
+              revalidateInBackground?: (id: string) => void;
+            };
+          };
+        }
+      ).ph?.documentCache;
+    const push = createLivePushController({
+      revalidate: (id) => cacheOf()?.revalidateInBackground?.(id),
+      hydrate: () => hydrateSoonRef.current?.(),
+    });
     const client = createWsClient({
       url: wsUrl,
       // The subscription is a second door onto the same data as the HTTP
@@ -540,6 +620,11 @@ export function useRemoteFirst(): boolean {
           }
           connectedBefore = true;
         },
+        // A keepAlive pong from the server proves the socket is alive and
+        // answering end-to-end even when the vault is quiet, keeping open tabs
+        // on the 5-minute safety-net cadence instead of dropping back to fast
+        // polling after 60s of idle time.
+        pong: (received) => push.onPong(received),
         closed: (event) => {
           setVaultLive(false);
           if (refusedForMissingToken(closeCodeOf(event), hadToken)) {
@@ -561,17 +646,6 @@ export function useRemoteFirst(): boolean {
       if (!nodes) return null;
       return new Set(nodes.map((n) => n.id));
     };
-
-    const cacheOf = () =>
-      (
-        window as unknown as {
-          ph?: {
-            documentCache?: IDocumentCache & {
-              revalidateInBackground?: (id: string) => void;
-            };
-          };
-        }
-      ).ph?.documentCache;
 
     const unsubscribe = client.subscribe<{
       documentChanges: DocumentChangesEvent;
@@ -603,20 +677,18 @@ export function useRemoteFirst(): boolean {
           if (documents.length === 0 && !structural) return;
 
           // 1. Refresh what we hold. No-op for documents not in the cache,
-          //    so a firehose of edits elsewhere costs nothing here.
-          const cache = cacheOf();
-          if (cache?.revalidateInBackground) {
-            for (const d of documents) {
-              if (d.id !== driveId) cache.revalidateInBackground(d.id);
-            }
+          //    so a firehose of edits elsewhere costs nothing here. While the
+          //    tab is hidden, defer the HTTP fetch until it becomes visible.
+          for (const d of documents) {
+            if (d.id !== driveId) push.revalidate(d.id);
           }
 
           // 2. The tree changed, or the drive document itself did. Routed
           //    through the coalescing hydrator for the same reason as the
           //    MutateDocument path: a bulk server-side import pushes a
-          //    structural event per document.
+          //    structural event per document. Deferred while the tab is hidden.
           if (structural || documents.some((d) => d.id === driveId)) {
-            hydrateSoonRef.current?.();
+            push.hydrate();
           }
 
           // 3. Tell everyone else (sidebar projection, graph, health).
@@ -655,6 +727,7 @@ export function useRemoteFirst(): boolean {
     return () => {
       stopped = true;
       setVaultLive(false);
+      push.stop();
       realtime?.stop();
       try {
         unsubscribe();
