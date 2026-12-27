@@ -257,6 +257,32 @@ describe("what the index missed", () => {
   });
 });
 
+describe("a drive's own deletion", () => {
+  it("that fails is told to the host, which brings it again", async () => {
+    const processor = new GraphIndexerProcessor(
+      GraphIndexerProcessor.getNamespace(VAULT),
+      { documentType: [], scope: [], branch: [], documentId: [] },
+      db as unknown as IRelationalDb<DB>,
+      VAULT,
+      { embed: false, source: reactor.source },
+    );
+    await processor.onOperations(vault());
+    const drop = vi
+      .spyOn(
+        processor as unknown as { dropNamespace: () => Promise<void> },
+        "dropNamespace",
+      )
+      .mockRejectedValueOnce(new Error("database gone"))
+      .mockResolvedValueOnce();
+    const deleted = reactor.delete(VAULT);
+    await expect(processor.onOperations([deleted])).rejects.toThrow(
+      "database gone",
+    );
+    await processor.onOperations([deleted]);
+    expect(drop).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("a delivery without states", () => {
   it("has the state read from the document", async () => {
     const processor = indexer(db);

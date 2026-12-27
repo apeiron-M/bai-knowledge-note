@@ -355,7 +355,8 @@ export class GraphIndexerProcessor extends RelationalDbProcessor<DB> {
     } catch (error) {
       // The host gives nothing more to a processor that failed, even after a
       // restart. What this delivery brought is still in the documents.
-      if (!this.recovery) throw error;
+      // Except the drive's own deletion: the host brings that again until it succeeds.
+      if (!this.recovery || this.closed) throw error;
       console.warn(`[GraphIndexer] A delivery failed:`, messageOf(error));
       this.recovery.retry();
     }
