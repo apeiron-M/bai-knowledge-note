@@ -1152,7 +1152,13 @@ export class GraphIndexerProcessor extends RelationalDbProcessor<DB> {
     const isSource = documentType === SOURCE_DOCUMENT_TYPE;
     if (!isSource && !isIndexedDocumentType(documentType)) return;
 
-    const head = await headOf(this.relationalDb, documentId);
+    // A version older than the heads took a document's rows and history away and left its head.
+    const known = await this.relationalDb
+      .selectFrom(isSource ? "graph_sources" : "graph_nodes")
+      .select("document_id")
+      .where("document_id", "=", documentId)
+      .executeTakeFirst();
+    const head = known && (await headOf(this.relationalDb, documentId));
     const next = { global: revision?.global ?? 0, document: revision?.document ?? 0 };
     const missed: OperationWithContext[] = [];
     for (const scope of isSource ? (["global"] as const) : (["document", "global"] as const)) {

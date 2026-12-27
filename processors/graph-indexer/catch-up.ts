@@ -191,8 +191,8 @@ export async function catchUp(
   // is only asked about what the index doesn't know, so it can take away, not add.
   let tree: Promise<Set<string> | null> | undefined;
   const isLeftOut = async (id: string) => {
-    if (rows.heads.has(id) || rows.nodes.has(id) || rows.sources.has(id))
-      return false;
+    // Not by its head: a version older than the heads leaves it behind.
+    if (rows.nodes.has(id) || rows.sources.has(id)) return false;
     tree ??= source.documents([driveId]).then(([document]) => {
       const nodes = document?.state.global?.nodes;
       return Array.isArray(nodes)

@@ -389,6 +389,30 @@ describe("a document that left while nobody listened", () => {
     expect(await titles()).toEqual(["A"]);
     await indexer(db).recovery!.run();
     expect(await titles()).toEqual(["A"]);
+    // An earlier version that removed it knows nothing of the heads.
+    await db
+      .insertInto("graph_heads")
+      .values({
+        document_id: "b",
+        global_head: 1,
+        document_head: 1,
+        projection: 1,
+        state_at: "2026",
+      })
+      .execute();
+    await indexer(db).recovery!.run();
+    expect(await titles()).toEqual(["A"]);
+  });
+
+  it("has its whole history again when it is back, though an earlier version removed it and left its head", async () => {
+    await indexer(db).onOperations(vault());
+    const before = await shown(db);
+    for (const table of ["graph_nodes", "graph_operations"] as const)
+      await db.deleteFrom(table).where("document_id", "=", "b").execute();
+    await indexer(db).recovery!.run();
+    const after = await shown(db);
+    expect(after.nodes).toEqual(before.nodes);
+    expect(after.operations).toEqual(before.operations);
   });
 
   it("is gone though it was only taken out of the drive, not deleted", async () => {
