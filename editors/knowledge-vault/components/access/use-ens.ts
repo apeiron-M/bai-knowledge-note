@@ -8,32 +8,19 @@
  *
  *  - **In-flight de-duplication.** A table showing the same address twice (as
  *    a grantee and as the granter, which is common) otherwise fires two
- *    identical requests. Requests are keyed and shared.
+ *    identical requests. `lookupEns` shares one, with the signer badges too.
  *  - **Seeding from a trusted local source.** The signed-in user's ENS name is
  *    already known from Renown, so `seedEns` primes the cache and no network
  *    call is made for your own address.
  *
- * ⚠ **This sends addresses to a third party** (`api.ensideas.com`). The vault's
- * contributor addresses are already visible in its own audit log, but that is
- * not the same as handing them to an external service, so it is stated here
- * rather than buried: set `VITE_ENS_LOOKUP=off` to show raw addresses only.
- * Failure is always silent — callers fall back to the address.
+ * ⚠ **This sends addresses to a third party**: see `shared/ens-lookup.ts`,
+ * which makes the request and says how to turn it off. Failure is always
+ * silent — callers fall back to the address.
  */
 import { useEffect, useState } from "react";
-
-/** Set VITE_ENS_LOOKUP=off to show raw addresses and make no external call. */
-function ensLookupEnabled(): boolean {
-  const env =
-    typeof import.meta !== "undefined"
-      ? (import.meta as { env?: Record<string, string> }).env
-      : undefined;
-  return env?.VITE_ENS_LOOKUP !== "off";
-}
-
-const GATEWAY = "https://api.ensideas.com/ens/resolve/";
+import { lookupEns } from "../../../shared/ens-lookup.js";
 
 const cache = new Map<string, string | null>();
-const inflight = new Map<string, Promise<string | null>>();
 
 /** Prime the cache from a source that already knows, e.g. Renown. */
 export function seedEns(address: string, name: string | undefined): void {
@@ -41,34 +28,16 @@ export function seedEns(address: string, name: string | undefined): void {
   cache.set(address.toLowerCase(), name ?? null);
 }
 
-async function fetchName(address: string): Promise<string | null> {
-  try {
-    const res = await fetch(`${GATEWAY}${encodeURIComponent(address)}`);
-    if (!res.ok) return null;
-    const body = (await res.json()) as { name?: string | null };
-    return body.name ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export async function resolveEns(address: string): Promise<string | null> {
-  if (!address || !ensLookupEnabled()) return null;
+  if (!address) return null;
   const key = address.toLowerCase();
 
   const cached = cache.get(key);
   if (cached !== undefined) return cached;
 
-  const pending = inflight.get(key);
-  if (pending) return pending;
-
-  const promise = fetchName(address).then((name) => {
-    cache.set(key, name);
-    inflight.delete(key);
-    return name;
-  });
-  inflight.set(key, promise);
-  return promise;
+  const name = (await lookupEns(address))?.name ?? null;
+  cache.set(key, name);
+  return name;
 }
 
 /** Resolved ENS name, or null while pending and on failure. */

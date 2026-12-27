@@ -10,7 +10,8 @@
 
 /**
  * The part of a Renown profile the badge reads. `name` and `avatarUrl` are what
- * renown.id shows; a Renown that does not send them yet has the other two.
+ * renown.id shows; a Renown that does not send them yet has the other two. An
+ * ENS lookup fills the same two for a person without a profile.
  */
 export type ProfileLike = {
   name?: string | null;
@@ -35,7 +36,7 @@ export function shortAddress(address: string): string {
 
 /**
  * What to print for an address: the name renown.id shows when there
- * is a profile, else its username, else the shortened address. Never the empty string.
+ * is a profile (or the ENS name when there is none), else its username, else the shortened address. Never the empty string.
  */
 export function identityLabel(address: string | null, profile: ProfileLike): string | null {
   if (!address) return null;

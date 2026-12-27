@@ -3,10 +3,9 @@
  *
  * Every operation in the vault is signed, so "who changed this?" answers with
  * an address — `document_history` returns `0xadbA7C2F…BcA4`, which is true and
- * unreadable. The vault's own signer badges already resolve those through the
- * design system's `useEns`, which fetches `https://api.ensdata.net/<value>`;
- * the chat uses the same endpoint so a name in an answer and a name on a
- * badge can never disagree.
+ * unreadable. The chat asks `https://api.ensdata.net/<value>`. The vault's
+ * signer badges show the Renown name first (`shared/renown-profile.ts`), so a
+ * name in an answer and a name on a badge can differ.
  *
  * The service takes either direction — an address or a name — and answers a
  * genuinely unregistered address with `404` and `{error: true, message}`.
@@ -32,8 +31,7 @@ interface Resolver {
 
 const RESOLVERS: Resolver[] = [
   {
-    // What the design system's useEns calls, so the chat and the vault's
-    // signer badges resolve through the same operator.
+    // What the design system's useEns called up to Powerhouse 6.3.14.
     name: "ensdata.net",
     url: (v) => `https://api.ensdata.net/${encodeURIComponent(v)}`,
     parse: (raw, status, query) => {

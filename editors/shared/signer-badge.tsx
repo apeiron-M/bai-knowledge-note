@@ -2,8 +2,8 @@
  * Who is behind an operation, and whether the signature checks out.
  *
  * Leads with the PERSON: the user address the signing app acted for,
- * shown as their Renown name and avatar when they have a profile (same lookup the
- * document toolbar's revision history uses), else the shortened address.
+ * shown as their Renown name and avatar when they have a profile, else their
+ * ENS name and avatar when one resolves, else the shortened address.
  * Clicking the identity copies the full address — never the name —
  * so it pastes into explorers and allow-lists unchanged.
  *
@@ -14,7 +14,6 @@
  * is verified, not who the reader is looking for.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { ENSAvatar } from "@powerhousedao/design-system/connect";
 import type { VerificationResult } from "./verify-signature.js";
 import { shortDid } from "./verify-signature.js";
 import {
@@ -24,6 +23,7 @@ import {
   viaLabel,
 } from "./identity.js";
 import { useProfile } from "./renown-profile.js";
+import { SignerAvatar } from "./signer-avatar.js";
 
 export type SignerInfo = {
   address: string | null;
@@ -124,7 +124,7 @@ export function IdentityChip({
       data-address={address}
     >
       {hex ? (
-        <ENSAvatar address={hex} avatarUrl={avatarUrl} size={compact ? "12px" : "14px"} />
+        <SignerAvatar url={avatarUrl} size={compact ? "12px" : "14px"} />
       ) : null}
       <span className={copied ? "font-semibold" : "truncate font-mono"}>
         {copied ? "copied" : label}
