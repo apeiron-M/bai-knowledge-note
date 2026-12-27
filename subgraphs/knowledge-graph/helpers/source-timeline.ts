@@ -7,6 +7,7 @@
  * saved, so the next load reads one table rather than every source in full.
  * Serves `knowledgeGraphSourceTimeline` and `GET timeline`.
  */
+import { keepHeld } from "../../../processors/graph-indexer/containment.js";
 import {
   buildSourceTimeline,
   findSourcesRoot,
@@ -126,10 +127,15 @@ export async function loadPlacedSources(
   const folders: TimelineFolder[] = tree
     .filter((n) => n.kind === "folder")
     .map((n) => ({ id: n.id, name: n.name ?? "", parentFolder: n.parentFolder ?? null }));
-  const placed = new Map(tree.filter((n) => n.documentType === "bai/source").map((n) => [n.id, n.parentFolder ?? null]));
+  const listed = new Map(tree.filter((n) => n.documentType === "bai/source").map((n) => [n.id, n.parentFolder ?? null]));
   // An index that cannot list rows (a namespace older than the table) means reading every source.
-  const kept = placed.size > 0 ? await graph.timelineSources().catch(() => new Map<string, TimelineSourceRow>()) : new Map<string, TimelineSourceRow>();
-  const missing = [...placed.keys()].filter((id) => !kept.has(id));
+  const kept = listed.size > 0 ? await graph.timelineSources().catch(() => new Map<string, TimelineSourceRow>()) : new Map<string, TimelineSourceRow>();
+  // The tree is written by the vault's members, and what the index lacks is read with the server's
+  // rights: only sources the drive really holds.
+  const unread = [...listed.keys()].filter((id) => !kept.has(id));
+  const missing = (await keepHeld(reader, driveId, unread.map((id) => ({ id })))).map(({ id }) => id);
+  const elsewhere = new Set(unread.filter((id) => !missing.includes(id)));
+  const placed = new Map([...listed].filter(([id]) => !elsewhere.has(id)));
   const read = missing.length > 0 ? keptFrom(await readAll(reader, missing, opts.pageSize ?? PAGE), (id) => placed.has(id)) : [];
   if (missing.length > 0) console.log(`[sources] ${driveId}: read ${missing.length} source(s) the index had no current row for`);
   if (read.length > 0 && opts.store) {

@@ -1,3 +1,4 @@
+import { keepHeld } from "../../../processors/graph-indexer/containment.js";
 import type { HttpRouteDeps } from "./deps.js";
 
 interface DriveNode {
@@ -19,5 +20,9 @@ export async function findDocumentInDrive(
   const nodes =
     (drive.state as { global?: { nodes?: DriveNode[] } } | undefined)?.global
       ?.nodes ?? [];
-  return nodes.find((node) => node.documentType === documentType)?.id;
+  // The tree is written by the vault's members, and this server reads and
+  // changes the document with its own rights: only one the drive really holds.
+  const canonicalId = (drive as { header?: { id?: string } }).header?.id ?? driveId;
+  const [held] = await keepHeld(deps.reactorClient, canonicalId, nodes.filter((node) => node.documentType === documentType));
+  return held?.id;
 }

@@ -1,4 +1,5 @@
 import type { RouteContext } from "@powerhousedao/shared/processors";
+import { keepHeld } from "../../../processors/graph-indexer/containment.js";
 import type { HttpRouteDeps } from "../lib/deps.js";
 import { HttpError, jsonError, OK_CACHE } from "../lib/respond.js";
 import { deleteAndWait } from "../lib/rollback.js";
@@ -26,7 +27,9 @@ async function hubsOf(deps: HttpRouteDeps, drive: string): Promise<{ hubs: strin
   const nodes = (doc.state as { global?: { nodes?: DriveNode[]; name?: string } } | undefined)?.global?.nodes ?? [];
   const driveName = ((doc.state as { global?: { name?: string } } | undefined)?.global?.name ?? (doc.header as { name?: string } | undefined)?.name ?? "").trim();
   const hubs: string[] = [];
-  for (const node of nodes.filter((n) => n.documentType === "bai/moc")) {
+  // Only maps the vault really holds: its members write the list, and a second HUB is deleted below
+  // with the server's rights.
+  for (const node of await keepHeld(deps.reactorClient, (doc.header as { id?: string } | undefined)?.id ?? drive, nodes.filter((n) => n.documentType === "bai/moc"))) {
     const moc = await deps.reactorClient.get(node.id);
     if ((moc.state as { global?: { tier?: string } } | undefined)?.global?.tier === "HUB") hubs.push(node.id);
   }

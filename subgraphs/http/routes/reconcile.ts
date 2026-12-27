@@ -1,3 +1,4 @@
+import { keepHeld } from "../../../processors/graph-indexer/containment.js";
 import type { PHDocument } from "document-model";
 import type { RouteContext } from "@powerhousedao/shared/processors";
 import { canonicalForWrite } from "../lib/authorize.js";
@@ -118,7 +119,9 @@ async function reconcile(deps: ReconcileRouteDeps, body: Body, ctx: RouteContext
 
   const now = deps.now().getTime();
   const workable = (t: ReconcileTask) => t.status === "PENDING" || isAbandoned(t, now);
-  const wanted = [...new Set(tasks.filter((t) => t.taskType === "claim" && workable(t) && t.documentRef && sourceIds.has(t.documentRef)).map((t) => t.documentRef!))];
+  const claimed = [...new Set(tasks.filter((t) => t.taskType === "claim" && workable(t) && t.documentRef && sourceIds.has(t.documentRef)).map((t) => t.documentRef!))];
+  // Their titles are answered, read with the server's rights: only sources the drive really holds.
+  const wanted = (await keepHeld(deps.reactorClient, driveId, claimed.map((id) => ({ id })))).map(({ id }) => id);
   const plan = planReconcile(tasks, await gatherEvidence(deps, drive, wanted), { now });
   const out: Outcome = { drive, dryRun, advanced: [], sources: [], left: plan.left, rejected: [] };
   const describe = (p: ReconcilePlan["tasks"][number], status: string | null, phase: string | null) => ({

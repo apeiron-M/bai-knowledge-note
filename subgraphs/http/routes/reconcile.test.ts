@@ -219,4 +219,13 @@ describe("POST tasks/reconcile", () => {
     expect(v.task("t-held").handoffs[0].workDone).toMatch(/held by 0xworker since 2026-10-08T20:00:00.000Z; that run is gone/);
     expect(body.left.map((l) => l.taskId)).toEqual(["t-new"]);
   });
+
+  it("neither reads nor answers the title of a source that another drive holds", async () => {
+    const v = vault();
+    const getIncoming = (id: string) => Promise.resolve({ results: [{ sourceId: id === "s-empty" ? "other-vault" : "d", targetId: id, relationshipType: "child" }] });
+    Object.assign(v.reactorClient, { documentIndexer: { getIncoming } });
+    const answer = await (await createReconcileRoute(v.deps)(post({ drive: "d", dryRun: true }), ctx)).text();
+    expect(answer).not.toContain("Contacts page");
+    expect(v.reactorClient.get).not.toHaveBeenCalledWith("s-empty");
+  });
 });

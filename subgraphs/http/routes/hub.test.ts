@@ -62,4 +62,12 @@ describe("ensureHub", () => {
     expect(added).toEqual([["hubA", "ADD_RELATIONSHIP", "t2"]]);
     expect(v.deleteDocuments).toHaveBeenCalledWith(["hubB"]);
   });
+
+  it("leaves alone a HUB that the vault only lists and another one holds", async () => {
+    const v = vault({ hubB: "HUB", hubA: "HUB" });
+    const getIncoming = (id: string) => Promise.resolve({ results: [{ sourceId: id === "hubA" ? "d" : "other-vault", targetId: id, relationshipType: "child" }] });
+    Object.assign(v.deps.reactorClient, { documentIndexer: { getIncoming } });
+    expect(await ensureHub(v.deps, "d", ctx, created(), "http://h/hub")).toEqual({ id: "hubA", created: false, merged: [] });
+    expect(v.deleteDocuments).not.toHaveBeenCalled();
+  });
 });

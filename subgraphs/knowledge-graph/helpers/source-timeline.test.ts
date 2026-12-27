@@ -302,4 +302,12 @@ describe("the Sources list rows (knowledgeGraphSources)", () => {
     });
     expect(rows[1]).toMatchObject({ status: "EXTRACTING", parentFolder: "f-book" });
   });
+
+  it("reads no source that the drive only lists and another drive holds", async () => {
+    const { r, find } = reader();
+    const getIncoming = (id: string) => Promise.resolve({ results: [{ sourceId: id === "s2" ? "other-drive" : DRIVE, targetId: id, relationshipType: "child" }] });
+    const { sources } = await loadPlacedSources(Object.assign(r, { documentIndexer: { getIncoming } }), { timelineSources: () => Promise.resolve(new Map()) }, DRIVE);
+    expect(find.mock.calls.flatMap(([q]) => q.ids)).not.toContain("s2");
+    expect(sources.map((source) => source.id)).toEqual(["s1", "s3", "pasted"]);
+  });
 });

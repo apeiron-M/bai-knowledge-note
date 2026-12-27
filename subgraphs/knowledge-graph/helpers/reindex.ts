@@ -8,6 +8,7 @@ import { getWritableDb, readerOf, type GraphSubgraph } from "./db.js";
 import { rebuildSourceRows } from "./source-timeline.js";
 import { SOURCE_DOCUMENT_TYPE } from "../../../processors/graph-indexer/source-timeline.js";
 import type { DB } from "../../../processors/graph-indexer/schema.js";
+import { keepHeld } from "../../../processors/graph-indexer/containment.js";
 import {
   INDEXED_LINK_TYPE_LIST,
   KNOWLEDGE_LINK_TYPES,
@@ -18,7 +19,6 @@ import {
 } from "../../../processors/graph-indexer/project.js";
 import {
   collectRelationshipIds,
-  type RelationshipPage,
 } from "./relationship-paging.js";
 import {
   documentIndexerOf,
@@ -120,9 +120,10 @@ export async function reindexDrive(
       }
     ).global.nodes;
 
-    const noteNodes = nodes.filter(
-      (n) => n.kind === "file" && isIndexedDocumentType(n.documentType),
-    );
+    // The list is written by the vault's members; the reads below have the
+    // server's rights. Only what the drive really holds is read.
+    const files = await keepHeld(reader, canonicalDriveId, nodes.filter((n) => n.kind === "file"));
+    const noteNodes = files.filter((n) => isIndexedDocumentType(n.documentType));
 
     const db = await getWritableDb(subgraph, canonicalDriveId);
     const now = new Date().toISOString();
@@ -518,7 +519,7 @@ export async function reindexDrive(
     // The source timeline's rows (graph_sources): one per source, from its
     // document, and none for a source the drive no longer holds.
     try {
-      const sourceIds = nodes.filter((n) => n.kind === "file" && n.documentType === SOURCE_DOCUMENT_TYPE).map((n) => n.id);
+      const sourceIds = files.filter((n) => n.documentType === SOURCE_DOCUMENT_TYPE).map((n) => n.id);
       const written = await rebuildSourceRows(db, reader, sourceIds);
       console.log(`[KnowledgeGraphSubgraph] Rebuilt ${written} source rows`);
     } catch (err: unknown) {
