@@ -1,7 +1,12 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { VAULT_TOOLS } from "./vault-tools.js";
-import { buildVaultAiTools, envelope, zodShapeFromParameters } from "./ai-tools.js";
+import { VAULT_TOOLS } from "./vault-tool-schemas.js";
+import {
+  buildVaultAiTools,
+  envelope,
+  zodShapeFromParameters,
+} from "./ai-tools.js";
 
 describe("zodShapeFromParameters", () => {
   const shape = zodShapeFromParameters({
@@ -90,5 +95,18 @@ describe("list parameters", () => {
     expect(input.safeParse({ documentIds: ["a", "b"] }).success).toBe(true);
     expect(input.safeParse({ documentIds: "a" }).success).toBe(false);
     expect(input.safeParse({ documentIds: [1] }).success).toBe(false);
+  });
+});
+
+describe("Connect entry bundle isolation", () => {
+  it("does not statically import vault-tools execution code into ai-tools.ts", () => {
+    const src = readFileSync(new URL("./ai-tools.ts", import.meta.url), "utf8");
+    // Only type-only or dynamic import may reference vault-tools-browser/vault-tools,
+    // keeping ~10,900 LOC of tool execution code out of Connect's initial entry chunk.
+    const staticValueImports = src
+      .split("\n")
+      .filter((line) => /^\s*import\s+(?!type\b)/.test(line))
+      .filter((line) => /vault-tools(?:-browser)?\.js/.test(line));
+    expect(staticValueImports).toEqual([]);
   });
 });

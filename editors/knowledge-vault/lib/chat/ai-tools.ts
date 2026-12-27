@@ -20,7 +20,18 @@
  * explicit `driveId` for anything else.
  */
 import { z, type ZodRawShape, type ZodType } from "zod";
-import { executeTool as realExecuteTool, VAULT_TOOLS } from "./vault-tools-browser.js";
+import type { executeTool as realExecuteTool } from "./vault-tools-browser.js";
+import { VAULT_TOOLS } from "./vault-tool-schemas.js";
+
+/**
+ * Lazy executor: `aiTools` is re-exported from `index.ts` and loaded on every
+ * Connect page, so the ~10,900 LOC of tool execution code is only imported
+ * when Connect's assistant actually invokes a vault tool.
+ */
+const lazyExecuteTool: typeof realExecuteTool = async (name, args, ctx) => {
+  const mod = await import("./vault-tools-browser.js");
+  return mod.executeTool(name, args, ctx);
+};
 
 /** MCP-compatible annotation hints, as `PhAiToolAnnotations` names them. */
 export interface VaultAiToolAnnotations {
@@ -125,11 +136,13 @@ export function envelope(result: { ok: true; data: unknown; summary: string } | 
  * Build the descriptors. Dependencies are injectable so the mapping can be
  * tested without a reactor; the default export below wires the real ones.
  */
-export function buildVaultAiTools(deps: {
-  execute?: typeof realExecuteTool;
-  defaultDriveId?: () => string | undefined;
-} = {}): VaultAiTool[] {
-  const execute = deps.execute ?? realExecuteTool;
+export function buildVaultAiTools(
+  deps: {
+    execute?: typeof realExecuteTool;
+    defaultDriveId?: () => string | undefined;
+  } = {},
+): VaultAiTool[] {
+  const execute = deps.execute ?? lazyExecuteTool;
   const defaultDriveId = deps.defaultDriveId ?? selectedDriveId;
   return VAULT_TOOLS.map((tool): VaultAiTool => {
     const { name, description, parameters } = tool.function;
