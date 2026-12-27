@@ -41,19 +41,20 @@ export function loadProfile(baseUrl: string, address: HexAddress): Promise<Profi
 /** Undefined while it loads, and for an address without a profile. */
 export function useProfile(address: HexAddress | undefined): ProfileLike {
   const baseUrl = useRenown()?.baseUrl;
-  const [profile, setProfile] = useState<ProfileLike>();
+  // Kept with the address it answers for: a badge that moves on to another
+  // person must not show the previous name while the next one loads.
+  const [loaded, setLoaded] = useState<{ address: HexAddress; baseUrl: string; profile: ProfileLike }>();
 
   useEffect(() => {
-    setProfile(undefined);
     if (!address || !baseUrl) return;
     let cancelled = false;
-    void loadProfile(baseUrl, address).then((loaded) => {
-      if (!cancelled) setProfile(loaded);
+    void loadProfile(baseUrl, address).then((profile) => {
+      if (!cancelled) setLoaded({ address, baseUrl, profile });
     });
     return () => {
       cancelled = true;
     };
   }, [address, baseUrl]);
 
-  return profile;
+  return loaded?.address === address && loaded?.baseUrl === baseUrl ? loaded?.profile : undefined;
 }
