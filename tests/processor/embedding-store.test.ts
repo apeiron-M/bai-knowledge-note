@@ -46,6 +46,37 @@ describe("embedding store round trip", () => {
     const hits = await searchSimilar(db, vec(1), 5);
     expect(hits.map((h) => h.documentId)).toContain("doc-c");
   });
+
+  it("coalesces concurrent cold matrix loads into one full-table read", async () => {
+    await upsertEmbedding(db, "doc-herd", vec(0.7), "hash-herd");
+    let fullScans = 0;
+    // Wrap db in a fresh handle identity so the WeakMap cache starts cold.
+    const coldDb = {
+      selectFrom: (table: Parameters<typeof db.selectFrom>[0]) => {
+        const qb = db.selectFrom(table);
+        const origSelect = qb.select.bind(qb) as (cols: unknown) => unknown;
+        return Object.assign(qb, {
+          select: (cols: unknown) => {
+            if (Array.isArray(cols) && cols.includes("embedding")) {
+              fullScans++;
+            }
+            return origSelect(cols);
+          },
+        });
+      },
+    } as unknown as Kysely<DB>;
+
+    const results = await Promise.all([
+      searchSimilar(coldDb, vec(0.7), 5),
+      searchSimilar(coldDb, vec(0.7), 5),
+      searchSimilar(coldDb, vec(0.7), 5),
+      searchSimilar(coldDb, vec(0.7), 5),
+    ]);
+    for (const hits of results) {
+      expect(hits.map((h) => h.documentId)).toContain("doc-herd");
+    }
+    expect(fullScans).toBe(1);
+  });
 });
 
 describe("the namespaced query builder cannot write", () => {

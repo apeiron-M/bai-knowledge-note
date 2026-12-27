@@ -10,6 +10,7 @@ import {
   normalizeFusedScore,
   RRF_K,
 } from "../../processors/graph-indexer/query.js";
+import { spyStatements } from "../helpers/spy-statements.js";
 
 let db: Kysely<DB>;
 let query: ReturnType<typeof createGraphQuery>;
@@ -668,6 +669,252 @@ describe("bridges() — articulation points", () => {
         round,
         ap: [...expected].sort(),
       });
+    }
+  });
+});
+
+describe("query & index performance guards", () => {
+  it("creates all additive query indexes and re-runs up() with zero SQL errors", async () => {
+    const pglite = new PGlite();
+    let errors = 0;
+    const origQuery = pglite.query.bind(pglite);
+    const counting = Object.assign(
+      Object.create(pglite) as PGlite,
+      {
+        query: async (...args: Parameters<typeof origQuery>) => {
+          try {
+            return await origQuery(...args);
+          } catch (e) {
+            errors++;
+            throw e;
+          }
+        },
+      },
+    );
+    const localDb = new Kysely<DB>({
+      dialect: new PGliteDialect(counting),
+    });
+    try {
+      await up(localDb as unknown as IRelationalDb<DB>);
+      await up(localDb as unknown as IRelationalDb<DB>);
+      expect(errors).toBe(0);
+
+      const idxRes = await pglite.query<{ indexname: string }>(
+        `SELECT indexname FROM pg_indexes WHERE schemaname = 'public'`,
+      );
+      const names = new Set(idxRes.rows.map((r) => r.indexname));
+      for (const expected of [
+        "idx_note_embeddings_model_updated",
+        "idx_graph_ops_doc_ts_idx",
+        "idx_graph_ops_op_type_ts",
+      ]) {
+        expect(names.has(expected)).toBe(true);
+      }
+    } finally {
+      await localDb.destroy();
+    }
+  });
+
+  it("allNodes({ includeContent: false }) omits content while default returns it", async () => {
+    await db
+      .insertInto("graph_nodes")
+      .values({
+        id: "n-content",
+        document_id: "doc-content",
+        title: "Body Note",
+        description: "desc",
+        note_type: null,
+        status: "CANONICAL",
+        content: "large markdown body",
+        updated_at: "2024-01-01T00:00:00Z",
+      })
+      .execute();
+
+    const slim = await query.allNodes({ includeContent: false });
+    expect(slim).toHaveLength(1);
+    expect(slim[0].title).toBe("Body Note");
+    expect(slim[0].content).toBeNull();
+
+    const full = await query.allNodes();
+    expect(full[0].content).toBe("large markdown body");
+  });
+
+  it("topicsForNodes and knowledgeDegreesForNodes match single-node results in one batch", async () => {
+    await db.deleteFrom("graph_topics").execute();
+    await seedNodes(
+      { id: "n1", document_id: "a", title: "A" },
+      { id: "n2", document_id: "b", title: "B" },
+      { id: "n3", document_id: "c", title: "C" },
+    );
+    await seedEdge("a", "b", "BUILDS_ON");
+    await seedEdge("a", "c", "RELATES_TO");
+    await seedEdge("b", "c", "RELATES_TO");
+    await seedEdge("drive", "a", "child");
+    await db
+      .insertInto("graph_topics")
+      .values([
+        {
+          id: "t1",
+          document_id: "a",
+          name: "alpha",
+          updated_at: "2024-01-01T00:00:00Z",
+        },
+        {
+          id: "t2",
+          document_id: "a",
+          name: "beta",
+          updated_at: "2024-01-01T00:00:00Z",
+        },
+        {
+          id: "t3",
+          document_id: "b",
+          name: "beta",
+          updated_at: "2024-01-01T00:00:00Z",
+        },
+      ])
+      .execute();
+
+    const topics = await query.topicsForNodes(["a", "b", "c"]);
+    expect(topics.get("a")?.sort()).toEqual(["alpha", "beta"]);
+    expect(topics.get("b")).toEqual(["beta"]);
+    expect(topics.get("c")).toBeUndefined();
+
+    const inDeg = await query.knowledgeDegreesForNodes(["a", "b", "c"], "in");
+    expect(inDeg.get("a")).toBeUndefined(); // child edge excluded
+    expect(inDeg.get("b")).toBe(1);
+    expect(inDeg.get("c")).toBe(2);
+
+    const outDeg = await query.knowledgeDegreesForNodes(["a", "b", "c"], "out");
+    expect(outDeg.get("a")).toBe(2);
+    expect(outDeg.get("b")).toBe(1);
+    expect(outDeg.get("c")).toBeUndefined();
+  });
+
+  it("relatedByTopic runs constant queries (3, not 2+limit) and does not shrink below limit when archived nodes match", async () => {
+    const pglite = new PGlite();
+    const executedSql: string[] = [];
+    const spy = spyStatements(pglite, executedSql);
+    const localDb = new Kysely<DB>({
+      dialect: new PGliteDialect(spy),
+    });
+    try {
+      await up(localDb as unknown as IRelationalDb<DB>);
+      const q = createGraphQuery(localDb);
+      const ids = [
+        "src",
+        "arch1",
+        "arch2",
+        "live1",
+        "live2",
+        "live3",
+        "live4",
+        "live5",
+      ];
+      await localDb
+        .insertInto("graph_nodes")
+        .values(
+          ids.map((id) => ({
+            id,
+            document_id: id,
+            title: id,
+            description: null,
+            note_type: null,
+            status: id.startsWith("arch") ? "ARCHIVED" : "CANONICAL",
+            updated_at: "2024-01-01T00:00:00Z",
+          })),
+        )
+        .execute();
+      await localDb
+        .insertInto("graph_topics")
+        .values(
+          ids.map((id) => ({
+            id: `${id}-t`,
+            document_id: id,
+            name: "shared",
+            updated_at: "2024-01-01T00:00:00Z",
+          })),
+        )
+        .execute();
+
+      executedSql.length = 0;
+      const related = await q.relatedByTopic("src", 5);
+      expect(related).toHaveLength(5);
+      expect(related.every((r) => r.node.status === "CANONICAL")).toBe(true);
+      // 1 for source topics + 1 joined topic/node scan + 1 batched fetchNodes.
+      // Previously this was 2 + 5 = 7 queries (N+1).
+      expect(executedSql).toHaveLength(3);
+    } finally {
+      await localDb.destroy();
+    }
+  });
+
+  it("triangles() and bridges() fetch full node rows only for winning ids", async () => {
+    const pglite = new PGlite();
+    const executedSql: string[] = [];
+    const spy = spyStatements(pglite, executedSql);
+    const localDb = new Kysely<DB>({
+      dialect: new PGliteDialect(spy),
+    });
+    try {
+      await up(localDb as unknown as IRelationalDb<DB>);
+      const q = createGraphQuery(localDb);
+      await localDb
+        .insertInto("graph_nodes")
+        .values(
+          ["a", "b", "c", "d", "e"].map((id) => ({
+            id,
+            document_id: id,
+            title: id,
+            description: null,
+            note_type: null,
+            status: "CANONICAL",
+            content: `big body ${id}`,
+            updated_at: "2024-01-01T00:00:00Z",
+          })),
+        )
+        .execute();
+      await localDb
+        .insertInto("graph_edges")
+        .values([
+          {
+            id: "ab",
+            source_document_id: "a",
+            target_document_id: "b",
+            link_type: "RELATES_TO",
+            target_title: null,
+            updated_at: "2024-01-01T00:00:00Z",
+          },
+          {
+            id: "cb",
+            source_document_id: "c",
+            target_document_id: "b",
+            link_type: "RELATES_TO",
+            target_title: null,
+            updated_at: "2024-01-01T00:00:00Z",
+          },
+        ])
+        .execute();
+
+      executedSql.length = 0;
+      const tris = await q.triangles(1);
+      expect(tris).toHaveLength(1);
+      // No unfiltered SELECT * FROM graph_nodes: full rows are only fetched by IN (...)
+      expect(
+        executedSql.some(
+          (s) => /select \*\s+from "graph_nodes"/i.test(s) && !/where/i.test(s),
+        ),
+      ).toBe(false);
+
+      executedSql.length = 0;
+      const ap = await q.bridges();
+      expect(ap.map((n) => n.documentId)).toEqual(["b"]);
+      expect(
+        executedSql.some(
+          (s) => /select \*\s+from "graph_nodes"/i.test(s) && !/where/i.test(s),
+        ),
+      ).toBe(false);
+    } finally {
+      await localDb.destroy();
     }
   });
 });

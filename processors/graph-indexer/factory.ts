@@ -12,6 +12,8 @@ import type {
 import type { PHDocumentHeader } from "document-model";
 import type { IReactorReadClient } from "@powerhousedao/reactor";
 import type { IProcessorDispatch } from "@powerhousedao/shared/processors";
+import { DocumentSource } from "./catch-up.js";
+import { relationshipIndexOf, type RelationshipIndex } from "./containment.js";
 import { GraphIndexerProcessor } from "./index.js";
 import { INDEXED_DOCUMENT_TYPES } from "./project.js";
 import { SOURCE_DOCUMENT_TYPE } from "./source-timeline.js";
@@ -108,6 +110,18 @@ async function resolveDrive(
   }
 }
 
+/** The relationship index the host offers to processors, or the one behind its client. */
+function relationshipIndex(module: IProcessorHostModule, client: unknown): RelationshipIndex | null {
+  try {
+    const index = (module as Partial<IProcessorHostModule>).getReadModel?.<RelationshipIndex>("document-indexer");
+    if (index && typeof index.getOutgoing === "function") return index;
+  } catch {
+    // Not offered under this name: the client's own is the same.
+  }
+  const index = relationshipIndexOf(client);
+  return index && typeof index.getOutgoing === "function" ? index : null;
+}
+
 export const graphIndexerFactoryBuilder = (module: IProcessorHostModule) => {
   return async (driveHeader: PHDocumentHeader): Promise<ProcessorRecord[]> => {
     // Scope: only knowledge-vault drives get a graph index + embeddings.
@@ -180,13 +194,23 @@ export const graphIndexerFactoryBuilder = (module: IProcessorHostModule) => {
       client !== undefined &&
       dispatch !== undefined;
 
+    // Which documents a drive holds, and what they say, straight from the
+    // reactor: with both, the index finds by itself what it has not seen.
+    const index = serverSide ? relationshipIndex(module, client) : null;
+    const source = client && index && typeof client.getMany === "function" ? new DocumentSource(client, index) : undefined;
+
     const processor = new GraphIndexerProcessor(namespace, filter, store, driveHeader.id, {
       automation: automate ? { driveId: driveHeader.id, read: client, dispatch } : undefined,
       // Second gate (see above). Without a client the processor cannot
       // learn who its members are and stays open, exactly as before.
-      membership: client ? { driveId: driveHeader.id, client } : undefined,
+      membership: client ? { driveId: driveHeader.id, client, index: index ?? undefined } : undefined,
+      source,
     });
     await processor.initAndUpgrade();
+    // Here and not earlier: by now the host has fixed where the deliveries of
+    // a new version begin, so nothing falls between the two. In the
+    // background: a delivery meanwhile is taken in beside it.
+    void processor.recovery?.run().catch(() => undefined);
 
     console.log(
       `[GraphIndexer] Processor created for drive: ${driveHeader.id} (${verdict.reason}` +
@@ -200,7 +224,13 @@ export const graphIndexerFactoryBuilder = (module: IProcessorHostModule) => {
       {
         processor,
         filter,
-        startFrom: "beginning" as const,
+        // Every version of the package is a new processor to the host. From the
+        // beginning, each read the log of the whole Switchboard and went back
+        // through every old state of every note, embedding their texts again.
+        startFrom: source ? ("current" as const) : ("beginning" as const),
+        // After a restart the host lets these few go before the replays of
+        // other packages; the states are read from the documents.
+        ...(source ? { replayState: "operations" as const } : {}),
       },
     ];
   };

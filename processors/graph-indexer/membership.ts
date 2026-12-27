@@ -9,23 +9,29 @@
  * namespaces (one per drive, twelve of them e2e leftovers) each indexing and
  * embedding the same 594 documents.
  *
- * Membership has one authoritative source and two live signals, all of
- * which this processor already receives:
+ * On the server the reactor's containment edges decide (see `containment.ts`
+ * for why not the drive's `nodes` list): one indexed lookup for each document
+ * the instance hears of, remembered, and none for a document whose edge
+ * `ADD_RELATIONSHIP (drive → document, "child")` was itself delivered — it
+ * arrives in the document's own creation job, before its first state. When
+ * the lookup fails, the document counts as somebody else's and `onUnknown`
+ * is told, so that the catch-up looks at it again.
  *
- *   1. the drive document's `state.global.nodes` — loaded once through the
- *      reactor client, and again (throttled) whenever the loaded set looks
- *      stale;
- *   2. `ADD_RELATIONSHIP (drive → document, "child")`, the containment edge
- *      the reactor writes in the document's own creation job — it arrives
- *      BEFORE the drive's `ADD_FILE`, in the same batch as the document's
- *      first state;
- *   3. `ADD_FILE` / `COPY_NODE` / `DELETE_NODE` on the drive document.
- *
- * Failure mode is deliberate: until the drive has been read successfully the
- * gate is OPEN (everything indexes, as before this module existed). A vault
- * that loses its index because its own drive could not be read for a moment
- * is far worse than a few foreign rows a reindex will prune.
+ * A host whose client has no relationship index (Connect's own reactor) reads
+ * with its user's rights. There the drive document's `state.global.nodes`
+ * decides, loaded once and again (throttled) whenever it looks stale, plus
+ * `ADD_FILE` / `COPY_NODE` / `DELETE_NODE` on the drive document. Until the
+ * drive has been read the gate is OPEN: a vault that loses its index because
+ * its own drive could not be read for a moment is worse than a few foreign
+ * rows.
  */
+
+import {
+  CONTAINMENT_RELATIONSHIP_TYPE,
+  containersOf,
+  relationshipIndexOf,
+  type RelationshipIndex,
+} from "./containment.js";
 
 /** The subset of the reactor client the gate needs — kept narrow for tests. */
 export type DriveReader = {
@@ -37,6 +43,10 @@ export type DriveMembershipDeps = {
   /** Absent (unit tests, hosts without a client) → membership is unknown
    * and the gate stays open. */
   client?: DriveReader;
+  /** The relationship index, when the host offers it apart from the client. */
+  index?: Pick<RelationshipIndex, "getIncoming">;
+  /** Told when the index could not say whose a document is. */
+  onUnknown?: (documentId: string, error: unknown) => void;
   /** Injectable clock (ms since epoch). */
   now?: () => number;
 };
@@ -46,30 +56,6 @@ export const MEMBERSHIP_REFRESH_THROTTLE_MS = 5_000;
 
 /** How many documents known to be another drive's are remembered; past it the memory starts again. */
 export const MAX_REMEMBERED_FOREIGN = 50_000;
-
-/** The reactor's relationship index, as far as membership needs it: who points at a document. */
-type ContainmentIndex = {
-  getIncoming(
-    documentId: string,
-    types?: string[],
-  ): Promise<{ results: { sourceId: string; relationshipType?: string }[] }>;
-};
-
-/**
- * The reactor's relationship index behind a client, when the client is the in-process one: on the
- * client itself (a read half) or on its `read` (the facade). Null for clients without it.
- */
-export function containmentIndexOf(client: unknown): ContainmentIndex | null {
-  const holder = client as { documentIndexer?: unknown; read?: { documentIndexer?: unknown } } | null | undefined;
-  for (const candidate of [holder?.documentIndexer, holder?.read?.documentIndexer]) {
-    const index = candidate as Partial<ContainmentIndex> | undefined;
-    if (index && typeof index.getIncoming === "function") return index as ContainmentIndex;
-  }
-  return null;
-}
-
-/** How the reactor labels its own containment relationship. */
-export const CONTAINMENT_RELATIONSHIP_TYPE = "child";
 
 type DriveNode = { id: string };
 
@@ -84,10 +70,15 @@ export class DriveMembership {
   private lastReadMs = -Infinity;
   private inflight: Promise<void> | null = null;
   private warned = false;
+  private readonly index: Pick<RelationshipIndex, "getIncoming"> | null;
+  /** Documents the relationship index placed in this drive. */
+  private readonly held = new Set<string>();
   /** Documents the relationship index placed in another drive. */
   private readonly foreign = new Set<string>();
 
-  constructor(private readonly deps: DriveMembershipDeps) {}
+  constructor(private readonly deps: DriveMembershipDeps) {
+    this.index = deps.index ?? relationshipIndexOf(deps.client);
+  }
 
   get driveId(): string {
     return this.deps.driveId;
@@ -134,52 +125,33 @@ export class DriveMembership {
       i.relationshipType === CONTAINMENT_RELATIONSHIP_TYPE &&
       i.targetId
     ) {
-      this.ids?.delete(i.targetId);
+      this.drop(i.targetId);
       return;
     }
     if (documentId !== this.deps.driveId) return;
     switch (actionType) {
       case "ADD_FILE":
       case "ADD_FOLDER":
-        if (i.id) this.add(i.id);
+        if (i.id && !this.index) this.add(i.id);
         return;
       case "COPY_NODE":
-        if (i.targetId) this.add(i.targetId);
+        if (i.targetId && !this.index) this.add(i.targetId);
         return;
       case "DELETE_NODE":
-        if (i.id) this.ids?.delete(i.id);
+        if (i.id) this.drop(i.id);
         return;
       default:
         return;
     }
   }
 
-  /**
-   * Is `documentId` one of ours? Open (true) while the drive is unknown;
-   * a miss on a known set triggers at most one throttled re-read before
-   * answering `false`.
-   */
+  /** Is `documentId` one of ours? */
   async has(documentId: string): Promise<boolean> {
     if (documentId === this.deps.driveId) return true;
+    if (this.index) return this.isHeld(documentId, this.index);
     if (this.ids === null) await this.load();
     if (this.ids === null) return true;
     if (this.ids.has(documentId)) return true;
-    if (this.foreign.has(documentId)) return false;
-    // Every drive's operations reach every instance, so most misses are another vault's documents.
-    // Ask the relationship index which drive holds this one: one indexed lookup, where re-reading
-    // this drive costs a whole drive document per foreign operation, and since 6.2.3-dev.85 a write
-    // waits for its processors, so that read sat inside every other vault's writes.
-    const containers = await this.containersOf(documentId);
-    if (containers && containers.length > 0) {
-      if (containers.includes(this.deps.driveId)) {
-        this.add(documentId);
-        return true;
-      }
-      if (this.foreign.size >= MAX_REMEMBERED_FOREIGN) this.foreign.clear();
-      this.foreign.add(documentId);
-      return false;
-    }
-    // The index cannot tell (none reachable, or no containment edge): the throttled re-read.
     if (this.now() - this.lastReadMs >= MEMBERSHIP_REFRESH_THROTTLE_MS) {
       await this.load();
       if (this.ids.has(documentId)) return true;
@@ -187,18 +159,27 @@ export class DriveMembership {
     return false;
   }
 
-  /** The drives holding `documentId` by their containment edge; null when the index cannot be asked. */
-  private async containersOf(documentId: string): Promise<string[] | null> {
-    const index = containmentIndexOf(this.deps.client);
-    if (!index) return null;
+  /** Every drive's operations reach every instance, so the answer is remembered either way. */
+  private async isHeld(documentId: string, index: Pick<RelationshipIndex, "getIncoming">): Promise<boolean> {
+    if (this.held.has(documentId)) return true;
+    if (this.foreign.has(documentId)) return false;
+    let containers: string[];
     try {
-      const page = await index.getIncoming(documentId, [CONTAINMENT_RELATIONSHIP_TYPE]);
-      return page.results
-        .filter((r) => (r.relationshipType ?? CONTAINMENT_RELATIONSHIP_TYPE) === CONTAINMENT_RELATIONSHIP_TYPE)
-        .map((r) => r.sourceId);
-    } catch {
-      return null;
+      containers = await containersOf(index, documentId);
+    } catch (error) {
+      this.deps.onUnknown?.(documentId, error);
+      return false;
     }
+    if (containers.includes(this.deps.driveId)) {
+      this.add(documentId);
+      return true;
+    }
+    // Held by nobody, as yet: that may change without an operation of ours.
+    if (containers.length > 0) {
+      if (this.foreign.size >= MAX_REMEMBERED_FOREIGN) this.foreign.clear();
+      this.foreign.add(documentId);
+    }
+    return false;
   }
 
   private add(id: string): void {
@@ -206,7 +187,13 @@ export class DriveMembership {
     // set we are open anyway, and a partial set built from live signals would
     // silently exclude every pre-existing document.
     this.ids?.add(id);
+    if (this.index) this.held.add(id);
     this.foreign.delete(id);
+  }
+
+  private drop(id: string): void {
+    this.ids?.delete(id);
+    this.held.delete(id);
   }
 
   /** Read the drive document; on failure keep whatever we had. */

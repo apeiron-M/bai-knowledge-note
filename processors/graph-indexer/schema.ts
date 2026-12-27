@@ -114,7 +114,21 @@ export interface GraphSource {
   updated_at: string;
 }
 
+/** How far the index has come in one document (see `heads.ts`). */
+export interface GraphHead {
+  document_id: string;
+  /** The next operation of the `global` scope that the index has not taken in. */
+  global_head: number;
+  /** The same for the `document` scope, which carries the links. */
+  document_head: number;
+  /** `PROJECTION_VERSION` that made the document's rows; null: not known. */
+  projection: number | null;
+  /** `graph_nodes.updated_at` as written with this; another value there is another writer's. */
+  state_at: string | null;
+}
+
 export interface DB {
+  graph_heads: GraphHead;
   graph_nodes: GraphNode;
   graph_sources: GraphSource;
   graph_edges: GraphEdge;

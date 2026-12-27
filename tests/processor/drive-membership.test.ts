@@ -9,12 +9,11 @@
  *      are knowledge vaults (preferredEditor `knowledge-vault`, or a
  *      `bai/vault-config` node when the header is silent);
  *   2. `DriveMembership` — inside an instance, operations are indexed only
- *      when the document belongs to the drive, learned from the drive's
- *      node list plus the containment signals that flow through the same
- *      processor.
+ *      when the document belongs to the drive: by the reactor's containment
+ *      edges on the server, by the drive's node list in Connect.
  *
- * Both fail OPEN when the drive cannot be read: a vault that loses its index
- * is worse than a few foreign rows a reindex will prune.
+ * Without the edges, both fail OPEN when the drive cannot be read: a vault
+ * that loses its index is worse than a few foreign rows.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { Kysely } from "kysely";
@@ -115,58 +114,51 @@ describe("DriveMembership", () => {
     expect(client.get).toHaveBeenCalledTimes(2);
   });
 
-  it("asks the relationship index about a miss instead of re-reading the drive, and remembers the answer", async () => {
-    let now = 1_000_000;
-    const getIncoming = vi.fn((id: string) =>
-      Promise.resolve({ results: [{ sourceId: id === "new" ? OURS : THEIRS, relationshipType: "child" }] }),
-    );
-    const client = { get: vi.fn(() => Promise.resolve(driveDoc(["a"]))), documentIndexer: { getIncoming } };
-    const m = new DriveMembership({ driveId: OURS, client, now: () => now });
-    expect(await m.has("a")).toBe(true); // first read of the drive
-    now += 10 * MEMBERSHIP_REFRESH_THROTTLE_MS;
-    expect(await m.has("foreign")).toBe(false); // the index says another drive holds it
-    expect(await m.has("foreign")).toBe(false); // remembered: no second lookup
-    expect(getIncoming).toHaveBeenCalledTimes(1);
-    expect(getIncoming).toHaveBeenCalledWith("foreign", ["child"]);
-    expect(await m.has("new")).toBe(true); // the index says it is ours
-    expect(await m.has("new")).toBe(true); // and now it is in the set
-    expect(getIncoming).toHaveBeenCalledTimes(2);
-    expect(client.get).toHaveBeenCalledTimes(1); // the drive was never re-read
+  /** A client that has the reactor's relationship index, which places documents by this map. */
+  function withIndex(places: Record<string, string | undefined>) {
+    const getIncoming = vi.fn((id: string) => {
+      const sourceId = places[id];
+      return Promise.resolve({ results: sourceId ? [{ sourceId, relationshipType: "child" }] : [] });
+    });
+    const get = vi.fn(() => Promise.resolve(driveDoc(["a", "listed"])));
+    return { get, documentIndexer: { getIncoming } };
+  }
+
+  it("asks the relationship index, never the drive's list, and remembers the answer", async () => {
+    const client = withIndex({ a: OURS, foreign: THEIRS, listed: THEIRS });
+    const m = new DriveMembership({ driveId: OURS, client });
+    for (const id of ["a", "a"]) expect(await m.has(id)).toBe(true);
+    for (const id of ["foreign", "foreign"]) expect(await m.has(id)).toBe(false);
+    expect(client.documentIndexer.getIncoming.mock.calls).toEqual([["a", ["child"]], ["foreign", ["child"]]]);
+    // Whoever writes to the drive can list a document that another one holds.
+    m.observe({ documentId: OURS, actionType: "ADD_FILE", input: { id: "listed" } });
+    expect(await m.has("listed")).toBe(false);
+    expect(client.get).not.toHaveBeenCalled();
   });
 
   it("finds the index behind the facade, on its read half", async () => {
-    const getIncoming = vi.fn(() => Promise.resolve({ results: [{ sourceId: THEIRS, relationshipType: "child" }] }));
-    const client = { get: vi.fn(() => Promise.resolve(driveDoc(["a"]))), read: { documentIndexer: { getIncoming } } };
-    const m = new DriveMembership({ driveId: OURS, client, now: () => 1e12 });
+    const { get, documentIndexer } = withIndex({ a: OURS, x: THEIRS });
+    const m = new DriveMembership({ driveId: OURS, client: { get, read: { documentIndexer } } as never });
     expect(await m.has("a")).toBe(true);
     expect(await m.has("x")).toBe(false);
-    expect(getIncoming).toHaveBeenCalledTimes(1);
-    expect(client.get).toHaveBeenCalledTimes(1);
+    expect(get).not.toHaveBeenCalled();
   });
 
-  it("falls back to the throttled re-read when the index has no containment edge or fails", async () => {
-    let now = 1_000_000;
-    let fail = false;
-    const getIncoming = vi.fn(() => (fail ? Promise.reject(new Error("down")) : Promise.resolve({ results: [] })));
-    const client = { get: vi.fn(() => Promise.resolve(driveDoc(["a"]))), documentIndexer: { getIncoming } };
-    const m = new DriveMembership({ driveId: OURS, client, now: () => now });
-    expect(await m.has("a")).toBe(true);
-    now += MEMBERSHIP_REFRESH_THROTTLE_MS;
-    client.get.mockImplementation(() => Promise.resolve(driveDoc(["a", "x"])));
-    expect(await m.has("x")).toBe(true); // no edge → re-read → found
-    expect(client.get).toHaveBeenCalledTimes(2);
-    fail = true;
-    now += MEMBERSHIP_REFRESH_THROTTLE_MS;
-    client.get.mockImplementation(() => Promise.resolve(driveDoc(["a", "x", "y"])));
-    expect(await m.has("y")).toBe(true); // index error → re-read → found
-    expect(client.get).toHaveBeenCalledTimes(3);
+  it("asks again about a document that no drive holds yet, or that the index failed on", async () => {
+    const places: Record<string, string | undefined> = {};
+    const client = withIndex(places);
+    const onUnknown = vi.fn();
+    const m = new DriveMembership({ driveId: OURS, client, onUnknown });
+    expect(await m.has("x")).toBe(false);
+    client.documentIndexer.getIncoming.mockRejectedValueOnce(new Error("down"));
+    expect(await m.has("x")).toBe(false);
+    expect(onUnknown).toHaveBeenCalledWith("x", new Error("down"));
+    places.x = OURS;
+    expect(await m.has("x")).toBe(true);
   });
 
   it("admits a remembered foreign document once a signal moves it into this drive", async () => {
-    const getIncoming = vi.fn(() => Promise.resolve({ results: [{ sourceId: THEIRS, relationshipType: "child" }] }));
-    const client = { get: vi.fn(() => Promise.resolve(driveDoc(["a"]))), documentIndexer: { getIncoming } };
-    const m = new DriveMembership({ driveId: OURS, client, now: () => 1e12 });
-    expect(await m.has("a")).toBe(true);
+    const m = new DriveMembership({ driveId: OURS, client: withIndex({ moved: THEIRS }) });
     expect(await m.has("moved")).toBe(false);
     m.observe({ documentId: "moved", actionType: "ADD_RELATIONSHIP", input: { sourceId: OURS, targetId: "moved", relationshipType: "child" } });
     expect(await m.has("moved")).toBe(true);

@@ -1,5 +1,6 @@
 import type { IRelationalDb } from "@powerhousedao/shared/processors";
 import { sql } from "kysely";
+import { seedHeads } from "./heads.js";
 import { normalizeTimestamp } from "./operation-row.js";
 
 export async function up(db: IRelationalDb<any>): Promise<void> {
@@ -50,16 +51,14 @@ export async function up(db: IRelationalDb<any>): Promise<void> {
 
   // --- Phase 1: topics, content, provenance ---
 
-  // Add new columns to graph_nodes (wrap each in try/catch for idempotency)
+  // Add new columns to graph_nodes (idempotent via IF NOT EXISTS)
   for (const col of ["content", "author", "source_origin", "created_at"]) {
-    try {
-      await db.schema
-        .alterTable("graph_nodes")
-        .addColumn(col, col === "content" ? "text" : "varchar(1024)")
-        .execute();
-    } catch {
-      // column likely already exists — ignore
-    }
+    await db.schema
+      .alterTable("graph_nodes")
+      .addColumn(col, col === "content" ? "text" : "varchar(1024)", (c) =>
+        c.ifNotExists(),
+      )
+      .execute();
   }
 
   // Create graph_topics table
@@ -126,25 +125,17 @@ export async function up(db: IRelationalDb<any>): Promise<void> {
 
   // Add signer columns to graph_operations (idempotent)
   for (const col of ["signer_address", "signer_app", "signer_key"]) {
-    try {
-      await db.schema
-        .alterTable("graph_operations")
-        .addColumn(col, "varchar(255)")
-        .execute();
-    } catch {
-      // column likely already exists — ignore
-    }
+    await db.schema
+      .alterTable("graph_operations")
+      .addColumn(col, "varchar(255)", (c) => c.ifNotExists())
+      .execute();
   }
   // The full signature tuple. `text`, not varchar: a tuple is ~300 chars
   // today and the format is the reactor's to grow.
-  try {
-    await db.schema
-      .alterTable("graph_operations")
-      .addColumn("signature", "text")
-      .execute();
-  } catch {
-    // column likely already exists — ignore
-  }
+  await db.schema
+    .alterTable("graph_operations")
+    .addColumn("signature", "text", (c) => c.ifNotExists())
+    .execute();
 
   // --- Operation kind ---
   //
@@ -169,14 +160,10 @@ export async function up(db: IRelationalDb<any>): Promise<void> {
   // The reactor stores an opaque jsonb per relationship; the vault reads
   // `reason` / `confidence` out of it (edge-metadata.ts). Kept as text here
   // so the projection has no dialect-specific column type.
-  try {
-    await db.schema
-      .alterTable("graph_edges")
-      .addColumn("metadata", "text")
-      .execute();
-  } catch {
-    // column likely already exists — ignore
-  }
+  await db.schema
+    .alterTable("graph_edges")
+    .addColumn("metadata", "text", (c) => c.ifNotExists())
+    .execute();
 
   // --- Document kind ---
   //
@@ -186,14 +173,10 @@ export async function up(db: IRelationalDb<any>): Promise<void> {
   // signal they carry: the MoC status sentinel. Everything else in a
   // pre-existing projection was a knowledge note, because nothing else was
   // indexed before this column existed.
-  try {
-    await db.schema
-      .alterTable("graph_nodes")
-      .addColumn("document_type", "varchar(100)")
-      .execute();
-  } catch {
-    // column likely already exists — ignore
-  }
+  await db.schema
+    .alterTable("graph_nodes")
+    .addColumn("document_type", "varchar(100)", (c) => c.ifNotExists())
+    .execute();
   await db
     .updateTable("graph_nodes")
     .set({
@@ -347,9 +330,38 @@ export async function up(db: IRelationalDb<any>): Promise<void> {
     .addColumn("content_hash", "varchar(64)", (col) => col.notNull())
     .addColumn("updated_at", "varchar(50)", (col) => col.notNull())
     .execute();
+
+  // - note_embeddings(model, updated_at): the count and latest change that
+  //   every semantic search asks for, to know whether its matrix is current.
+  // - graph_operations: a document's history, and the latest of one kind of
+  //   operation, without sorting all of them.
+  // None for graph_edges and graph_nodes beyond those above: a note has few
+  // links, a vault few thousand nodes, and an index on `updated_at` would have
+  // to be written with every change of a note.
+  for (const [name, table, columns] of [
+    ["idx_note_embeddings_model_updated", "note_embeddings", ["model", "updated_at"]],
+    ["idx_graph_ops_doc_ts_idx", "graph_operations", ["document_id", "timestamp", "index"]],
+    ["idx_graph_ops_op_type_ts", "graph_operations", ["operation_type", "timestamp"]],
+  ] as const) {
+    await db.schema.createIndex(name).on(table).columns([...columns]).ifNotExists().execute();
+  }
+
+  // How far the index has come in each document (heads.ts). Seeded once from
+  // the history of an index that is older than the table.
+  await db.schema
+    .createTable("graph_heads")
+    .ifNotExists()
+    .addColumn("document_id", "varchar(255)", (col) => col.primaryKey())
+    .addColumn("global_head", "integer", (col) => col.notNull().defaultTo(0))
+    .addColumn("document_head", "integer", (col) => col.notNull().defaultTo(0))
+    .addColumn("projection", "integer")
+    .addColumn("state_at", "varchar(50)")
+    .execute();
+  await seedHeads(db);
 }
 
 export async function down(db: IRelationalDb<any>): Promise<void> {
+  await db.schema.dropTable("graph_heads").ifExists().execute();
   await db.schema.dropTable("graph_sources").ifExists().execute();
   await db.schema.dropTable("note_embeddings").ifExists().execute();
   await db.schema.dropTable("graph_operations").ifExists().execute();

@@ -8,6 +8,7 @@ import type { DB } from "../../processors/graph-indexer/schema.js";
 import { up, down } from "../../processors/graph-indexer/migrations.js";
 import { createGraphQuery } from "../../processors/graph-indexer/query.js";
 import { GraphIndexerProcessor } from "../../processors/graph-indexer/index.js";
+import { spyStatements } from "../helpers/spy-statements.js";
 
 const T1 = "2026-09-02T10:00:00.000Z";
 const T2 = "2026-09-02T11:00:00.000Z";
@@ -143,5 +144,92 @@ describe("link changes are activity", () => {
     ]);
     expect((await query.forwardLinks("a")).length).toBe(1);
     expect((await query.history("a")).length).toBe(1);
+  });
+
+  it("batches operation history inserts, deduplicates ADD_RELATIONSHIP title lookup, and skips derived-edge DELETE for notes", async () => {
+    const pglite = new PGlite();
+    const statements: string[] = [];
+    const spy = spyStatements(pglite, statements);
+    const localDb = new Kysely<DB>({
+      dialect: new PGliteDialect(spy),
+    });
+    try {
+      await up(localDb as unknown as IRelationalDb<DB>);
+      const localProc = new GraphIndexerProcessor(
+        "batch_ns",
+        { documentType: [], scope: [], branch: [], documentId: [] },
+        localDb as unknown as IRelationalDb<DB>,
+        undefined,
+        { embed: false },
+      );
+      await localDb
+        .insertInto("graph_nodes")
+        .values([
+          {
+            id: "a",
+            document_id: "a",
+            title: "Note a",
+            description: null,
+            note_type: null,
+            status: "CANONICAL",
+            updated_at: T1,
+            document_type: "bai/knowledge-note",
+          },
+          {
+            id: "b",
+            document_id: "b",
+            title: "Note b",
+            description: null,
+            note_type: null,
+            status: "CANONICAL",
+            updated_at: T1,
+            document_type: "bai/knowledge-note",
+          },
+        ])
+        .execute();
+
+      // 1. Ten global ops + 1 ADD_RELATIONSHIP in one batch:
+      //    - All 11 history rows land in ONE INSERT INTO graph_operations (not 11).
+      //    - ADD_RELATIONSHIP looks up target title ONCE (not twice).
+      //    - Reconciling bai/knowledge-note issues 0 DELETE FROM graph_edges.
+      statements.length = 0;
+      const ops: OperationWithContext[] = Array.from(
+        { length: 10 },
+        (_, i) => ({
+          ...globalOp(i, "a", `Title ${i}`, T1),
+          context: {
+            ...globalOp(i, "a", `Title ${i}`, T1).context,
+            resultingState: JSON.stringify({
+              global: { title: `Title ${i}`, status: "CANONICAL", topics: [] },
+            }),
+          },
+        }),
+      );
+      ops.push(
+        relOp(
+          0,
+          "ADD_RELATIONSHIP",
+          { sourceId: "a", targetId: "b", relationshipType: "BUILDS_ON" },
+          T2,
+        ),
+      );
+      await localProc.onOperations(ops);
+
+      const opInserts = statements.filter((s) =>
+        /insert into "graph_operations"/i.test(s),
+      );
+      const titleSelects = statements.filter((s) =>
+        /select "title" from "graph_nodes"/i.test(s),
+      );
+      const edgeDeletes = statements.filter((s) =>
+        /delete from "graph_edges"/i.test(s),
+      );
+      expect(opInserts).toHaveLength(1);
+      expect(titleSelects).toHaveLength(1);
+      expect(edgeDeletes).toHaveLength(0);
+      expect(await createGraphQuery(localDb).history("a", 50)).toHaveLength(11);
+    } finally {
+      await localDb.destroy();
+    }
   });
 });

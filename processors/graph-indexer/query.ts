@@ -306,24 +306,53 @@ export type GraphReadDb = Pick<Kysely<DB>, "selectFrom">;
 
 export function createGraphQuery(db: GraphReadDb) {
   /**
-   * Shared by `nodesByDocumentIds` and the BFS in `connections`, so the two
-   * can never drift into different fetch strategies (the BFS used to resolve
-   * one node per edge).
+   * Shared by `nodesByDocumentIds`, `triangles`, `bridges`, `relatedByTopic`
+   * and the BFS in `connections`, so callers never drift into N+1 loops.
+   * Chunked at 1,000 ids to stay well below bind-parameter limits.
    */
+  const QUERY_CHUNK = 1000;
   const fetchNodes = async (
     documentIds: string[],
   ): Promise<Map<string, GraphNodeResult>> => {
-    if (documentIds.length === 0) return new Map();
-    const rows = await db
-      .selectFrom("graph_nodes")
-      .where("document_id", "in", documentIds)
-      .selectAll()
-      .execute();
-    return new Map(rows.map((row) => [row.document_id, rowToNode(row)]));
+    const unique = [...new Set(documentIds)];
+    if (unique.length === 0) return new Map();
+    const out = new Map<string, GraphNodeResult>();
+    for (let i = 0; i < unique.length; i += QUERY_CHUNK) {
+      const chunk = unique.slice(i, i + QUERY_CHUNK);
+      const rows = await db
+        .selectFrom("graph_nodes")
+        .where("document_id", "in", chunk)
+        .selectAll()
+        .execute();
+      for (const row of rows) out.set(row.document_id, rowToNode(row));
+    }
+    return out;
   };
 
   return {
-    async allNodes(): Promise<GraphNodeResult[]> {
+    async allNodes(
+      opts: { includeContent?: boolean } = {},
+    ): Promise<GraphNodeResult[]> {
+      if (opts.includeContent === false) {
+        const rows = await db
+          .selectFrom("graph_nodes")
+          .select([
+            "id",
+            "document_id",
+            "title",
+            "description",
+            "note_type",
+            "status",
+            "author",
+            "source_origin",
+            "created_at",
+            "added_at",
+            "updated_at",
+            "document_type",
+          ])
+          .execute();
+        return rows.map((row) => rowToNode({ ...row, content: null }));
+      }
       const rows = await db.selectFrom("graph_nodes").selectAll().execute();
       return rows.map(rowToNode);
     },
@@ -405,50 +434,51 @@ export function createGraphQuery(db: GraphReadDb) {
     },
 
     async stats(): Promise<GraphStatsResult> {
-      const nodeCountResult = await db
-        .selectFrom("graph_nodes")
-        .select(sql<number>`count(*)`.as("cnt"))
-        .executeTakeFirstOrThrow();
-      // Knowledge edges only — this number is what `density()` divides and
-      // what the health report presents as the vault's link count.
-      const edgeCountResult = await db
-        .selectFrom("graph_edges")
-        .where(isKnowledgeEdge)
-        .select([
-          sql<number>`count(*)`.as("cnt"),
-          // A reason is the only metadata key that counts as articulation;
-          // the JSON test mirrors `parseEdgeMetadata` closely enough for a
-          // count (a blank reason is normalized away before it is stored).
-          sql<number>`count(*) filter (where metadata is not null and metadata like '%"reason":%')`.as(
-            "articulated",
-          ),
-        ])
-        .executeTakeFirstOrThrow();
-
-      // Orphans: knowledge nodes no knowledge edge points at.
-      const orphanResult = await db
-        .selectFrom("graph_nodes")
-        .select(sql<number>`count(*)`.as("cnt"))
-        .where(isKnowledgeNode)
-        .where(hasNoIncomingKnowledgeEdge)
-        .executeTakeFirstOrThrow();
-
-      // Per-kind counts in one pass. Legacy null rows count as notes, the
-      // same way the migration backfills them.
-      const byKind = await db
-        .selectFrom("graph_nodes")
-        .select([
-          sql<string>`coalesce(document_type, 'bai/knowledge-note')`.as("kind"),
-          sql<number>`count(*)`.as("cnt"),
-          sql<number>`count(*) filter (where status = 'OPEN')`.as("open_cnt"),
-        ])
-        .groupBy(sql`coalesce(document_type, 'bai/knowledge-note')`)
-        .execute();
+      // Run the three independent aggregates concurrently; total nodeCount is
+      // the sum of byKind so we don't scan graph_nodes twice.
+      const [edgeCountResult, orphanResult, byKind] = await Promise.all([
+        // Knowledge edges only — this number is what `density()` divides and
+        // what the health report presents as the vault's link count.
+        db
+          .selectFrom("graph_edges")
+          .where(isKnowledgeEdge)
+          .select([
+            sql<number>`count(*)`.as("cnt"),
+            // A reason is the only metadata key that counts as articulation;
+            // the JSON test mirrors `parseEdgeMetadata` closely enough for a
+            // count (a blank reason is normalized away before it is stored).
+            sql<number>`count(*) filter (where metadata is not null and metadata like '%"reason":%')`.as(
+              "articulated",
+            ),
+          ])
+          .executeTakeFirstOrThrow(),
+        // Orphans: knowledge nodes no knowledge edge points at.
+        db
+          .selectFrom("graph_nodes")
+          .select(sql<number>`count(*)`.as("cnt"))
+          .where(isKnowledgeNode)
+          .where(hasNoIncomingKnowledgeEdge)
+          .executeTakeFirstOrThrow(),
+        // Per-kind counts in one pass. Legacy null rows count as notes, the
+        // same way the migration backfills them.
+        db
+          .selectFrom("graph_nodes")
+          .select([
+            sql<string>`coalesce(document_type, 'bai/knowledge-note')`.as(
+              "kind",
+            ),
+            sql<number>`count(*)`.as("cnt"),
+            sql<number>`count(*) filter (where status = 'OPEN')`.as("open_cnt"),
+          ])
+          .groupBy(sql`coalesce(document_type, 'bai/knowledge-note')`)
+          .execute(),
+      ]);
       const count = (kind: string) =>
         Number(byKind.find((r) => r.kind === kind)?.cnt ?? 0);
+      const nodeCount = byKind.reduce((sum, r) => sum + Number(r.cnt), 0);
 
       return {
-        nodeCount: Number(nodeCountResult.cnt),
+        nodeCount,
         edgeCount: Number(edgeCountResult.cnt),
         orphanCount: Number(orphanResult.cnt),
         noteCount: count("bai/knowledge-note"),
@@ -628,6 +658,33 @@ export function createGraphQuery(db: GraphReadDb) {
       return Number(row.cnt);
     },
 
+    /** Batched form of `knowledgeDegree`, for per-request GraphQL field batching. */
+    async knowledgeDegreesForNodes(
+      documentIds: string[],
+      direction: "in" | "out",
+    ): Promise<Map<string, number>> {
+      const unique = [...new Set(documentIds)];
+      const out = new Map<string, number>();
+      if (unique.length === 0) return out;
+      const column =
+        direction === "in" ? "target_document_id" : "source_document_id";
+      for (let i = 0; i < unique.length; i += QUERY_CHUNK) {
+        const chunk = unique.slice(i, i + QUERY_CHUNK);
+        const rows = await db
+          .selectFrom("graph_edges")
+          .where(column, "in", chunk)
+          .where(isKnowledgeEdge)
+          .select([
+            sql<string>`${sql.ref(column)}`.as("doc_id"),
+            sql<number>`count(*)`.as("cnt"),
+          ])
+          .groupBy(column)
+          .execute();
+        for (const r of rows) out.set(r.doc_id, Number(r.cnt));
+      }
+      return out;
+    },
+
     /** The mirror of `backlinks` — a note's own outgoing knowledge links. */
     async forwardLinks(documentId: string): Promise<GraphEdgeResult[]> {
       const rows = await db
@@ -651,15 +708,15 @@ export function createGraphQuery(db: GraphReadDb) {
       // note here; that stayed invisible purely because the drive has no
       // `graph_nodes` row, so `nodeMap.get(drive)` dropped the pair. Filtering
       // makes the intent explicit instead of relying on that accident.
-      const edges = await db
-        .selectFrom("graph_edges")
-        .where(isKnowledgeEdge)
-        .selectAll()
-        .execute();
-      const nodeRows = await db.selectFrom("graph_nodes").selectAll().execute();
-      const nodeMap = new Map(
-        nodeRows.map((n) => [n.document_id, rowToNode(n)]),
-      );
+      const [edges, nodeIdRows] = await Promise.all([
+        db
+          .selectFrom("graph_edges")
+          .where(isKnowledgeEdge)
+          .select(["source_document_id", "target_document_id"])
+          .execute(),
+        db.selectFrom("graph_nodes").select("document_id").execute(),
+      ]);
+      const knownNodeIds = new Set(nodeIdRows.map((n) => n.document_id));
 
       // Build incoming map: target -> [source1, source2, ...]
       const incoming = new Map<string, string[]>();
@@ -671,21 +728,16 @@ export function createGraphQuery(db: GraphReadDb) {
         edgeSet.add(`${e.source_document_id}->${e.target_document_id}`);
       }
 
-      const results: Array<{
-        a: GraphNodeResult;
-        b: GraphNodeResult;
-        sharedTarget: GraphNodeResult;
-      }> = [];
+      const triples: Array<{ aId: string; bId: string; targetId: string }> = [];
+      const neededIds = new Set<string>();
 
       for (const [targetId, sources] of incoming) {
-        if (sources.length < 2) continue;
-        const target = nodeMap.get(targetId);
-        if (!target) continue;
+        if (sources.length < 2 || !knownNodeIds.has(targetId)) continue;
 
-        for (let i = 0; i < sources.length && results.length < limit; i++) {
+        for (let i = 0; i < sources.length && triples.length < limit; i++) {
           for (
             let j = i + 1;
-            j < sources.length && results.length < limit;
+            j < sources.length && triples.length < limit;
             j++
           ) {
             const aId = sources[i];
@@ -693,18 +745,32 @@ export function createGraphQuery(db: GraphReadDb) {
             // Check if A->B or B->A exists
             if (
               !edgeSet.has(`${aId}->${bId}`) &&
-              !edgeSet.has(`${bId}->${aId}`)
+              !edgeSet.has(`${bId}->${aId}`) &&
+              knownNodeIds.has(aId) &&
+              knownNodeIds.has(bId)
             ) {
-              const a = nodeMap.get(aId);
-              const b = nodeMap.get(bId);
-              if (a && b) {
-                results.push({ a, b, sharedTarget: target });
-              }
+              triples.push({ aId, bId, targetId });
+              neededIds.add(aId);
+              neededIds.add(bId);
+              neededIds.add(targetId);
             }
           }
         }
       }
 
+      if (triples.length === 0) return [];
+      const nodeMap = await fetchNodes([...neededIds]);
+      const results: Array<{
+        a: GraphNodeResult;
+        b: GraphNodeResult;
+        sharedTarget: GraphNodeResult;
+      }> = [];
+      for (const { aId, bId, targetId } of triples) {
+        const a = nodeMap.get(aId);
+        const b = nodeMap.get(bId);
+        const sharedTarget = nodeMap.get(targetId);
+        if (a && b && sharedTarget) results.push({ a, b, sharedTarget });
+      }
       return results;
     },
 
@@ -737,12 +803,8 @@ export function createGraphQuery(db: GraphReadDb) {
       const edges = await db
         .selectFrom("graph_edges")
         .where(isKnowledgeEdge)
-        .selectAll()
+        .select(["source_document_id", "target_document_id"])
         .execute();
-      const nodeRows = await db.selectFrom("graph_nodes").selectAll().execute();
-      const nodeMap = new Map(
-        nodeRows.map((n) => [n.document_id, rowToNode(n)]),
-      );
 
       // Undirected adjacency. A Set also collapses parallel edges, which lets
       // the "skip the edge back to my parent" rule below be a single check.
@@ -836,6 +898,8 @@ export function createGraphQuery(db: GraphReadDb) {
         if (rootChildren > 1) articulation.add(root);
       }
 
+      if (articulation.size === 0) return [];
+      const nodeMap = await fetchNodes([...articulation]);
       const bridgeNodes: GraphNodeResult[] = [];
       // Emit in `allNodes` order so the result is stable across calls.
       for (const nodeId of allNodes) {
@@ -919,6 +983,29 @@ export function createGraphQuery(db: GraphReadDb) {
       return rows.map((r) => r.name);
     },
 
+    /** Batched form of `topicsForNode`, for per-request GraphQL field batching. */
+    async topicsForNodes(
+      documentIds: string[],
+    ): Promise<Map<string, string[]>> {
+      const unique = [...new Set(documentIds)];
+      const out = new Map<string, string[]>();
+      if (unique.length === 0) return out;
+      for (let i = 0; i < unique.length; i += QUERY_CHUNK) {
+        const chunk = unique.slice(i, i + QUERY_CHUNK);
+        const rows = await db
+          .selectFrom("graph_topics")
+          .where("document_id", "in", chunk)
+          .select(["document_id", "name"])
+          .execute();
+        for (const r of rows) {
+          const list = out.get(r.document_id);
+          if (list) list.push(r.name);
+          else out.set(r.document_id, [r.name]);
+        }
+      }
+      return out;
+    },
+
     async nodesByTopic(
       topic: string,
       opts: DiscoveryOptions = {},
@@ -960,12 +1047,29 @@ export function createGraphQuery(db: GraphReadDb) {
 
       const topicNames = sourceTopics.map((t) => t.name);
 
-      // Find other documents sharing those topics
+      // Find other documents sharing those topics, filtering out archived
+      // (and missing) nodes before slicing so we fetch only the winning rows.
       const rows = await db
         .selectFrom("graph_topics")
-        .where("document_id", "!=", documentId)
-        .where("name", "in", topicNames)
-        .select(["document_id", "name"])
+        .innerJoin(
+          "graph_nodes",
+          "graph_nodes.document_id",
+          "graph_topics.document_id",
+        )
+        .where("graph_topics.document_id", "!=", documentId)
+        .where("graph_topics.name", "in", topicNames)
+        .$if(!opts.includeArchived, (qb) =>
+          qb.where((eb) =>
+            eb.or([
+              eb("graph_nodes.status", "is", null),
+              eb("graph_nodes.status", "!=", "ARCHIVED"),
+            ]),
+          ),
+        )
+        .select([
+          "graph_topics.document_id as document_id",
+          "graph_topics.name as name",
+        ])
         .execute();
 
       // Group by document_id
@@ -981,17 +1085,14 @@ export function createGraphQuery(db: GraphReadDb) {
         .sort((a, b) => b[1].length - a[1].length)
         .slice(0, limit);
 
+      if (sorted.length === 0) return [];
+      const nodeMap = await fetchNodes(sorted.map(([docId]) => docId));
       const results: RelatedByTopicResult[] = [];
       for (const [docId, shared] of sorted) {
-        const node = await db
-          .selectFrom("graph_nodes")
-          .where("document_id", "=", docId)
-          .$if(!opts.includeArchived, (qb) => qb.where(isCurrent))
-          .selectAll()
-          .executeTakeFirst();
+        const node = nodeMap.get(docId);
         if (node) {
           results.push({
-            node: rowToNode(node),
+            node,
             sharedTopics: shared,
             sharedTopicCount: shared.length,
           });

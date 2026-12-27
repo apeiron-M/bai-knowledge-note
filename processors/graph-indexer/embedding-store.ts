@@ -140,6 +140,9 @@ type MatrixCache = {
 // One cache per db handle. WeakMap so a dropped namespace handle frees its
 // matrix; the self-invalidation probe below handles content changes.
 const caches = new WeakMap<object, MatrixCache>();
+// Coalesce concurrent matrix rebuilds per db handle so simultaneous searches
+// on a cold or invalidated cache only query and JSON.parse the table once.
+const inflightLoads = new WeakMap<object, Promise<MatrixCache | null>>();
 
 async function loadMatrix(db: EmbeddingReadDb): Promise<MatrixCache | null> {
   const probe = await db
@@ -163,39 +166,49 @@ async function loadMatrix(db: EmbeddingReadDb): Promise<MatrixCache | null> {
     return cached;
   }
 
-  const rows = await db
-    .selectFrom("note_embeddings")
-    .select(["document_id", "embedding", "dims"])
-    .where("model", "=", ACTIVE_MODEL)
-    .execute();
-  if (rows.length === 0) return null;
+  const existing = inflightLoads.get(db);
+  if (existing) return existing;
 
-  const dims = rows[0].dims;
-  const ids: string[] = [];
-  const matrix = new Float32Array(rows.length * dims);
-  let n = 0;
-  for (const row of rows) {
-    if (row.dims !== dims) continue; // mixed dims mid-migration — skip
-    let vec: number[];
-    try {
-      vec = JSON.parse(row.embedding) as number[];
-    } catch {
-      continue;
+  const pending = (async (): Promise<MatrixCache | null> => {
+    const rows = await db
+      .selectFrom("note_embeddings")
+      .select(["document_id", "embedding", "dims"])
+      .where("model", "=", ACTIVE_MODEL)
+      .execute();
+    if (rows.length === 0) return null;
+
+    const dims = rows[0].dims;
+    const ids: string[] = [];
+    const matrix = new Float32Array(rows.length * dims);
+    let n = 0;
+    for (const row of rows) {
+      if (row.dims !== dims) continue; // mixed dims mid-migration — skip
+      let vec: number[];
+      try {
+        vec = JSON.parse(row.embedding) as number[];
+      } catch {
+        continue;
+      }
+      matrix.set(vec, n * dims);
+      ids.push(row.document_id);
+      n++;
     }
-    matrix.set(vec, n * dims);
-    ids.push(row.document_id);
-    n++;
-  }
 
-  const cache: MatrixCache = {
-    ids,
-    matrix: matrix.subarray(0, n * dims),
-    dims,
-    rowCount,
-    maxUpdatedAt,
-  };
-  caches.set(db, cache);
-  return cache;
+    const cache: MatrixCache = {
+      ids,
+      matrix: matrix.subarray(0, n * dims),
+      dims,
+      rowCount,
+      maxUpdatedAt,
+    };
+    caches.set(db, cache);
+    return cache;
+  })().finally(() => {
+    inflightLoads.delete(db);
+  });
+
+  inflightLoads.set(db, pending);
+  return pending;
 }
 
 /**
