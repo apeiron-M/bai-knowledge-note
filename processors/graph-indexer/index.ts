@@ -540,8 +540,8 @@ export class GraphIndexerProcessor extends RelationalDbProcessor<DB> {
 
     if (this.source) {
       for (const [documentId, isHere] of placed) {
-        // One that was made elsewhere brings no operation of its own.
-        if (isHere && !runs.has(documentId)) stateless.add(documentId);
+        // One that was made elsewhere brings none of its earlier operations and links.
+        if (isHere && runs.get(documentId)?.document?.[0] !== 0) stateless.add(documentId);
         if (isHere) continue;
         await this.flushOperationRows(pendingOpRows);
         await this.deleteNode(documentId);
@@ -1109,10 +1109,18 @@ export class GraphIndexerProcessor extends RelationalDbProcessor<DB> {
       const head = await headOf(this.relationalDb, this._driveId);
       const missed = await this.source.operations(this._driveId, "document", head?.document_head ?? 0);
       const rows: PendingOperationRow[] = [];
+      const placed = new Map<string, boolean>();
       for (const operation of missed) {
-        if (!RELATIONSHIP_ACTIONS.has(operation.action.type)) continue;
+        const { type, input } = operation.action;
+        if (!RELATIONSHIP_ACTIONS.has(type)) continue;
         await this.enqueueLinkActivity(rows, entryOf(operation, this._driveId, DRIVE_DOCUMENT_TYPE, "document"));
+        const { targetId, relationshipType } = input as Partial<Record<string, string>>;
+        if (targetId && relationshipType === CONTAINMENT_RELATIONSHIP_TYPE && type !== "UPDATE_RELATIONSHIP") {
+          placed.set(targetId, type === "ADD_RELATIONSHIP");
+        }
       }
+      // Taken out of the drive but not deleted: it lies nowhere now, so only this history tells.
+      for (const [documentId, isHere] of placed) if (!isHere) await this.deleteNode(documentId);
       if ((await this.flushOperationRows(rows)).size > 0) throw new Error("its history could not be written");
       await setHead(this.relationalDb, {
         document_id: this._driveId,

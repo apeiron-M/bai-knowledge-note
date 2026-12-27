@@ -180,7 +180,15 @@ export async function catchUp(
   for (let i = 0; i < ids.length && active(); i += HEADERS) {
     const batch = ids.slice(i, i + HEADERS);
     await attempt(batch[0], async () => {
-      for (const header of await source.headers(batch)) {
+      const headers = await source.headers(batch);
+      // Deleted, with the drive's edge to it left behind: reading it again removes its rows.
+      const there = new Set(headers.map(({ id }) => id));
+      for (const id of batch) {
+        if (there.has(id) || !(rows.nodes.has(id) || rows.sources.has(id))) continue;
+        result.gone += 1;
+        await attempt(id, () => target.bringUpToDate(id));
+      }
+      for (const header of headers) {
         if (!active()) return;
         if (
           header.documentType !== SOURCE_DOCUMENT_TYPE &&

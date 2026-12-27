@@ -366,6 +366,47 @@ describe("whose documents", () => {
   });
 });
 
+describe("a document that left while nobody listened", () => {
+  const titles = async () =>
+    (await shown(db)).nodes.map((node) => node.title);
+
+  it("is gone though the drive's edge to it was left behind", async () => {
+    await indexer(db).onOperations(vault());
+    reactor.documents.delete("b");
+    await indexer(db).recovery!.run();
+    expect(await titles()).toEqual(["A"]);
+  });
+
+  it("is gone though it was only taken out of the drive, not deleted", async () => {
+    await indexer(db).onOperations(vault());
+    reactor.unlink(VAULT, "b", "child");
+    await indexer(db).recovery!.run();
+    expect(await titles()).toEqual(["A"]);
+  });
+});
+
+describe("a note made in another drive", () => {
+  it("brings its history and links, though it is changed in the delivery that moves it", async () => {
+    const processor = indexer(db);
+    await processor.onOperations(vault());
+    reactor.drive(OTHER);
+    reactor.create(OTHER, "moved");
+    reactor.change("moved", { title: "Moved" });
+    reactor.link("moved", "a", "BUILDS_ON");
+    await processor.onOperations([
+      reactor.unlink(OTHER, "moved", "child"),
+      reactor.link(VAULT, "moved", "child"),
+      reactor.change("moved", { title: "Moved here" }),
+    ]);
+    const { nodes, edges, operations } = await shown(db);
+    expect(nodes.map((node) => node.title)).toEqual(["A", "B", "Moved here"]);
+    expect(edges.map((edge) => edge.source_document_id)).toContain("moved");
+    expect(
+      operations.filter((row) => row.document_id === "moved"),
+    ).toHaveLength(4);
+  });
+});
+
 describe("vectors", () => {
   const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
 
