@@ -35,15 +35,19 @@ export function buildStructureRouteDeps(
       if (!embedding) return [];
       const results = await searchSimilar(db, embedding, limit * 2 + 1);
       const query = getQuery(subgraph, driveId);
+      const candidates = results.filter((r) => r.documentId !== documentId);
+      const nodes = await query.nodesByDocumentIds(
+        candidates.map((r) => r.documentId),
+      );
       const out: { node: unknown; similarity: number }[] = [];
-      for (const result of results) {
-        if (result.documentId === documentId) continue;
-        const node = await query.nodeByDocumentId(result.documentId);
+      for (const result of candidates) {
+        const node = nodes.get(result.documentId);
         if (node && isCurrentNode(node)) {
           out.push({ node, similarity: result.similarity });
+          if (out.length >= limit) break;
         }
       }
-      return out.slice(0, limit);
+      return out;
     },
     reindex: (driveId: string) => reindexDrive(subgraph, driveId),
     accessMap: (driveId: string) => readAccessMap(subgraph, driveId),

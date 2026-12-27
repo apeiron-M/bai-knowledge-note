@@ -170,7 +170,129 @@ const NEIGHBOUR_POOL = 25;
 /** What a caller gets from `related` without asking for a size. */
 const DEFAULT_RELATED_PER_HIT = 5;
 
-export const getResolvers = (subgraph: BaseSubgraph): Record<string, unknown> => {
+/**
+ * Per-request microtask batcher for `KnowledgeGraphNode` field resolvers
+ * (`topics`, `inDegree`, `outDegree`).
+ *
+ * `knowledgeGraphNodes` returns every node in a vault (1,500+ rows) and
+ * `useGraphMetadata` selects `topics` on every one of them. Resolving each
+ * node's topics or degree individually turned one list query into N+1 SQL
+ * queries. Coalescing keys that arrive in the same microtask collapses N
+ * queries into 1 `IN (...)` query, strictly scoped to the GraphQL `ctx`
+ * WeakMap so nothing can leak across requests or identities. It keeps no
+ * answers: a socket's `ctx` lives as long as the socket.
+ */
+type BatchLoader<V> = (id: string) => Promise<V>;
+const fieldLoadersByCtx = new WeakMap<
+  object,
+  Map<string, BatchLoader<unknown>>
+>();
+
+function createBatchLoader<V>(
+  batchFn: (ids: string[]) => Promise<Map<string, V>>,
+  fallback: V,
+): BatchLoader<V> {
+  let pending: Array<{
+    id: string;
+    resolve: (v: V) => void;
+    reject: (err: unknown) => void;
+  }> = [];
+  let scheduled = false;
+
+  const flush = () => {
+    scheduled = false;
+    const batch = pending;
+    pending = [];
+    const ids = [...new Set(batch.map((item) => item.id))];
+    void batchFn(ids).then(
+      (results) => {
+        for (const item of batch) {
+          item.resolve(results.get(item.id) ?? fallback);
+        }
+      },
+      (err: unknown) => {
+        for (const item of batch) item.reject(err);
+      },
+    );
+  };
+
+  return (id: string) => {
+    return new Promise<V>((resolve, reject) => {
+      pending.push({ id, resolve, reject });
+      if (!scheduled) {
+        scheduled = true;
+        queueMicrotask(flush);
+      }
+    });
+  };
+}
+
+function getFieldLoader<V>(
+  ctx: unknown,
+  key: string,
+  create: () => BatchLoader<V>,
+): BatchLoader<V> | null {
+  if (typeof ctx !== "object" || ctx === null) return null;
+  let perCtx = fieldLoadersByCtx.get(ctx);
+  if (!perCtx) {
+    perCtx = new Map();
+    fieldLoadersByCtx.set(ctx, perCtx);
+  }
+  let loader = perCtx.get(key) as BatchLoader<V> | undefined;
+  if (!loader) {
+    loader = create();
+    perCtx.set(key, loader);
+  }
+  return loader;
+}
+
+/**
+ * Whether a GraphQL selection set asks for `fieldName` (including via inline
+ * or named fragments). Defaults to `true` when `info` is absent or lacks
+ * `fieldNodes` (e.g. direct unit tests), so callers never lose data by mistake.
+ */
+function selectsField(info: unknown, fieldName: string): boolean {
+  const gqlInfo = info as
+    | {
+        fieldNodes?: ReadonlyArray<{ selectionSet?: SelectionSetLike }>;
+        fragments?: Record<string, { selectionSet?: SelectionSetLike }>;
+      }
+    | undefined;
+  const fieldNodes = gqlInfo?.fieldNodes ?? [];
+  if (fieldNodes.length === 0) return true;
+  const fragments = gqlInfo?.fragments ?? {};
+  const visitedFragments = new Set<string>();
+
+  const hasInSet = (set: SelectionSetLike | undefined): boolean => {
+    if (!set?.selections) return false;
+    for (const sel of set.selections) {
+      if (sel.kind === "Field" && sel.name?.value === fieldName) return true;
+      if (sel.kind === "InlineFragment" && hasInSet(sel.selectionSet))
+        return true;
+      if (sel.kind === "FragmentSpread" && sel.name?.value) {
+        const fragName = sel.name.value;
+        if (visitedFragments.has(fragName)) continue;
+        visitedFragments.add(fragName);
+        if (hasInSet(fragments[fragName]?.selectionSet)) return true;
+      }
+    }
+    return false;
+  };
+
+  return fieldNodes.some((node) => hasInSet(node.selectionSet));
+}
+
+type SelectionSetLike = {
+  selections?: ReadonlyArray<{
+    kind?: string;
+    name?: { value?: string };
+    selectionSet?: SelectionSetLike;
+  }>;
+};
+
+export const getResolvers = (
+  subgraph: BaseSubgraph,
+): Record<string, unknown> => {
   return {
     SemanticResult: {
       /**
@@ -214,29 +336,66 @@ export const getResolvers = (subgraph: BaseSubgraph): Record<string, unknown> =>
     },
 
     KnowledgeGraphNode: {
-      topics: async (parent: {
-        documentId: string;
-        topics?: string[];
-        _driveId?: string;
-      }) => {
+      topics: async (
+        parent: {
+          documentId: string;
+          topics?: string[];
+          _driveId?: string;
+        },
+        _args: unknown,
+        ctx: unknown,
+      ) => {
         if (parent.topics) return parent.topics;
-        if (parent._driveId) {
-          const query = getQuery(subgraph, parent._driveId);
-          return query.topicsForNode(parent.documentId);
+        if (!parent._driveId) return [];
+        const query = getQuery(subgraph, parent._driveId);
+        if (typeof query.topicsForNodes === "function") {
+          const loader = getFieldLoader(ctx, `topics:${parent._driveId}`, () =>
+            createBatchLoader((ids) => query.topicsForNodes(ids), []),
+          );
+          if (loader) return loader(parent.documentId);
         }
-        return [];
+        return query.topicsForNode(parent.documentId);
       },
-      // Degree fields are resolved per node on demand (one query each) so
-      // the common list queries stay one round-trip; select them only when
-      // you need them, as with `topics`.
-      inDegree: async (parent: { documentId: string; _driveId?: string }) => {
+      inDegree: async (
+        parent: { documentId: string; _driveId?: string },
+        _args: unknown,
+        ctx: unknown,
+      ) => {
         if (!parent._driveId) return 0;
         const query = getQuery(subgraph, parent._driveId);
+        if (typeof query.knowledgeDegreesForNodes === "function") {
+          const loader = getFieldLoader(
+            ctx,
+            `inDegree:${parent._driveId}`,
+            () =>
+              createBatchLoader(
+                (ids) => query.knowledgeDegreesForNodes(ids, "in"),
+                0,
+              ),
+          );
+          if (loader) return loader(parent.documentId);
+        }
         return query.knowledgeDegree(parent.documentId, "in");
       },
-      outDegree: async (parent: { documentId: string; _driveId?: string }) => {
+      outDegree: async (
+        parent: { documentId: string; _driveId?: string },
+        _args: unknown,
+        ctx: unknown,
+      ) => {
         if (!parent._driveId) return 0;
         const query = getQuery(subgraph, parent._driveId);
+        if (typeof query.knowledgeDegreesForNodes === "function") {
+          const loader = getFieldLoader(
+            ctx,
+            `outDegree:${parent._driveId}`,
+            () =>
+              createBatchLoader(
+                (ids) => query.knowledgeDegreesForNodes(ids, "out"),
+                0,
+              ),
+          );
+          if (loader) return loader(parent.documentId);
+        }
         return query.knowledgeDegree(parent.documentId, "out");
       },
     },
@@ -281,9 +440,15 @@ export const getResolvers = (subgraph: BaseSubgraph): Record<string, unknown> =>
       knowledgeGraphChanges: (_: unknown, args: ChangeArgs & { driveId: string }) =>
         loadDriveChangesForGraphQL(subgraph, args.driveId, args),
 
-      knowledgeGraphNodes: async (_: unknown, args: { driveId: string }) => {
+      knowledgeGraphNodes: async (
+        _: unknown,
+        args: { driveId: string },
+        _ctx: unknown,
+        info: unknown,
+      ) => {
         const query = getQuery(subgraph, args.driveId);
-        const nodes = await query.allNodes();
+        const includeContent = selectsField(info, "content");
+        const nodes = await query.allNodes({ includeContent });
         return nodes.map((n) => ({ ...n, _driveId: args.driveId }));
       },
 

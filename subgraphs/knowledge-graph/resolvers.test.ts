@@ -12,10 +12,26 @@ const edgesTouching = vi.fn();
 const changeMaps = vi.fn();
 const changeMapNotes = vi.fn();
 const changeSources = vi.fn();
+const allNodes = vi.fn();
+const topicsForNode = vi.fn();
+const topicsForNodes = vi.fn();
+const knowledgeDegree = vi.fn();
+const knowledgeDegreesForNodes = vi.fn();
 const searchVault = vi.fn();
 vi.mock("./helpers/db.js", async (importOriginal) => ({
   ...(await importOriginal<typeof DbModule>()),
-  getQuery: () => ({ changes, edgesTouching, changeMaps, changeMapNotes, changeSources }),
+  getQuery: () => ({
+    changes,
+    edgesTouching,
+    changeMaps,
+    changeMapNotes,
+    changeSources,
+    allNodes,
+    topicsForNode,
+    topicsForNodes,
+    knowledgeDegree,
+    knowledgeDegreesForNodes,
+  }),
   resolveCanonicalDriveId: (_: unknown, id: string) => Promise.resolve(id),
 }));
 const backfillDriveSourceHistory = vi.fn();
@@ -495,5 +511,133 @@ describe("Mutation.knowledgeGraphBackfillSourceHistory", () => {
     expect(backfillDriveSourceHistory).toHaveBeenLastCalledWith(s, "d", { all: false });
     await resolve(s)({}, { driveId: "d", all: true }, { user: { address: "0xm" } });
     expect(backfillDriveSourceHistory).toHaveBeenLastCalledWith(s, "d", { all: true });
+  });
+});
+
+describe("KnowledgeGraphNode field batching & content projection", () => {
+  type FieldResolver = (
+    parent: Record<string, unknown>,
+    args: Record<string, unknown>,
+    ctx: unknown,
+    info?: unknown,
+  ) => Promise<unknown>;
+
+  beforeEach(() => {
+    allNodes.mockReset().mockResolvedValue([]);
+    topicsForNode.mockReset().mockResolvedValue([]);
+    topicsForNodes.mockReset().mockResolvedValue(new Map());
+    knowledgeDegree.mockReset().mockResolvedValue(0);
+    knowledgeDegreesForNodes.mockReset().mockResolvedValue(new Map());
+  });
+
+  it("batches topics, inDegree and outDegree into one query per request across N nodes", async () => {
+    topicsForNodes.mockResolvedValue(
+      new Map([
+        ["n1", ["t1", "t2"]],
+        ["n3", ["t3"]],
+      ]),
+    );
+    knowledgeDegreesForNodes.mockImplementation(
+      async (_ids: string[], dir: "in" | "out") =>
+        dir === "in"
+          ? new Map([
+              ["n1", 2],
+              ["n2", 5],
+            ])
+          : new Map([["n3", 4]]),
+    );
+
+    const { subgraph: s } = subgraph();
+    const nodeResolvers = (
+      getResolvers(s) as { KnowledgeGraphNode: Record<string, FieldResolver> }
+    ).KnowledgeGraphNode;
+    const ctx = {};
+    const parents = ["n1", "n2", "n3", "n4", "n5"].map((documentId) => ({
+      documentId,
+      _driveId: "drive-1",
+    }));
+
+    const [topics, ins, outs] = await Promise.all([
+      Promise.all(parents.map((p) => nodeResolvers.topics(p, {}, ctx))),
+      Promise.all(parents.map((p) => nodeResolvers.inDegree(p, {}, ctx))),
+      Promise.all(parents.map((p) => nodeResolvers.outDegree(p, {}, ctx))),
+    ]);
+
+    expect(topics).toEqual([["t1", "t2"], [], ["t3"], [], []]);
+    expect(ins).toEqual([2, 5, 0, 0, 0]);
+    expect(outs).toEqual([0, 0, 4, 0, 0]);
+    expect(topicsForNodes).toHaveBeenCalledTimes(1);
+    expect(topicsForNode).not.toHaveBeenCalled();
+    expect(knowledgeDegreesForNodes).toHaveBeenCalledTimes(2);
+    expect(knowledgeDegree).not.toHaveBeenCalled();
+  });
+
+  it("does not share batched field results across separate requests", async () => {
+    topicsForNodes
+      .mockResolvedValueOnce(new Map([["n1", ["v1"]]]))
+      .mockResolvedValueOnce(new Map([["n1", ["v2"]]]));
+    const { subgraph: s } = subgraph();
+    const nodeResolvers = (
+      getResolvers(s) as { KnowledgeGraphNode: Record<string, FieldResolver> }
+    ).KnowledgeGraphNode;
+
+    const first = await nodeResolvers.topics(
+      { documentId: "n1", _driveId: "drive-1" },
+      {},
+      {},
+    );
+    const second = await nodeResolvers.topics(
+      { documentId: "n1", _driveId: "drive-1" },
+      {},
+      {},
+    );
+    expect(first).toEqual(["v1"]);
+    expect(second).toEqual(["v2"]);
+    expect(topicsForNodes).toHaveBeenCalledTimes(2);
+  });
+
+  it("omits graph_nodes.content when the GraphQL query does not select it", async () => {
+    const { subgraph: s } = subgraph();
+    const queryResolvers = (
+      getResolvers(s) as { Query: Record<string, FieldResolver> }
+    ).Query;
+
+    await queryResolvers.knowledgeGraphNodes(
+      {},
+      { driveId: "drive-1" },
+      {},
+      {
+        fieldNodes: [
+          {
+            selectionSet: {
+              selections: [
+                { kind: "Field", name: { value: "documentId" } },
+                { kind: "Field", name: { value: "title" } },
+              ],
+            },
+          },
+        ],
+      },
+    );
+    expect(allNodes).toHaveBeenLastCalledWith({ includeContent: false });
+
+    await queryResolvers.knowledgeGraphNodes(
+      {},
+      { driveId: "drive-1" },
+      {},
+      {
+        fieldNodes: [
+          {
+            selectionSet: {
+              selections: [
+                { kind: "Field", name: { value: "documentId" } },
+                { kind: "Field", name: { value: "content" } },
+              ],
+            },
+          },
+        ],
+      },
+    );
+    expect(allNodes).toHaveBeenLastCalledWith({ includeContent: true });
   });
 });

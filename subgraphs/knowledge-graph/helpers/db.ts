@@ -52,12 +52,16 @@ export function readerOf(subgraph: GraphSubgraph): IReactorReadClient {
  * collected together.
  */
 const dbHandles = new WeakMap<object, Map<string, NamespacedReadDb>>();
+const migratedNamespaces = new WeakMap<object, Set<string>>();
 
 /** Test seam: drop every memoized query builder. */
 export function clearDbHandleCache(): void {
   // WeakMap has no clear(); dropping the per-db maps is enough because the
   // only reachable entries are keyed by live relational db objects.
-  cachedRelationalDbs.forEach((db) => dbHandles.delete(db));
+  cachedRelationalDbs.forEach((db) => {
+    dbHandles.delete(db);
+    migratedNamespaces.delete(db);
+  });
   cachedRelationalDbs.clear();
 }
 const cachedRelationalDbs = new Set<object>();
@@ -115,11 +119,21 @@ export async function getWritableDb(
   subgraph: GraphSubgraph,
   driveId: string,
 ): Promise<Kysely<DB>> {
+  const relationalDb = subgraph.relationalDb;
   const namespace = GraphIndexerProcessor.getNamespace(driveId);
-  const db = (await subgraph.relationalDb.createNamespace(
+  const db = (await relationalDb.createNamespace(
     namespace,
   )) as unknown as Kysely<DB>;
-  await up(db as unknown as Parameters<typeof up>[0]);
+  let migrated = migratedNamespaces.get(relationalDb);
+  if (!migrated) {
+    migrated = new Set();
+    migratedNamespaces.set(relationalDb, migrated);
+    cachedRelationalDbs.add(relationalDb);
+  }
+  if (!migrated.has(namespace)) {
+    await up(db as unknown as Parameters<typeof up>[0]);
+    migrated.add(namespace);
+  }
   return db;
 }
 
@@ -160,40 +174,69 @@ export function getQuery(subgraph: GraphSubgraph, driveId: string) {
  * life of the process would be worse than the round trip. Failures are never
  * cached, so a transient error cannot poison the entry.
  */
-const driveIdCache = new Map<string, { canonical: string; expiresAt: number }>();
+const driveIdCache = new Map<
+  string,
+  { canonical: string; expiresAt: number }
+>();
+const inflightDriveIds = new Map<string, Promise<string>>();
 const DRIVE_ID_TTL_MS = 60_000;
 const DRIVE_ID_CACHE_MAX = 256;
+const CANONICAL_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Test seam: drop every memoized drive id. */
 export function clearDriveIdCache(): void {
   driveIdCache.clear();
+  inflightDriveIds.clear();
 }
 
 export async function resolveCanonicalDriveId(
   subgraph: GraphSubgraph,
   driveId: string,
 ): Promise<string> {
+  // A canonical UUID already names the processor namespace directly; no need
+  // to load the entire drive document (or re-fetch it every 60s).
+  if (CANONICAL_UUID_RE.test(driveId)) return driveId;
+
   const now = Date.now();
   const hit = driveIdCache.get(driveId);
   if (hit && hit.expiresAt > now) return hit.canonical;
 
-  try {
-    const drive = await readerOf(subgraph).get(driveId);
-    const canonical =
-      (drive as unknown as { header?: { id?: string }; id?: string }).header
-        ?.id ??
-      (drive as unknown as { id?: string }).id ??
-      driveId;
-    // Bounded: this only ever holds the drives a process actually serves.
-    if (driveIdCache.size >= DRIVE_ID_CACHE_MAX) driveIdCache.clear();
-    driveIdCache.set(driveId, {
-      canonical,
-      expiresAt: now + DRIVE_ID_TTL_MS,
-    });
-    return canonical;
-  } catch {
-    // Deliberately uncached: surface the downstream error next time rather
-    // than masking a real misconfiguration for a minute.
-    return driveId;
-  }
+  const inflight = inflightDriveIds.get(driveId);
+  if (inflight) return inflight;
+
+  const pending = (async () => {
+    try {
+      const reader = readerOf(subgraph);
+      let canonical: string;
+      // Prefer the lightweight slug lookup over `get()`, which fetches and
+      // JSON-parses the entire drive document (~300 kB on a 1,500-node vault).
+      if (typeof reader.resolveIdOrSlug === "function") {
+        canonical = (await reader.resolveIdOrSlug(driveId)) || driveId;
+      } else {
+        const drive = await reader.get(driveId);
+        canonical =
+          (drive as unknown as { header?: { id?: string }; id?: string }).header
+            ?.id ??
+          (drive as unknown as { id?: string }).id ??
+          driveId;
+      }
+      // Bounded: this only ever holds the drives a process actually serves.
+      if (driveIdCache.size >= DRIVE_ID_CACHE_MAX) driveIdCache.clear();
+      driveIdCache.set(driveId, {
+        canonical,
+        expiresAt: Date.now() + DRIVE_ID_TTL_MS,
+      });
+      return canonical;
+    } catch {
+      // Deliberately uncached: surface the downstream error next time rather
+      // than masking a real misconfiguration for a minute.
+      return driveId;
+    } finally {
+      inflightDriveIds.delete(driveId);
+    }
+  })();
+
+  inflightDriveIds.set(driveId, pending);
+  return pending;
 }
