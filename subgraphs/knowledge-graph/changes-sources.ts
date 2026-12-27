@@ -10,7 +10,7 @@ import { lintActions } from "../http/lib/lint/index.js";
 import { folderPaths, VAULT_FOLDERS } from "../http/lib/vault-folders.js";
 import { ingestActions, type SourceFields } from "../http/routes/sources.js";
 import type { AssistantAnswer } from "./assistant.js";
-import { enqueue, INTO_QUEUE } from "./changes-queue.js";
+import { enqueue, followQueue, INTO_QUEUE, type Queued } from "./changes-queue.js";
 import {
   addDocument,
   cardLines,
@@ -145,7 +145,7 @@ async function plan(args: Record<string, unknown>, ctx: PlanContext): Promise<Ch
   };
 }
 
-async function run({ fields, folderId, newFolder, queueId, plannedAt }: SourceTodo, ctx: ChangeContext): Promise<AssistantAnswer> {
+async function run({ fields, folderId, newFolder, queueId, plannedAt }: SourceTodo, ctx: ChangeContext): Promise<AssistantAnswer & { follow?: Queued }> {
   const at = new Date(ctx.now).toISOString();
   const nodes = await vaultNodes(ctx);
   if (folderId && !nodes.some((node) => node.id === folderId)) throw new Error("The folder is gone. Nothing was added.");
@@ -163,7 +163,8 @@ async function run({ fields, folderId, newFolder, queueId, plannedAt }: SourceTo
   const documents = [{ id, title: fields.title }];
   const added = `The source “${shorten(fields.title, 100)}” is in the vault`;
   if (!queueId) return { text: `${added}. It is only kept: no notes are made from it until somebody queues it.`, documents };
-  return { text: `${added}${await enqueue(ctx, { sourceId: id, title: fields.title, queueId })}`, documents };
+  const { text, ...more } = await enqueue(ctx, { sourceId: id, title: fields.title, queueId });
+  return { text: `${added}${text}`, documents, ...more };
 }
 
 export const addSource = {
@@ -193,4 +194,5 @@ export const addSource = {
   careful: false,
   plan,
   run: (todo: unknown, ctx: ChangeContext) => run(todo as SourceTodo, ctx),
+  follow: followQueue,
 };

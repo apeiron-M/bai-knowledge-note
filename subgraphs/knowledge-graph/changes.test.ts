@@ -336,6 +336,32 @@ describe("the queue", () => {
     expect(v.state("queue-1").tasks).toHaveLength(2);
   });
 
+  it("tells afterwards how it went on, until it is over or takes long", async () => {
+    const { todo } = await queueSource.plan({ source: "source-1" }, v.ctx());
+    const { follow } = await queueSource.run(kept(todo), v.ctx());
+    const look = (minutes = 1) => queueSource.follow(kept(follow), v.ctx("change-1", { now: NOW + minutes * 60_000 }));
+    expect(await look()).toMatchObject({ state: "WAITING", text: expect.stringContaining("waits in the queue") });
+    const [{ id: taskId }] = v.state("queue-1").tasks as { id: string }[];
+    await work("ASSIGN_TASK", { taskId, assignedTo: "app", updatedAt: ago(0) });
+    expect(await look()).toMatchObject({ state: "WAITING", text: expect.stringContaining("is being turned into notes") });
+    // A queue that takes long is no failure.
+    expect(await look(14)).toMatchObject({ state: "WELL", text: expect.stringContaining("which can take a while") });
+    await work("FAIL_TASK", { taskId, reason: "no AI", updatedAt: ago(0) });
+    expect(await look()).toMatchObject({ state: "STUCK", text: expect.stringMatching(/is in the vault, but .* failed/) });
+    await waits("t-2", "source-1", -1);
+    await work("COMPLETE_TASK", { taskId: "t-2", updatedAt: ago(0) });
+    expect(await look()).toMatchObject({ state: "WELL", text: expect.stringContaining("without a note") });
+  });
+
+  it("doesn't wait for a queue that nothing works through", async () => {
+    await waits("t-1", "elsewhere", 72);
+    const { todo } = await addSource.plan(SOURCE, v.ctx());
+    const { follow } = await addSource.run(kept(todo), v.ctx());
+    expect(await addSource.follow(kept(follow), v.ctx())).toMatchObject({ state: "WELL", text: expect.stringContaining("Nothing has worked through the queue") });
+    const only = await addSource.plan({ ...SOURCE, title: "Kept", process: false }, v.ctx("change-3"));
+    expect(await addSource.run(kept(only.todo), v.ctx("change-3"))).not.toHaveProperty("follow");
+  });
+
   it("refuses what isn't a source, and one that is blocked", async () => {
     await expect(queueSource.plan({ source: "note-1" }, v.ctx())).rejects.toThrow("isn't a source of this vault");
     await waits("t-1", "source-1", 5);
