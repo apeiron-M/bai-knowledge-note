@@ -377,6 +377,20 @@ describe("a document that left while nobody listened", () => {
     expect(await titles()).toEqual(["A"]);
   });
 
+  it("doesn't come back when only its place in the tree was taken away", async () => {
+    const processor = indexer(db);
+    await processor.onOperations(vault());
+    reactor.documents.get(VAULT)!.global = {
+      nodes: [{ id: "a" }, { id: "s" }],
+    };
+    const removed = reactor.change(VAULT, {}, "DELETE_NODE");
+    removed.operation.action.input = { id: "b" };
+    await processor.onOperations([removed]);
+    expect(await titles()).toEqual(["A"]);
+    await indexer(db).recovery!.run();
+    expect(await titles()).toEqual(["A"]);
+  });
+
   it("is gone though it was only taken out of the drive, not deleted", async () => {
     await indexer(db).onOperations(vault());
     reactor.unlink(VAULT, "b", "child");

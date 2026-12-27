@@ -187,6 +187,22 @@ export async function catchUp(
     await attempt(driveId, () => target.bringDriveUpToDate(driveRevision));
   }
 
+  // A document taken out of the tree by itself keeps the drive's edge. The tree
+  // is only asked about what the index doesn't know, so it can take away, not add.
+  let tree: Promise<Set<string> | null> | undefined;
+  const isLeftOut = async (id: string) => {
+    if (rows.heads.has(id) || rows.nodes.has(id) || rows.sources.has(id))
+      return false;
+    tree ??= source.documents([driveId]).then(([document]) => {
+      const nodes = document?.state.global?.nodes;
+      return Array.isArray(nodes)
+        ? new Set((nodes as { id: string }[]).map((node) => node.id))
+        : null;
+    });
+    const listed = await tree;
+    return listed !== null && !listed.has(id);
+  };
+
   const ids = [...held];
   for (let i = 0; i < ids.length && active(); i += HEADERS) {
     const batch = ids.slice(i, i + HEADERS);
@@ -206,7 +222,7 @@ export async function catchUp(
           !isIndexedDocumentType(header.documentType)
         )
           continue;
-        if (!isBehind(header, rows)) continue;
+        if (!isBehind(header, rows) || (await isLeftOut(header.id))) continue;
         result.behind += 1;
         await attempt(header.id, () => target.bringUpToDate(header.id));
         await breath();
