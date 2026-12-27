@@ -6,12 +6,13 @@ import { PipelineQueueV2 } from "../../document-models/pipeline-queue/family.js"
 import { SourceV2 } from "../../document-models/source/family.js";
 import { assistant } from "./assistant.js";
 import { saveNote } from "./changes-notes.js";
+import { queueSource } from "./changes-queue.js";
 import { addSource } from "./changes-sources.js";
 import type { ChangeContext, DriveNode } from "./changes-write.js";
 
 const NOW = Date.parse("2026-12-26T12:00:00.000Z");
 const MODELS = { "bai/source": SourceV2, "bai/knowledge-note": KnowledgeNoteV2, "bai/pipeline-queue": PipelineQueueV2 };
-type Edge = { sourceId: string; targetId: string; relationshipType: string; metadata?: { reason: string } };
+type Edge = { sourceId: string; targetId: string; relationshipType: string; metadata?: { reason: string; confidence?: string } };
 
 /** A Switchboard with one vault in it: the real reducers, and a drive that is only its nodes. */
 function vault() {
@@ -151,14 +152,15 @@ const NOTE = {
   topics: ["export", "Export", "shops"],
   rests_on: ["source-1", "note-1"],
   because: ["Three shops ask for the export in this meeting.", "It says when the shops need their export."],
+  confidence: ["grounded", "speculative"],
 };
 const kept = <T>(todo: T): T => JSON.parse(JSON.stringify(todo)) as T;
 const valueOf = (plan: { lines: { label: string; after: string }[] }, label: string) => plan.lines.find((l) => l.label === label)?.after;
 
 describe("what the vault offers to change", () => {
-  it("is adding a source and saving a note, neither of which takes anything away", () => {
-    const own = assistant.changes.filter((c) => c === addSource || c === saveNote);
-    expect(own.map((c) => [c.name, c.careful])).toEqual([["add_source", false], ["save_note", false]]);
+  it("is adding or queuing a source and saving a note, none of which takes anything away", () => {
+    const own = assistant.changes.filter((c) => c === addSource || c === queueSource || c === saveNote);
+    expect(own.map((c) => [c.name, c.careful])).toEqual([["add_source", false], ["queue_source", false], ["save_note", false]]);
     for (const c of own) {
       expect(c.label.length).toBeLessThanOrEqual(60);
       expect(c.about.length).toBeLessThanOrEqual(200);
@@ -188,7 +190,9 @@ describe("adding a source", () => {
     const { todo } = await addSource.plan({ ...SOURCE, folder: "talks" }, v.ctx());
     const { text, documents } = await addSource.run(kept(todo), v.ctx());
     const [{ id }] = documents;
-    expect(text).toBe("The source “Three talks” is in the vault, and queued to be turned into notes.");
+    expect(text).toBe(
+      "The source “Three talks” is in the vault and in the queue to be turned into notes. It has no notes yet: they come once the queue is worked through, which can take a while and can fail.",
+    );
     expect(v.nodes().find((n) => n.id === id)).toMatchObject({ name: "Three talks", parentFolder: "f-talks" });
     expect(v.state(id)).toMatchObject({
       title: "Three talks",
@@ -279,6 +283,52 @@ describe("adding a source", () => {
   });
 });
 
+/** The queue, as others leave it. */
+const work = (type: string, input: Record<string, unknown>) =>
+  v.ctx().change(null, "mutation Work", { jobs: [{ documentIdOrSlug: "queue-1", actions: [{ id: type, type, input, scope: "global", timestampUtcMs: new Date(NOW).toISOString() }] }] });
+const HOUR = 3_600_000;
+const ago = (hours: number) => new Date(NOW - hours * HOUR).toISOString();
+const waits = (id: string, documentRef: string, hours: number) => work("ADD_TASK", { id, taskType: "claim", target: "Some text", documentRef, createdAt: ago(hours) });
+
+describe("the queue", () => {
+  it("is said to stand still when nothing works through it, before and after", async () => {
+    await waits("t-1", "elsewhere", 72);
+    const plan = await addSource.plan(SOURCE, v.ctx());
+    expect(valueOf(plan, "Please note")).toBe("Nothing has worked through the queue so far, and one source waits there. Somebody who looks after the vault has to see to that.");
+    const { text } = await addSource.run(kept(plan.todo), v.ctx());
+    expect(text).toContain("Nothing has worked through the queue so far");
+  });
+
+  it("isn't while something works on it, however long others wait", async () => {
+    await waits("t-1", "elsewhere", 72);
+    await waits("t-2", "elsewhere-2", 72);
+    await work("ASSIGN_TASK", { taskId: "t-2", assignedTo: "app", updatedAt: ago(1) });
+    expect(valueOf(await addSource.plan(SOURCE, v.ctx()), "Please note")).toBeUndefined();
+  });
+
+  it("takes a source that failed again, once, and doesn't promise notes", async () => {
+    await waits("t-1", "source-1", 5);
+    await work("FAIL_TASK", { taskId: "t-1", reason: "no AI", updatedAt: ago(4) });
+    const plan = await queueSource.plan({ source: "source-1" }, v.ctx());
+    expect(valueOf(plan, "So far")).toBe("The last try to turn it into notes failed (2026-12-26)");
+    expect(plan.touches).toEqual(["source-1", "queue-1"]);
+    const { text } = await queueSource.run(kept(plan.todo), v.ctx());
+    expect(text).toContain("It has no notes yet");
+    expect(v.state("source-1").status).toBe("EXTRACTING");
+    expect(v.state("queue-1").tasks).toMatchObject([{ status: "FAILED" }, { status: "PENDING", documentRef: "source-1" }]);
+    await expect(queueSource.run(kept(plan.todo), v.ctx("change-2"))).rejects.toThrow("in the queue already");
+    await expect(queueSource.plan({ source: "source-1" }, v.ctx())).rejects.toThrow("in the queue already, since 2026-12-26");
+    expect(v.state("queue-1").tasks).toHaveLength(2);
+  });
+
+  it("refuses what isn't a source, and one that is blocked", async () => {
+    await expect(queueSource.plan({ source: "note-1" }, v.ctx())).rejects.toThrow("isn't a source of this vault");
+    await waits("t-1", "source-1", 5);
+    await work("BLOCK_TASK", { taskId: "t-1", reason: "x", updatedAt: ago(4) });
+    await expect(queueSource.plan({ source: "source-1" }, v.ctx())).rejects.toThrow("is blocked in the queue");
+  });
+});
+
 describe("a run that breaks", () => {
   // 0 makes the document, 1 fills it, 2 files it.
   it.each([
@@ -332,11 +382,11 @@ describe("saving a note", () => {
     expect(plan.touches).toEqual(["drive-1", "map-1"]);
     expect(plan.lines.filter((l) => l.label === "Rests on").map((l) => l.after)).toEqual([
       "The meeting: Three shops ask for the export in this meeting.",
-      "Shops export on Fridays: It says when the shops need their export.",
+      "Shops export on Fridays: It says when the shops need their export. (not read for this)",
     ]);
     const { text, documents } = await saveNote.run(kept(plan.todo), v.ctx());
     const [{ id }] = documents;
-    expect(text).toBe("The note “Shops want the CSV export first” is in the vault as a draft, in the map “Exports”.");
+    expect(text).toBe("The note “Shops want the CSV export first” is in the vault as a draft, in the map “Exports”. People still have to submit it for review and approve it there.");
     expect(v.nodes().find((n) => n.id === id)).toMatchObject({ name: "shops-want-the-csv-export-first", parentFolder: "f-notes" });
     expect(v.state(id)).toMatchObject({
       status: "DRAFT",
@@ -346,10 +396,29 @@ describe("saving a note", () => {
     });
     expect((v.state(id).topics as { name: string }[]).map((t) => t.name)).toEqual(["export", "shops"]);
     expect(v.edges).toEqual([
-      { sourceId: id, targetId: "source-1", relationshipType: "DERIVED_FROM", metadata: { reason: NOTE.because[0] } },
-      { sourceId: id, targetId: "note-1", relationshipType: "BUILDS_ON", metadata: { reason: NOTE.because[1] } },
+      { sourceId: id, targetId: "source-1", relationshipType: "DERIVED_FROM", metadata: { reason: NOTE.because[0], confidence: "grounded" } },
+      { sourceId: id, targetId: "note-1", relationshipType: "BUILDS_ON", metadata: { reason: NOTE.because[1], confidence: "speculative" } },
       { sourceId: "map-1", targetId: id, relationshipType: "CORE_IDEA" },
     ]);
+  });
+
+  it("says what is still missing, and that the vault has such a note", async () => {
+    const thin = { ...NOTE, rests_on: ["source-1"], because: [NOTE.because[0]], confidence: ["grounded"] };
+    const plan = await saveNote.plan(thin, v.ctx());
+    const { text } = await saveNote.run(kept(plan.todo), v.ctx());
+    expect(text).toContain("fewer than two links");
+    expect(text).toContain("in no map yet");
+    const again = await saveNote.plan(thin, v.ctx());
+    expect(valueOf(again, "Already there")).toContain("has a note with this claim");
+    expect(again.basis).not.toBe(plan.basis);
+  });
+
+  it("carries out what was planned before links said how sure they are", async () => {
+    const { todo } = await saveNote.plan(NOTE, v.ctx());
+    const old = kept(todo);
+    for (const link of old.links) delete link.confidence;
+    await saveNote.run(old, v.ctx());
+    expect(v.edges[0].metadata).toEqual({ reason: NOTE.because[0] });
   });
 
   it("has another basis once a document it rests on was edited, not when only a link was added", async () => {
@@ -387,6 +456,8 @@ describe("saving a note", () => {
     [{ rests_on: ["source-1", "elsewhere"] }, "isn't in this vault"],
     [{ rests_on: ["source-1", "map-1"] }, "“Exports” is neither"],
     [{ map: "note-1" }, "is not a map"],
+    [{ confidence: ["grounded"] }, "whether the link is grounded or speculative"],
+    [{ confidence: ["grounded", "sure"] }, "whether the link is grounded or speculative"],
   ])("refuses %j in a plain sentence", async (wrong, says) => {
     await expect(saveNote.plan({ ...NOTE, ...wrong }, v.ctx())).rejects.toThrow(says);
   });

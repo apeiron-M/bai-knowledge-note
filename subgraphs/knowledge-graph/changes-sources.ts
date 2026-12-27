@@ -10,9 +10,9 @@ import { lintActions } from "../http/lib/lint/index.js";
 import { folderPaths, VAULT_FOLDERS } from "../http/lib/vault-folders.js";
 import { ingestActions, type SourceFields } from "../http/routes/sources.js";
 import type { AssistantAnswer } from "./assistant.js";
+import { enqueue, readQueue } from "./changes-queue.js";
 import {
   addDocument,
-  apply,
   cardLines,
   fits,
   folderAt,
@@ -26,6 +26,7 @@ import {
   type DriveNode,
   type PlanContext,
 } from "./changes-write.js";
+import { QUEUE_TYPE, standsStill } from "./queue.js";
 
 const HOME = VAULT_FOLDERS["bai/source"];
 const TYPES: readonly string[] = SourceTypeSchema.options;
@@ -109,11 +110,12 @@ async function plan(args: Record<string, unknown>, ctx: PlanContext): Promise<Ch
 
   const nodes = await vaultNodes(ctx);
   const { path, ...folder } = folderFor(nodes, textOf(args.folder));
-  const queue = nodes.find((node) => node.documentType === "bai/pipeline-queue");
+  const queue = nodes.find((node) => node.documentType === QUEUE_TYPE);
   const queueId = args.process === false ? null : (queue?.id ?? null);
   const isDouble = nodes.some((node) => node.documentType === "bai/source" && node.name.toLowerCase() === title.toLowerCase());
   const todo: SourceTodo = { fields, ...folder, queueId, plannedAt };
   fits(todo);
+  const still = queueId ? standsStill(await readQueue(ctx, queueId), ctx.now) : null;
 
   return {
     title: `Add the source “${shorten(title, 90)}”`,
@@ -135,6 +137,7 @@ async function plan(args: Record<string, unknown>, ctx: PlanContext): Promise<Ch
               ? "Is only kept, not put into the queue"
               : "Is only kept: this vault has no queue",
         },
+        { label: "Please note", after: still },
       ],
       content,
     ),
@@ -161,26 +164,8 @@ async function run({ fields, folderId, newFolder, queueId, plannedAt }: SourceTo
   });
   const documents = [{ id, title: fields.title }];
   const added = `The source “${fields.title}” is in the vault`;
-  if (!queueId) return { text: `${added}.`, documents };
-  try {
-    await apply(ctx, queueId, [
-      {
-        type: "ADD_TASK",
-        input: { id: idFor(ctx.changeId, "task"), taskType: "claim", target: fields.title, documentRef: id, createdAt: at },
-      },
-    ]);
-  } catch {
-    return {
-      text: `${added}, but it could not be queued. To have it turned into notes, open it and press “Queue for processing”.`,
-      documents,
-    };
-  }
-  try {
-    await apply(ctx, id, [{ type: "SET_SOURCE_STATUS", input: { status: "EXTRACTING" } }]);
-  } catch {
-    return { text: `${added} and in the queue, but it still looks as if it weren't queued. Don't queue it again.`, documents };
-  }
-  return { text: `${added}, and queued to be turned into notes.`, documents };
+  if (!queueId) return { text: `${added}. It is only kept: no notes are made from it until somebody queues it.`, documents };
+  return { text: `${added}${await enqueue(ctx, { sourceId: id, title: fields.title, queueId })}`, documents };
 }
 
 export const addSource = {
@@ -188,17 +173,17 @@ export const addSource = {
   label: "Add a source",
   about: "Keeps a text in the vault as a source, in the folder you name, and queues it to be turned into notes.",
   description:
-    "Adds a source to the vault: a text to keep as it is, such as an article, a transcript or what was said in a conversation. Use it when somebody asks to add, keep or save material. For a single claim or an answer of yours use save_note. Give the whole text as it was said or written, not your summary, unless a summary is what they want to keep. Leave out what you don't know: never make up an author, an address or a date.",
+    "Adds a source to the vault: a text to keep as it is, such as an article, a transcript or what was said in a conversation. Use it when somebody asks to add, keep or save material. For a single claim or an answer of yours use save_note. Give the whole text as it was said or written, not your summary, unless a summary is what they want to keep. Look first with list_sources whether the vault has it. Ask for the text if you only have a link or a title, and who it is from and when, if that isn't said. Leave out what nobody knows: never make up an author, an address or a date. The vault does the rest by itself, but later: the notes are made when its queue is worked through, so never say that they are there. For how that went, read_document on the source gives queue.",
   parameters: {
     type: "object",
     properties: {
       title: { type: "string", description: "What it is called, or a short title that says what it is." },
       content: { type: "string", description: "The text to keep, in Markdown, with real line breaks." },
       type: { type: "string", enum: [...TYPES], description: "What kind of text it is. MANUAL_ENTRY when nothing else fits." },
-      description: { type: "string", description: "What it is about, in one sentence." },
+      description: { type: "string", description: "What it is about, in one sentence of your own. It is what people see in the list of sources, so give it." },
       author: { type: "string", description: "Who wrote or said it. Not who asks you to add it." },
       url: { type: "string", description: "Its web address, starting with https://." },
-      published: { type: "string", description: "The day it was published or said, like 2026-12-24." },
+      published: { type: "string", description: "The day it was published or said, like 2026-12-24. For a conversation here, the day it took place." },
       folder: {
         type: "string",
         description: "The folder in the vault's sources, by its name. One that isn't there is made. Leave it out unless they name one or it clearly belongs to one.",

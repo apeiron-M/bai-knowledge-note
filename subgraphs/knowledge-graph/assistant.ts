@@ -23,8 +23,10 @@ import {
 import { DOC_QUERY, documentFrom, type DocumentPayload } from "../../editors/shared/document-query.js";
 import { ASSISTANT_INSTRUCTIONS } from "./assistant-instructions.js";
 import { saveNote } from "./changes-notes.js";
+import { queueSource } from "./changes-queue.js";
 import { addSource } from "./changes-sources.js";
 import { workChanges } from "./changes-work.js";
+import { QUEUE_TYPE, queueStanding, tasksIn } from "./queue.js";
 
 export interface AssistantContext {
   driveId: string;
@@ -103,6 +105,16 @@ function titlesIn(data: unknown): Map<string, string> {
   return titles;
 }
 
+/** A source doesn't say whether it waits to be turned into notes, or that this failed: only the queue does. */
+async function withQueue(data: unknown, host: VaultToolHost, driveId: string): Promise<unknown> {
+  const { documentId, documentType, offset } = data as Record<string, unknown>;
+  if (documentType !== "bai/source" || typeof documentId !== "string" || offset) return data;
+  const queueId = [...((await driveMembers(host, driveId)) ?? [])].find(([, member]) => member.documentType === QUEUE_TYPE)?.[0];
+  if (!queueId) return data;
+  const state = await host.document(queueId).then((queue) => queue?.state, () => undefined);
+  return state ? { ...(data as object), queue: queueStanding(tasksIn(state), documentId, Date.now()) } : data;
+}
+
 async function run(name: string, args: Record<string, unknown>, ctx: AssistantContext): Promise<AssistantAnswer> {
   const failed: true[] = [];
   const host = hostOn(ctx, () => failed.push(true));
@@ -113,8 +125,9 @@ async function run(name: string, args: Record<string, unknown>, ctx: AssistantCo
     if (failed.length) throw new Error(result.error);
     return { text: result.error, documents: [] };
   }
+  const data = name === "read_document" ? await withQueue(result.data, host, driveId) : result.data;
   // A null says "not recorded" and costs as much as a value.
-  const json = JSON.stringify(result.data, (_, value: unknown) => (value === null ? undefined : value));
+  const json = JSON.stringify(data, (_, value: unknown) => (value === null ? undefined : value));
   const text = `${result.summary}\n${json}`;
   // The vault's own list says what is a document: a result names some by id alone, or inside a text.
   const members = await driveMembers(host, driveId);
@@ -146,7 +159,7 @@ export const assistant = {
     reads: true,
     run: (args: Record<string, unknown>, ctx: AssistantContext) => run(name, args, ctx),
   })),
-  changes: [addSource, saveNote, ...workChanges],
+  changes: [addSource, queueSource, saveNote, ...workChanges],
 } as const;
 
 /** Called when the Switchboard sets the subgraph up; again after a reload, which replaces the offer. */

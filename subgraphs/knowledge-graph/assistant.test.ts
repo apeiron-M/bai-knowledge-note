@@ -29,7 +29,8 @@ function question(answers: Record<string, unknown>) {
         ...answers,
       };
       const key = Object.keys(all).find((word) => query.includes(word));
-      const answer = key === undefined ? undefined : all[key];
+      const found = key === undefined ? undefined : all[key];
+      const answer = typeof found === "function" ? (found as (given: Record<string, unknown>) => unknown)(variables) : found;
       return answer === undefined || answer instanceof Error
         ? Promise.reject(answer ?? new Error(`not expected: ${query.slice(0, 60)}`))
         : Promise.resolve(answer as Record<string, unknown>);
@@ -150,6 +151,19 @@ describe("a tool", () => {
     const { text } = await run("read_document", { documentId: "scope-c" });
     expect(text).toContain("Tills");
     expect(asked.some(({ variables }) => variables.id === "other-wbs")).toBe(false);
+  });
+
+  it("says of a source that turning it into notes failed, which the source itself doesn't", async () => {
+    const document = (id: string, documentType: string, global: object) => ({ document: { document: { id, name: "The meeting", documentType, state: { global } } } });
+    const nodes = [...NODES, { id: "queue-q", kind: "file", name: "PipelineQueue", documentType: "bai/pipeline-queue" }];
+    const { run } = question({
+      "query DriveTree": { document: { document: { state: { global: { nodes } } } } },
+      "document(": (variables: Record<string, unknown>) =>
+        variables.id === "queue-q"
+          ? document("queue-q", "bai/pipeline-queue", { tasks: [{ taskType: "claim", documentRef: "source-b", status: "FAILED", currentPhase: "create", createdAt: "2026-12-20T00:00:00.000Z", updatedAt: "2026-12-21T00:00:00.000Z", handoffs: [] }] })
+          : document("source-b", "bai/source", { title: "The meeting", content: "Words.", status: "EXTRACTING" }),
+    });
+    expect((await run("read_document", { documentId: "source-b" })).text).toContain('"queue":{"status":"FAILED"');
   });
 
   it("reads the vault's list once for a question, and sends a note's text once", async () => {
