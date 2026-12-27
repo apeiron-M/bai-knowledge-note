@@ -199,6 +199,32 @@ describe("the offer", () => {
 describe("planning new work", () => {
   const { summary: _summary, ...EXAMPLE } = FORM_EXAMPLE;
 
+  const OPEN = "the project “Infrastructure” has no description; the deliverable “Servers in production” has no owner, no goal that delivers it.";
+
+  it("makes a project whole in one go, and then has nothing left open", async () => {
+    const [project] = EXAMPLE.projects;
+    const [deliverable] = EXAMPLE.deliverables;
+    for (const goal of ["new:servers", "Provision servers"]) {
+      vault = new Switchboard();
+      const { plan, answer } = await done("plan_work", {
+        ...EXAMPLE,
+        projects: [{ ...project, ref: undefined, abstract: "Servers of our own." }],
+        breakdowns: [{ ...EXAMPLE.breakdowns[0], project: "new:INF" }],
+        deliverables: [{ ...deliverable, project: "new:INF", owner: "Bob", goal }],
+      });
+      expect(plan.lines.map(({ label }) => label)).not.toContain("Still open after this");
+      expect(answer.text).toBe(ALL_THERE);
+      const [scopeId, wbsId] = answer.documents.map(({ id }) => id);
+      expect(vault.scope(scopeId).projects[0].abstract).toBe("Servers of our own.");
+      expect(vault.scope(scopeId).deliverables[0].goalRef).toBe(vault.breakdown(wbsId).goals[0].id);
+    }
+    expect(await refusal("plan_work", { deliverables: [{ scope: "scope-1", project: "proj-kv", title: "Export", goal: "g-x" }] })).toBe(
+      "Deliverable 1: There is no such goal in the work breakdowns of this scope's projects.",
+    );
+    // Planning leaves alone what is there.
+    expect(await refusal("plan_work", { operations: [{ document: "scope-1", type: "LINK_DELIVERABLE_GOAL", input: '{"deliverableId":"del-1","goalRef":"g-a"}' }] })).toContain("belongs to “Update work”");
+  });
+
   it("shows what will be there, touches only the drive, and makes it", async () => {
     const plan = await planned("plan_work", EXAMPLE);
     expect(plan.touches).toEqual(["drive-1"]);
@@ -211,9 +237,10 @@ describe("planning new work", () => {
       { label: "New milestone on roadmap “2027 launch”", after: "M1 Servers live (date: 2027-03-31; deliverables: INF-1 Servers in production)" },
       { label: "New work breakdown", after: "Infrastructure plan\ndelivers a project of: Operations 2027" },
       { label: "2 new goals in “Infrastructure plan”", after: "Provision servers\n  – Point the domain" },
+      { label: "Still open after this", after: OPEN },
     ]);
     const { text, documents } = await run("plan_work", plan);
-    expect(text).toBe(ALL_THERE);
+    expect(text).toBe(`${ALL_THERE} Still open: ${OPEN}`);
     expect(documents.map(({ title }) => title)).toEqual(["Operations 2027", "Infrastructure plan"]);
     const [scopeId, wbsId] = documents.map(({ id }) => id);
     expect(vault.scope(scopeId).projects[0]).toMatchObject({ code: "INF", wbsRef: wbsId });
@@ -284,7 +311,7 @@ describe("planning new work", () => {
     const roadmaps = [{ scope: "scope-1", title: "First half" }];
     const milestones = [{ roadmap: "First half", title: "Out", deliverables: ["CSV export"] }];
     const { answer } = await done("plan_work", { goals, deliverables, roadmaps, milestones });
-    expect(answer.text).toBe(ALL_THERE);
+    expect(answer.text).toBe(`${ALL_THERE} Still open: the deliverable “CSV export” has no owner, no goal that delivers it; the milestone “Out” has no date.`);
     const [parent, child] = vault.breakdown().goals.slice(-2);
     expect(child).toMatchObject({ description: "Ask three shops", parentId: parent.id });
     expect(vault.scope().roadmaps.at(-1)!.milestones[0].scope?.deliverables).toEqual([vault.scope().deliverables.at(-1)!.id]);
@@ -343,6 +370,17 @@ describe("updating work", () => {
     expect(vault.scope().roadmaps[0].milestones[0]).toMatchObject({ deliveryTarget: "2027-02-01", coordinators: [vault.scope().contributors[1].id] });
     // Each document in one go.
     expect(vault.writes).toHaveLength(2);
+  });
+
+  it("says that a deliverable stays open when the goal that delivers it is done", async () => {
+    await done("update_work", { operations: [{ document: "scope-1", type: "LINK_DELIVERABLE_GOAL", input: '{"deliverableId":"del-1","goalRef":"g-a"}' }] });
+    const goals = [{ wbs: "wbs-1", goal: "Design", status: "COMPLETED", outcome: "Drawn" }];
+    const { plan, answer } = await done("update_work", { goals });
+    expect(plan.touches).toEqual(["wbs-1"]);
+    expect(answer.text).toBe(`${ALL_THERE} Still open: the goal “Design” is done, but the deliverable “Search” isn't marked as delivered.`);
+    await done("update_work", { goals: [{ ...goals[0], status: "IN_PROGRESS", outcome: undefined }] });
+    const both = await planned("update_work", { goals, deliverables: [{ scope: "scope-1", deliverable: "Search", percent: 100 }] });
+    expect(both.lines.map(({ label }) => label)).not.toContain("Still open after this");
   });
 
   it("takes operations for what has no field, and shows an order", async () => {

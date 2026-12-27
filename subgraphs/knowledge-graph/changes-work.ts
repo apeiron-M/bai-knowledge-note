@@ -63,6 +63,8 @@ export interface WorkTodo {
   refs: string[];
   /** When it was planned. A new document's id is made from it, among other things, so it has to stay the same. */
   at: string;
+  /** What the work still lacks once this is done, for the answer; missing in what was planned by an older version. */
+  open?: string;
 }
 
 const MOST_LINES = 30;
@@ -205,6 +207,45 @@ async function goalsOf(scope: ScopeOfWorkState, after: ReadonlyMap<string, WorkC
   return goals;
 }
 
+/**
+ * What is still to do when this is done. The models store defaults in the place
+ * of what nobody gave, so later it can't be told from what was meant; and a goal
+ * that is done leaves the deliverable it delivers as it was.
+ */
+async function leftOpen(loaded: ReadonlyMap<string, LoadedDocument>, after: ReadonlyMap<string, WorkCopy>, vault: Vault): Promise<string | undefined> {
+  const open: string[] = [];
+  const stateOf = async (id: string) => after.get(id)?.doc.state.global ?? (await vault.load(id))?.state;
+  for (const [id, { type, doc }] of after) {
+    const was = loaded.get(id)?.state;
+    if (type === SCOPE_TYPE) {
+      const [now, before] = [doc.state.global as ScopeOfWorkState, was as ScopeOfWorkState | null | undefined];
+      const added = <T extends { id: string }>(all: readonly T[], old: readonly T[] = []) => all.filter((one) => !old.some((other) => other.id === one.id));
+      const projects = added(now.projects, before?.projects);
+      for (const { title, projectOwner, abstract, wbsRef } of projects) {
+        const lacks = [!projectOwner && "owner", !abstract && "description", !wbsRef && "work breakdown"].filter(Boolean);
+        if (lacks.length > 0) open.push(`the project “${title}” has no ${lacks.join(", no ")}`);
+      }
+      if (projects.length > 0 && now.roadmaps.length === 0) open.push(`the scope “${now.title}” has no roadmap`);
+      for (const { title, owner, goalRef } of added(now.deliverables, before?.deliverables)) {
+        const lacks = [!owner && "owner", !goalRef && "goal that delivers it"].filter(Boolean);
+        if (lacks.length > 0) open.push(`the deliverable “${title}” has no ${lacks.join(", no ")}`);
+      }
+      const milestones = (state?: ScopeOfWorkState | null) => state?.roadmaps.flatMap((roadmap) => roadmap.milestones) ?? [];
+      for (const { title, deliveryTarget } of added(milestones(now), milestones(before))) if (!deliveryTarget) open.push(`the milestone “${title}” has no date`);
+    } else {
+      const now = doc.state.global as WorkBreakdownStructureState;
+      const before = was as WorkBreakdownStructureState | null | undefined;
+      const done = now.goals.filter(({ id: goal, status }) => status === "COMPLETED" && before?.goals.some((one) => one.id === goal && one.status !== status));
+      const scope = done.length > 0 && now.sowRef ? ((await stateOf(now.sowRef)) as ScopeOfWorkState | null | undefined) : null;
+      for (const { title, goalRef, status } of scope?.deliverables ?? []) {
+        const goal = done.find((one) => one.id === goalRef);
+        if (goal && !["DELIVERED", "CANCELED", "WONT_DO"].includes(status)) open.push(`the goal “${goal.description}” is done, but the deliverable “${title}” isn't marked as delivered`);
+      }
+    }
+  }
+  return open.length > 0 ? cut(`${open.join("; ")}.`, 1_500) : undefined;
+}
+
 /** A title from what is really done, not from what the AI calls it. */
 function titleFor(kind: WorkKind, changes: readonly ProposedChange[], documents: readonly string[]): string {
   const own = changes.filter(({ derived }) => !derived);
@@ -287,11 +328,13 @@ async function plan(kind: WorkKind, args: Record<string, unknown>, ctx: Assistan
   if (created.size > 0 && !(await vault.folder())) lines.push({ label: "Where it goes", after: `At the top of the vault: it has no folder “${FOLDER}”.` });
   const hasNote = changes.some(({ steps }) => steps?.some(({ type, input }) => type === "ADD_NOTE" && !input.author));
   if (hasNote) lines.push({ label: "Author of the note", after: "Whoever asked for it, through this bot" });
+  const open = await leftOpen(loaded, after, vault);
+  if (open && lines.length < MOST_LINES) lines.push({ label: "Still open after this", after: open });
   if (lines.length > MOST_LINES) throw new Error(`That is too much to look through at once (${lines.length} points). Do it in parts.`);
 
   const existing = [...documents].filter((id) => !created.has(id)).sort();
   const basis = Object.fromEntries(existing.map((id) => [id, vault.revisions.get(id)!]));
-  const todo: WorkTodo = { basis, titles: Object.fromEntries([...documents].map((id) => [id, titleOf(id)])), changes, refs, at: new Date().toISOString() };
+  const todo: WorkTodo = { basis, titles: Object.fromEntries([...documents].map((id) => [id, titleOf(id)])), changes, refs, at: new Date().toISOString(), ...(open ? { open } : {}) };
   if (JSON.stringify(todo).length > MOST_TODO_LETTERS) throw new Error("That is too much text for one change. Do it in parts.");
   return {
     title: titleFor(kind, changes, [...documents].map(titleOf)),
@@ -460,10 +503,11 @@ async function run(todo: WorkTodo, ctx: ChangeContext): Promise<{ text: string; 
     }
   }
 
+  const open = todo.open ? ` Still open: ${todo.open}` : "";
   const there = await lookAgain(ctx, states, deletions, todo.basis).catch(() => null);
   if (!there) return { text: "The vault took all of it, but it couldn't be read again to check.", documents: documents() };
   const other = [...states.keys(), ...deletions].filter((id) => there.get(id) !== "RIGHT");
-  if (other.length === 0) return { text: "Done. Read again from the vault: all of it is there as shown.", documents: documents() };
+  if (other.length === 0) return { text: `Done. Read again from the vault: all of it is there as shown.${open}`, documents: documents() };
   return {
     text: `The vault took it, but read again this isn't as it was shown: ${[...new Set(other)].map((id) => `“${titleOf(id)}”`).join(", ")}. Somebody may have changed it at the same time.`,
     documents: documents(),
@@ -493,17 +537,17 @@ const OFFERS: Record<WorkKind, { about: string; careful: boolean; description: s
   plan_work: {
     about: "Adds projects, goals, deliverables, milestones, and whole scopes of work. What is there stays as it is.",
     careful: false,
-    description: `Add new work to the vault. A scope of work holds projects, the deliverables they pay for, and roadmaps with milestones; a work breakdown is the tree of goals that delivers one project. Fill in only the lists that you need. ${FIRST_LOOK} Ask first if you don't know what the work is about or what to call it. A new scope only if none fits: there is one for each team or programme. Give a new thing a ref new:<name> and use it wherever its id goes. A new project is whole with its work breakdown, its goals, and a roadmap whose milestones have dates and deliverables. What you leave out of a project is stored as CAPEX and USD. Fixed budgets are another kind of change, for once the project is there. Example: ${JSON.stringify({ ...FORM_EXAMPLE, summary: undefined })}`,
+    description: `Add new work to the vault. A scope of work holds projects, the deliverables they pay for, and roadmaps with milestones; a work breakdown is the tree of goals that delivers one project. Fill in only the lists that you need. ${FIRST_LOOK} Ask first if you don't know what the work is about or what to call it. A new scope only if none fits: there is one for each team or programme. Give a new thing a ref new:<name> and use it wherever its id goes. A new project is whole with a code, an owner, an abstract, its work breakdown, its goals, deliverables with a code, an owner and the goal that delivers each (mostly one for each goal at the top), and a roadmap whose milestones have dates and deliverables. Owners, dates, budget type and currency come from people: ask for them in one go, and leave out what they don't know. What you leave out of a project is stored as CAPEX and USD. The answer says what is still open: tell them. Fixed budgets are another kind of change, for once the project is there. Example: ${JSON.stringify({ ...FORM_EXAMPLE, summary: undefined })}`,
   },
   update_work: {
     about: "Changes status, progress, dates, owners, titles and descriptions of work that is there, and adds notes to goals.",
     careful: false,
-    description: `Change work that is in the vault: the status of goals, projects and deliverables, progress, dates, owners, texts; a note on a goal. In each list name the thing and give only what changes. ${FIRST_LOOK} Example: {"goals":[{"wbs":"<documentId>","goal":"Provision servers","status":"COMPLETED","outcome":"Two servers run"}]}`,
+    description: `Change work that is in the vault: the status of goals, projects and deliverables, progress, dates, owners, texts; a note on a goal. In each list name the thing and give only what changes. Nothing else changes along with it: when a goal is done, the deliverable whose goal it is stays as it was, and a project's status too, so propose those in the same change if they are done as well. Say that something is done, and its outcome, only if a person said so. ${FIRST_LOOK} Example: {"goals":[{"wbs":"<documentId>","goal":"Provision servers","status":"COMPLETED","outcome":"Two servers run"}]}`,
   },
   change_budgets: {
     about: "Changes budgets, currencies, what was spent, and what deliverables cost.",
     careful: true,
-    description: `Change the money side of work in the vault: a project's budget, currency, spending and limit; quantity, price and margin of a deliverable, and which project pays for it. Only when somebody asks for it, with amounts that they gave. ${FIRST_LOOK}`,
+    description: `Change the money side of work in the vault: a project's budget, currency, spending and limit; quantity, price and margin of a deliverable, and which project pays for it. Only when somebody asks for it, with amounts and a currency that they gave: ask for what is missing, never work out or convert an amount. spent is the total so far, not what is added. ${FIRST_LOOK}`,
   },
   remove_work: {
     about: "Removes goals, deliverables, milestones, projects or people, or deletes a whole scope of work or work breakdown.",

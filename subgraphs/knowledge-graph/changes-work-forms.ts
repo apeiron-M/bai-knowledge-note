@@ -36,12 +36,14 @@ export const KIND_LABELS: Record<WorkKind, string> = {
 
 const MONEY = ["budget", "budgetType", "currency"];
 
+const isNew = (id: unknown) => typeof id === "string" && id.startsWith("new:");
+
 /** Which kinds of change an operation belongs to; an unknown one to none. */
 export function kindsOf(type: string, input: Record<string, unknown>): readonly WorkKind[] {
   switch (type) {
     case "UPDATE_PROJECT": {
       const money = Object.keys(input).filter((key) => MONEY.includes(key));
-      if (money.length === 0) return ["update_work"];
+      if (money.length === 0) return isNew(input.id) ? ["plan_work", "update_work"] : ["update_work"];
       return money.length === Object.keys(input).filter((key) => key !== "id").length ? ["change_budgets"] : [];
     }
     // Who pays for a deliverable is a question of budgets, when it is due is not.
@@ -65,6 +67,9 @@ export function kindsOf(type: string, input: Record<string, unknown>): readonly 
     case "ADD_MILESTONE_DELIVERABLE":
     case "CREATE_GOAL":
       return ["plan_work"];
+    // What a new deliverable or project says of itself is part of planning it.
+    case "LINK_DELIVERABLE_GOAL":
+      return isNew(input.deliverableId) ? ["plan_work", "update_work"] : ["update_work"];
     // These take a link away and lose nothing.
     case "REMOVE_COORDINATOR":
     case "REMOVE_DEPENDENCIES":
@@ -143,7 +148,19 @@ function planningLists(): Lists {
   const { scopes, projects, breakdowns, goals, deliverables, roadmaps, milestones } = form.properties;
   const { items } = projects as { items: { properties: Lists } };
   const { budget: _money, ...properties } = items.properties;
-  return { scopes, projects: { ...projects, items: { ...items, properties } }, breakdowns, goals, deliverables, roadmaps, milestones };
+  const ofDeliverable = (deliverables as { items: { properties: Lists } }).items;
+  return {
+    scopes,
+    projects: { ...projects, items: { ...items, properties: { ...properties, abstract: text("What the project delivers and why, in a few sentences.") } } },
+    breakdowns,
+    goals,
+    deliverables: {
+      ...deliverables,
+      items: { ...ofDeliverable, properties: { ...ofDeliverable.properties, goal: text("The goal that delivers it, in the project's work breakdown: its id, or its new:<name> from goals.") } },
+    },
+    roadmaps,
+    milestones,
+  };
 }
 
 function otherOperations(kind: WorkKind): Lists {
@@ -318,6 +335,39 @@ function refsApart(args: Entry): Entry {
     if (isClash && !said(item.ref) && (list === "deliverables" || !meant.has(name))) apart.set(item, { ...item, ref: `new:${list} ${index}` });
   }
   return { ...args, ...Object.fromEntries(lists.map(([list, all]) => [list, all.map((item) => apart.get(item) ?? item)])) };
+}
+
+/** What a new project or deliverable says of itself that the vault's own form has no field for: an operation after it. */
+function besides(form: Entry, add: (document: string, type: string, input: Entry, label: string) => void): Entry {
+  const refIn = (list: string, item: Entry) => {
+    const name = nameOf(list, item) ?? "";
+    return isNew(name) ? name : `new:${name}`;
+  };
+  const without = (list: string, field: string, use: (item: Entry, value: string, ref: string, label: string) => void) => {
+    const items = form[list];
+    if (!Array.isArray(items)) return {};
+    const rest = (items as unknown[]).map((item, index) => {
+      if (!isObject(item) || !(field in item)) return item;
+      const { [field]: value, ...own } = item;
+      const word = said(value);
+      if (!word) return own;
+      const ref = refIn(list, item);
+      use(item, word, ref, `${ENTRY_WORDS[list]} ${index + 1}`);
+      return { ...own, ref };
+    });
+    return { [list]: rest };
+  };
+  const goals = (Array.isArray(form.goals) ? (form.goals as unknown[]) : []).filter(isObject);
+  /** A goal that is new as well may be named by its words. */
+  const goalRef = (word: string) => {
+    const made = goals.filter((goal) => said(goal.ref) === word || said(goal.description)?.toLowerCase() === word.toLowerCase());
+    return made.length === 1 ? refIn("goals", made[0]) : word;
+  };
+  return {
+    ...form,
+    ...without("projects", "abstract", ({ scope }, abstract, id, label) => add(said(scope) ?? "", "UPDATE_PROJECT", { id, abstract }, label)),
+    ...without("deliverables", "goal", ({ scope }, goal, deliverableId, label) => add(said(scope) ?? "", "LINK_DELIVERABLE_GOAL", { deliverableId, goalRef: goalRef(goal) }, label)),
+  };
 }
 
 /**
@@ -575,5 +625,9 @@ export async function readForm(kind: WorkKind, args: Entry, read: (id: string) =
     }
   }
   if (problems.length > 0) throw new Error(problems.join(" "));
-  return { form: { ...refsApart(form), changes, deletions }, labels };
+  const whole = besides(refsApart(form), (document, type, input, of) => {
+    label = of;
+    add(document, type, input);
+  });
+  return { form: { ...whole, changes, deletions }, labels };
 }
