@@ -179,15 +179,16 @@ async function run({ note, links, map, folderId, plannedAt }: NoteTodo, ctx: Cha
     ],
   });
   const documents = [{ id, title: note.title }];
-  const saved = `The note “${note.title}” is in the vault as a draft`;
+  // The end says what is still to do, and an answer has 500 letters.
+  const saved = `The note “${shorten(note.title, 80)}” is in the vault as a draft`;
   const left = `People still have to submit it for review and approve it there.${links.length < 2 ? " It has fewer than two links, so it is hardly tied to the rest of the vault: somebody should link it there." : ""}`;
   if (!map) return { text: `${saved}. ${left} It is in no map yet, so nobody finds it by browsing: somebody has to put it into one there.`, documents };
   try {
     await apply(ctx, map.id, [linkAction(map.id, id, "CORE_IDEA")]);
   } catch {
-    return { text: `${saved}, but it could not be put into the map “${map.title}”: somebody has to do that there. ${left}`, documents };
+    return { text: `${saved}, but it could not be put into the map “${shorten(map.title, 40)}”: somebody has to do that there. ${left}`, documents };
   }
-  return { text: `${saved}, in the map “${map.title}”. ${left}`, documents };
+  return { text: `${saved}, in the map “${shorten(map.title, 40)}”. ${left}`, documents };
 }
 
 export const saveNote = {

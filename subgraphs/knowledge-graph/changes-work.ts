@@ -69,6 +69,9 @@ export interface WorkTodo {
 
 const MOST_LINES = 30;
 const MOST_TITLE = 120;
+/** An answer has 500 letters in the chat, a name in it 60, and what is still open the rest. */
+const MOST_NAME = 60;
+const MOST_OPEN = 400;
 const MOST_TODO_LETTERS = 200_000;
 /** Where scopes and breakdowns lie, in the vault's own tree. */
 const FOLDER = "projects";
@@ -212,7 +215,7 @@ async function goalsOf(scope: ScopeOfWorkState, after: ReadonlyMap<string, WorkC
  * of what nobody gave, so later it can't be told from what was meant; and a goal
  * that is done leaves the deliverable it delivers as it was.
  */
-async function leftOpen(loaded: ReadonlyMap<string, LoadedDocument>, after: ReadonlyMap<string, WorkCopy>, vault: Vault): Promise<string | undefined> {
+async function leftOpen(loaded: ReadonlyMap<string, LoadedDocument>, after: ReadonlyMap<string, WorkCopy>, vault: Vault): Promise<string[]> {
   const open: string[] = [];
   const stateOf = async (id: string) => after.get(id)?.doc.state.global ?? (await vault.load(id))?.state;
   for (const [id, { type, doc }] of after) {
@@ -223,15 +226,15 @@ async function leftOpen(loaded: ReadonlyMap<string, LoadedDocument>, after: Read
       const projects = added(now.projects, before?.projects);
       for (const { title, projectOwner, abstract, wbsRef } of projects) {
         const lacks = [!projectOwner && "owner", !abstract && "description", !wbsRef && "work breakdown"].filter(Boolean);
-        if (lacks.length > 0) open.push(`the project “${title}” has no ${lacks.join(", no ")}`);
+        if (lacks.length > 0) open.push(`the project “${cut(title, MOST_NAME)}” has no ${lacks.join(", no ")}`);
       }
-      if (projects.length > 0 && now.roadmaps.length === 0) open.push(`the scope “${now.title}” has no roadmap`);
+      if (projects.length > 0 && now.roadmaps.length === 0) open.push(`the scope “${cut(now.title, MOST_NAME)}” has no roadmap`);
       for (const { title, owner, goalRef } of added(now.deliverables, before?.deliverables)) {
         const lacks = [!owner && "owner", !goalRef && "goal that delivers it"].filter(Boolean);
-        if (lacks.length > 0) open.push(`the deliverable “${title}” has no ${lacks.join(", no ")}`);
+        if (lacks.length > 0) open.push(`the deliverable “${cut(title, MOST_NAME)}” has no ${lacks.join(", no ")}`);
       }
       const milestones = (state?: ScopeOfWorkState | null) => state?.roadmaps.flatMap((roadmap) => roadmap.milestones) ?? [];
-      for (const { title, deliveryTarget } of added(milestones(now), milestones(before))) if (!deliveryTarget) open.push(`the milestone “${title}” has no date`);
+      for (const { title, deliveryTarget } of added(milestones(now), milestones(before))) if (!deliveryTarget) open.push(`the milestone “${cut(title, MOST_NAME)}” has no date`);
     } else {
       const now = doc.state.global as WorkBreakdownStructureState;
       const before = was as WorkBreakdownStructureState | null | undefined;
@@ -239,11 +242,19 @@ async function leftOpen(loaded: ReadonlyMap<string, LoadedDocument>, after: Read
       const scope = done.length > 0 && now.sowRef ? ((await stateOf(now.sowRef)) as ScopeOfWorkState | null | undefined) : null;
       for (const { title, goalRef, status } of scope?.deliverables ?? []) {
         const goal = done.find((one) => one.id === goalRef);
-        if (goal && !["DELIVERED", "CANCELED", "WONT_DO"].includes(status)) open.push(`the goal “${goal.description}” is done, but the deliverable “${title}” isn't marked as delivered`);
+        if (goal && !["DELIVERED", "CANCELED", "WONT_DO"].includes(status)) open.push(`the goal “${cut(goal.description, MOST_NAME)}” is done, but the deliverable “${cut(title, MOST_NAME)}” isn't marked as delivered`);
       }
     }
   }
-  return open.length > 0 ? cut(`${open.join("; ")}.`, 1_500) : undefined;
+  return open;
+}
+
+/** As many of them as fit, whole, and how many more there are. */
+function within(points: readonly string[], most: number): string {
+  let count = points.length;
+  const said = () => `${points.slice(0, count).join("; ")}${count < points.length ? `; and ${points.length - count} more` : ""}.`;
+  while (count > 1 && said().length > most) count -= 1;
+  return said();
 }
 
 /** A title from what is really done, not from what the AI calls it. */
@@ -329,12 +340,12 @@ async function plan(kind: WorkKind, args: Record<string, unknown>, ctx: Assistan
   const hasNote = changes.some(({ steps }) => steps?.some(({ type, input }) => type === "ADD_NOTE" && !input.author));
   if (hasNote) lines.push({ label: "Author of the note", after: "Whoever asked for it, through this bot" });
   const open = await leftOpen(loaded, after, vault);
-  if (open && lines.length < MOST_LINES) lines.push({ label: "Still open after this", after: open });
+  if (open.length > 0 && lines.length < MOST_LINES) lines.push({ label: "Still open after this", after: within(open, 1_500) });
   if (lines.length > MOST_LINES) throw new Error(`That is too much to look through at once (${lines.length} points). Do it in parts.`);
 
   const existing = [...documents].filter((id) => !created.has(id)).sort();
   const basis = Object.fromEntries(existing.map((id) => [id, vault.revisions.get(id)!]));
-  const todo: WorkTodo = { basis, titles: Object.fromEntries([...documents].map((id) => [id, titleOf(id)])), changes, refs, at: new Date().toISOString(), ...(open ? { open } : {}) };
+  const todo: WorkTodo = { basis, titles: Object.fromEntries([...documents].map((id) => [id, titleOf(id)])), changes, refs, at: new Date().toISOString(), ...(open.length > 0 ? { open: within(open, MOST_OPEN) } : {}) };
   if (JSON.stringify(todo).length > MOST_TODO_LETTERS) throw new Error("That is too much text for one change. Do it in parts.");
   return {
     title: titleFor(kind, changes, [...documents].map(titleOf)),
@@ -480,8 +491,8 @@ async function run(todo: WorkTodo, ctx: ChangeContext): Promise<{ text: string; 
 
   // Then what is there, one document after the other, and at the very end what is deleted.
   const steps: { id: string; says: string; go: () => Promise<unknown> }[] = [
-    ...existing.map((id) => ({ id, says: `the changes in “${titleOf(id)}”`, go: () => execute(ctx, id, work.get(id)!) })),
-    ...deletions.map((id) => ({ id, says: `deleting “${titleOf(id)}”`, go: () => ctx.change(null, DELETE, { id }) })),
+    ...existing.map((id) => ({ id, says: `the changes in “${cut(titleOf(id), MOST_NAME)}”`, go: () => execute(ctx, id, work.get(id)!) })),
+    ...deletions.map((id) => ({ id, says: `deleting “${cut(titleOf(id), MOST_NAME)}”`, go: () => ctx.change(null, DELETE, { id }) })),
   ];
   const documents = () => [...created.map(({ id }) => id), ...existing.filter((id) => !deletions.includes(id))].map((id) => ({ id, title: titleOf(id) }));
   for (const { go } of steps) {
@@ -493,7 +504,7 @@ async function run(todo: WorkTodo, ctx: ChangeContext): Promise<{ text: string; 
       const there = await lookAgain(ctx, states, deletions, todo.basis).catch(() => null);
       if (!there) throw new HalfDone(`It stopped in the middle, and the vault can't be read now, so look at it yourself. ${why}`, documents());
       const told = (state: Found) => steps.filter(({ id }) => there.get(id) === state).map(({ says }) => says);
-      const done = [...created.map(({ title }) => `“${title}” is new`), ...told("RIGHT")];
+      const done = [...created.map(({ title }) => `“${cut(title, MOST_NAME)}” is new`), ...told("RIGHT")];
       const [missing, unclear] = [told("AS_BEFORE"), told("OTHER")];
       if (missing.length + unclear.length === 0) break;
       if (done.length + unclear.length === 0) throw nothing(why);
@@ -509,7 +520,7 @@ async function run(todo: WorkTodo, ctx: ChangeContext): Promise<{ text: string; 
   const other = [...states.keys(), ...deletions].filter((id) => there.get(id) !== "RIGHT");
   if (other.length === 0) return { text: `Done. Read again from the vault: all of it is there as shown.${open}`, documents: documents() };
   return {
-    text: `The vault took it, but read again this isn't as it was shown: ${[...new Set(other)].map((id) => `“${titleOf(id)}”`).join(", ")}. Somebody may have changed it at the same time.`,
+    text: `The vault took it, but read again this isn't as it was shown: ${[...new Set(other)].map((id) => `“${cut(titleOf(id), MOST_NAME)}”`).join(", ")}. Somebody may have changed it at the same time.`,
     documents: documents(),
   };
 }

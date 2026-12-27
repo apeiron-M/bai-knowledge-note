@@ -10,7 +10,7 @@ import { lintActions } from "../http/lib/lint/index.js";
 import { folderPaths, VAULT_FOLDERS } from "../http/lib/vault-folders.js";
 import { ingestActions, type SourceFields } from "../http/routes/sources.js";
 import type { AssistantAnswer } from "./assistant.js";
-import { enqueue, readQueue } from "./changes-queue.js";
+import { enqueue, INTO_QUEUE } from "./changes-queue.js";
 import {
   addDocument,
   cardLines,
@@ -26,7 +26,7 @@ import {
   type DriveNode,
   type PlanContext,
 } from "./changes-write.js";
-import { QUEUE_TYPE, standsStill } from "./queue.js";
+import { QUEUE_TYPE } from "./queue.js";
 
 const HOME = VAULT_FOLDERS["bai/source"];
 const TYPES: readonly string[] = SourceTypeSchema.options;
@@ -115,7 +115,6 @@ async function plan(args: Record<string, unknown>, ctx: PlanContext): Promise<Ch
   const isDouble = nodes.some((node) => node.documentType === "bai/source" && node.name.toLowerCase() === title.toLowerCase());
   const todo: SourceTodo = { fields, ...folder, queueId, plannedAt };
   fits(todo);
-  const still = queueId ? standsStill(await readQueue(ctx, queueId), ctx.now) : null;
 
   return {
     title: `Add the source “${shorten(title, 90)}”`,
@@ -132,12 +131,11 @@ async function plan(args: Record<string, unknown>, ctx: PlanContext): Promise<Ch
         {
           label: "Processing",
           after: queueId
-            ? "Goes into the vault's queue, to be turned into notes"
+            ? INTO_QUEUE
             : args.process === false
               ? "Is only kept, not put into the queue"
               : "Is only kept: this vault has no queue",
         },
-        { label: "Please note", after: still },
       ],
       content,
     ),
@@ -163,7 +161,7 @@ async function run({ fields, folderId, newFolder, queueId, plannedAt }: SourceTo
     writes: () => [ingestActions(fields, madeBy(ctx.by), at, false)],
   });
   const documents = [{ id, title: fields.title }];
-  const added = `The source “${fields.title}” is in the vault`;
+  const added = `The source “${shorten(fields.title, 100)}” is in the vault`;
   if (!queueId) return { text: `${added}. It is only kept: no notes are made from it until somebody queues it.`, documents };
   return { text: `${added}${await enqueue(ctx, { sourceId: id, title: fields.title, queueId })}`, documents };
 }

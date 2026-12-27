@@ -17,6 +17,13 @@ export interface QueueTodo {
 
 const NO_NOTES_YET = "It has no notes yet: they come once the queue is worked through, which can take a while and can fail.";
 
+/**
+ * What a card says of it. Not how the queue stands: that changes by itself, and
+ * a card whose lines have changed when somebody presses it isn't carried out.
+ * The answer says it (`enqueue`).
+ */
+export const INTO_QUEUE = "Goes into the vault's queue, to be turned into notes";
+
 /** What the queue holds; nothing when it can't be read, which hinders nobody from adding to it. */
 export const readQueue = async (ctx: PlanContext, queueId: string) => tasksIn((await readDocument(ctx, queueId).catch(() => null))?.state);
 
@@ -58,14 +65,12 @@ async function plan(args: Record<string, unknown>, ctx: PlanContext): Promise<Ch
   if (open?.status === "BLOCKED") throw new Error(`${says} is blocked in the queue. People see why in the vault's processing queue, and free it there.`);
   if (open) throw new Error([`${says} is in the queue already, since ${dayOf(open.createdAt)}.`, standsStill(tasks, ctx.now)].filter(Boolean).join(" "));
   const last = latestTaskFor(tasks, sourceId);
-  const still = standsStill(tasks, ctx.now);
   return {
     title: `Queue the source “${shorten(title, 90)}”`,
     lines: [
       { label: "Source", after: shorten(title, 2_000) },
       { label: "So far", after: last?.status === "FAILED" ? `${FAILED_TASK} (${dayOf(last.updatedAt)})` : "Kept, and not in the queue" },
-      { label: "Processing", after: "Goes into the vault's queue, to be turned into notes" },
-      ...(still ? [{ label: "Please note", after: still }] : []),
+      { label: "Processing", after: INTO_QUEUE },
     ],
     touches: [sourceId, queueId],
     basis: JSON.stringify([queueId, status, last?.id ?? null, last?.status ?? null]),
@@ -75,7 +80,7 @@ async function plan(args: Record<string, unknown>, ctx: PlanContext): Promise<Ch
 
 async function run(todo: QueueTodo, ctx: ChangeContext): Promise<AssistantAnswer> {
   if (openTaskFor(await readQueue(ctx, todo.queueId), todo.sourceId)) throw new Error(`“${shorten(todo.title, 100)}” is in the queue already. Nothing was done.`);
-  return { text: `The source “${todo.title}” is in the vault${await enqueue(ctx, todo)}`, documents: [{ id: todo.sourceId, title: todo.title }] };
+  return { text: `The source “${shorten(todo.title, 100)}” is in the vault${await enqueue(ctx, todo)}`, documents: [{ id: todo.sourceId, title: todo.title }] };
 }
 
 export const queueSource = {

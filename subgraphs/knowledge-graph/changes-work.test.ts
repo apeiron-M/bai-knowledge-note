@@ -24,6 +24,7 @@ import {
 import { assistant } from "./assistant.js";
 import { OTHER_OPERATIONS, WORK_KINDS, kindsOf, type WorkKind } from "./changes-work-forms.js";
 import { workChanges, type ChangeContext, type ChangePlan } from "./changes-work.js";
+import { MOST_OF_AN_ANSWER, planFrom } from "./power-chat-limits.fixture.js";
 
 type Held = { type: string; name: string; copy: WorkCopy | null; state: unknown; revision: number };
 type Job = { documentIdOrSlug: string; actions: { id: string; type: string; input: Record<string, unknown>; timestampUtcMs: string }[] };
@@ -138,6 +139,7 @@ const offered = (kind: WorkKind) => workChanges.find(({ name }) => name === kind
 async function planned(kind: WorkKind, args: Record<string, unknown>): Promise<ChangePlan> {
   const before = vault.writes.length;
   const plan = await offered(kind).plan(args, context());
+  planFrom(plan);
   expect(vault.writes).toHaveLength(before);
   expect(plan.title.length).toBeLessThanOrEqual(120);
   expect(plan.lines.length).toBeGreaterThan(0);
@@ -223,6 +225,14 @@ describe("planning new work", () => {
     );
     // Planning leaves alone what is there.
     expect(await refusal("plan_work", { operations: [{ document: "scope-1", type: "LINK_DELIVERABLE_GOAL", input: '{"deliverableId":"del-1","goalRef":"g-a"}' }] })).toContain("belongs to “Update work”");
+  });
+
+  it("says of much that is open as much as an answer holds, and how much more there is", async () => {
+    const deliverables = Array.from({ length: 12 }, (_, i) => ({ scope: "scope-1", project: "proj-kv", title: `Export number ${i + 1} ${"of the shop ".repeat(12)}`.trim() }));
+    const { plan, answer } = await done("plan_work", { deliverables });
+    planFrom(plan);
+    expect(answer.text.length).toBeLessThanOrEqual(MOST_OF_AN_ANSWER);
+    expect(answer.text).toMatch(/ Still open: the deliverable “Export number 1 .*; and \d+ more\.$/);
   });
 
   it("shows what will be there, touches only the drive, and makes it", async () => {

@@ -9,6 +9,7 @@ import { saveNote } from "./changes-notes.js";
 import { queueSource } from "./changes-queue.js";
 import { addSource } from "./changes-sources.js";
 import type { ChangeContext, DriveNode } from "./changes-write.js";
+import { MOST_OF_AN_ANSWER, planFrom } from "./power-chat-limits.fixture.js";
 
 const NOW = Date.parse("2026-12-26T12:00:00.000Z");
 const MODELS = { "bai/source": SourceV2, "bai/knowledge-note": KnowledgeNoteV2, "bai/pipeline-queue": PipelineQueueV2 };
@@ -291,19 +292,33 @@ const ago = (hours: number) => new Date(NOW - hours * HOUR).toISOString();
 const waits = (id: string, documentRef: string, hours: number) => work("ADD_TASK", { id, taskType: "claim", target: "Some text", documentRef, createdAt: ago(hours) });
 
 describe("the queue", () => {
-  it("is said to stand still when nothing works through it, before and after", async () => {
+  it("is said to stand still in the answer when nothing works through it", async () => {
     await waits("t-1", "elsewhere", 72);
     const plan = await addSource.plan(SOURCE, v.ctx());
-    expect(valueOf(plan, "Please note")).toBe("Nothing has worked through the queue so far, and one source waits there. Somebody who looks after the vault has to see to that.");
     const { text } = await addSource.run(kept(plan.todo), v.ctx());
-    expect(text).toContain("Nothing has worked through the queue so far");
+    expect(text).toContain("Nothing has worked through the queue so far, and one source waits there. Somebody who looks after the vault has to see to that.");
   });
 
   it("isn't while something works on it, however long others wait", async () => {
     await waits("t-1", "elsewhere", 72);
     await waits("t-2", "elsewhere-2", 72);
     await work("ASSIGN_TASK", { taskId: "t-2", assignedTo: "app", updatedAt: ago(1) });
-    expect(valueOf(await addSource.plan(SOURCE, v.ctx()), "Please note")).toBeUndefined();
+    const { todo } = await addSource.plan(SOURCE, v.ctx());
+    expect((await addSource.run(kept(todo), v.ctx())).text).not.toContain("Nothing has worked");
+  });
+
+  // Power Chat plans again at the click, and carries out only what still looks the same.
+  it("moves on without making a waiting card invalid", async () => {
+    const cards = async (now = NOW) => {
+      const plans = [await addSource.plan(SOURCE, v.ctx("change-1", { now })), await queueSource.plan({ source: "source-1" }, v.ctx("change-2", { now }))];
+      return plans.map(({ title, lines, touches, basis }) => ({ title, lines, touches, basis }));
+    };
+    const before = await cards();
+    await waits("t-1", "elsewhere", 1);
+    expect(await cards()).toEqual(before);
+    expect(await cards(NOW + 5 * 3_600_000)).toEqual(before);
+    await work("ASSIGN_TASK", { taskId: "t-1", assignedTo: "app", updatedAt: ago(0) });
+    expect(await cards(NOW + 48 * 3_600_000)).toEqual(before);
   });
 
   it("takes a source that failed again, once, and doesn't promise notes", async () => {
@@ -326,6 +341,22 @@ describe("the queue", () => {
     await waits("t-1", "source-1", 5);
     await work("BLOCK_TASK", { taskId: "t-1", reason: "x", updatedAt: ago(4) });
     await expect(queueSource.plan({ source: "source-1" }, v.ctx())).rejects.toThrow("is blocked in the queue");
+  });
+});
+
+describe("the longest texts", () => {
+  const title = "Shops want the export first ".repeat(11).slice(0, 299).trim();
+
+  it("fit a card and an answer that still says what is to do", async () => {
+    v.put({ id: "map-2", name: "A map of everything ".repeat(15).trim(), kind: "file", documentType: "bai/moc", parentFolder: "f-knowledge" });
+    await waits("t-1", "elsewhere", 72);
+    const long = { ...SOURCE, title, content: "word ".repeat(15_000), description: "d".repeat(1_000), author: "a".repeat(1_000), url: `https://example.org/${"u".repeat(900)}` };
+    const source = await addSource.plan(long, v.ctx());
+    const note = await saveNote.plan({ ...NOTE, claim: title.slice(0, 199), map: "map-2" }, v.ctx("change-2"));
+    for (const plan of [source, note]) planFrom(plan);
+    const answers = [await addSource.run(kept(source.todo), v.ctx()), await saveNote.run(kept(note.todo), v.ctx("change-2"))];
+    for (const { text } of answers) expect(text.length).toBeLessThanOrEqual(MOST_OF_AN_ANSWER);
+    expect(answers[0].text).toMatch(/has to see to that\.$/);
   });
 });
 
