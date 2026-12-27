@@ -2,7 +2,7 @@ import { RelationalDbProcessor } from "@powerhousedao/shared/processors";
 import type { OperationWithContext } from "@powerhousedao/shared/document-model";
 import { up } from "./migrations.js";
 import type { DB, GraphSource } from "./schema.js";
-import type { Insertable, Kysely } from "kysely";
+import { sql, type Insertable, type Kysely } from "kysely";
 import {
   ACTIVE_MODEL,
   deleteEmbedding,
@@ -89,12 +89,13 @@ export const AUTOMATION_LIVE_WINDOW_MS = 5 * 60_000;
 /** Text a note is embedded from. Content head is capped so growing note
  * bodies stay inside the model's 512-token window; the hash gate makes any
  * future change to this recipe an incremental re-embed. */
+const EMBEDDED_CONTENT = 1500;
 function embeddableText(row: {
   title: string | null;
   description: string | null;
   content: string | null;
 }): string {
-  return [row.title, row.description, row.content?.slice(0, 1500)]
+  return [row.title, row.description, row.content?.slice(0, EMBEDDED_CONTENT)]
     .filter((part): part is string => !!part && part.trim().length > 0)
     .join(" ");
 }
@@ -261,55 +262,44 @@ export class GraphIndexerProcessor extends RelationalDbProcessor<DB> {
     }
   }
 
+  /**
+   * Queues every note whose vector is missing, of another model, or made from
+   * another text: an edit whose embedding failed, or was cut off by a stop,
+   * is found by nothing else, as the index itself has taken that edit in.
+   */
   private async backfillMissingEmbeddings(): Promise<void> {
-    const missing = await this.relationalDb
+    const rows = await this.relationalDb
       .selectFrom("graph_nodes")
-      .leftJoin(
-        "note_embeddings",
-        "note_embeddings.document_id",
-        "graph_nodes.document_id",
-      )
-      .where((eb) =>
-        eb.or([
-          eb("note_embeddings.document_id", "is", null),
-          eb("note_embeddings.model", "!=", ACTIVE_MODEL),
-        ]),
+      .leftJoin("note_embeddings", (join) =>
+        join
+          .onRef("note_embeddings.document_id", "=", "graph_nodes.document_id")
+          .on("note_embeddings.model", "=", ACTIVE_MODEL),
       )
       .select([
         "graph_nodes.document_id as document_id",
         "graph_nodes.title as title",
         "graph_nodes.description as description",
-        "graph_nodes.content as content",
+        sql<string | null>`left(graph_nodes.content, ${sql.lit(EMBEDDED_CONTENT)})`.as("content"),
+        "note_embeddings.content_hash as content_hash",
       ])
       .execute();
-    if (missing.length === 0) return;
-
-    console.log(
-      `[GraphIndexer] Embedding backfill: ${missing.length} note(s) missing vectors`,
-    );
-    let done = 0;
-    for (const row of missing) {
-      try {
-        // The LEFT JOIN above already confirmed this row has no vector for
-        // ACTIVE_MODEL, so skip the redundant per-row getStoredHash SELECT.
-        await this.embedNode(row, { skipHashCheck: true });
-        done++;
-        if (done % 50 === 0) {
-          console.log(
-            `[GraphIndexer] Embedding backfill: ${done}/${missing.length}`,
-          );
-        }
-      } catch (err) {
-        // Per-document isolation: one bad note must not stall the sweep.
-        console.warn(
-          `[GraphIndexer] Embed failed for ${row.document_id}:`,
-          err instanceof Error ? err.message : err,
-        );
-      }
+    let queued = 0;
+    for (const { content_hash, ...row } of rows) {
+      const text = embeddableText(row);
+      if (!text || content_hash === (await sha256Hex(text))) continue;
+      // The row as it is now, in turn with the deliveries: a newer text that was
+      // queued meanwhile must not be followed by this older one.
+      await this.exclusively(async () => {
+        const now = await this.relationalDb
+          .selectFrom("graph_nodes")
+          .select(["document_id", "title", "description", "content"])
+          .where("document_id", "=", row.document_id)
+          .executeTakeFirst();
+        if (now && !this.closed) this.enqueueEmbed(now);
+      });
+      queued++;
     }
-    console.log(
-      `[GraphIndexer] Embedding backfill done: ${done}/${missing.length}`,
-    );
+    if (queued > 0) console.log(`[GraphIndexer] Embedding backfill: ${queued} note(s) without a current vector`);
   }
 
   /** Queue one node for serialized background embedding (latest wins per id). */
@@ -344,22 +334,13 @@ export class GraphIndexerProcessor extends RelationalDbProcessor<DB> {
   }
 
   /** Embed one node's text and upsert, skipping when hash+model are current. */
-  private async embedNode(
-    row: PendingEmbedJob,
-    opts: { skipHashCheck?: boolean } = {},
-  ): Promise<void> {
+  private async embedNode(row: PendingEmbedJob): Promise<void> {
     const text = embeddableText(row);
     if (!text) return;
     const hash = await sha256Hex(text);
-    if (!opts.skipHashCheck) {
-      const stored = await getStoredHash(this.relationalDb, row.document_id);
-      if (
-        stored &&
-        stored.contentHash === hash &&
-        stored.model === ACTIVE_MODEL
-      )
-        return;
-    }
+    const stored = await getStoredHash(this.relationalDb, row.document_id);
+    if (stored && stored.contentHash === hash && stored.model === ACTIVE_MODEL)
+      return;
     const { generateEmbedding } = await import("./embedder.js");
     const vector = await generateEmbedding(text);
     await upsertEmbedding(this.relationalDb, row.document_id, vector, hash);

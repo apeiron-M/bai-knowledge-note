@@ -365,6 +365,24 @@ describe("vectors", () => {
     ]);
   });
 
+  it("are made at the next start for an edit that was taken in but not embedded", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const processor = indexer(db, { embed: true });
+    await processor.onOperations(vault());
+    await settled();
+    generateEmbedding.mockRejectedValueOnce(new Error("stopped"));
+    await processor.onOperations([reactor.change("b", { title: "B2" })]);
+    await settled();
+    generateEmbedding.mockClear();
+
+    const next = indexer(db, { embed: true });
+    await next.initAndUpgrade();
+    await next.recovery!.run();
+    await settled();
+    expect(generateEmbedding.mock.calls).toEqual([["B2"]]);
+    warn.mockRestore();
+  });
+
   it("go with their note", async () => {
     await indexer(db, { embed: true }).onOperations(vault());
     await settled();
