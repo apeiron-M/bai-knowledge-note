@@ -87,6 +87,7 @@ import {
 } from "../hooks/use-reactor-docs.js";
 import { useKnowledgeMocs } from "../hooks/use-knowledge-mocs.js";
 import { useKnowledgeTensions } from "../hooks/use-knowledge-tensions.js";
+import { useHashLink } from "../hooks/use-hash-link.js";
 
 /** Views a host may open a vault on (`takeOpenView`). */
 const OPENABLE_VIEWS = new Set<string>([
@@ -264,7 +265,7 @@ const DOCUMENT_PLACE: Record<string, VaultPlaceId> = {
   "powerhouse/scopeofwork": "work",
 };
 
-export function DriveExplorer({ children }: EditorProps) {
+export function DriveExplorer({ document: driveDoc, children }: EditorProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("chat");
   const driveId = useSelectedDriveId();
   // Returning from OpenRouter remounts the app, and `viewMode` is component
@@ -356,6 +357,13 @@ export function DriveExplorer({ children }: EditorProps) {
   const [sidebarWidth, setSidebarWidth] = useState<number | undefined>();
   // `useSelectedNode` can hand back a folder, which carries no documentType.
   const selectedNode = useSelectedNode();
+  useHashLink({
+    driveId,
+    driveSlug: driveDoc?.header?.slug,
+    fileNodes,
+    selectedNodeId: selectedNode?.id,
+    treeLoaded: fileNodes.length > 0 || !notesLoading,
+  });
 
   const selectedDocumentType =
     selectedNode && isFileNodeKind(selectedNode)

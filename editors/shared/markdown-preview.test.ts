@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderMarkdown } from "./markdown-preview.js";
+import { renderMarkdown, slugifyHeading } from "./markdown-preview.js";
 
 describe("renderMarkdown citation chips", () => {
   it("renders a [[cite:n:k]] token as a chip button carrying its number and position", () => {
@@ -73,5 +73,28 @@ describe("renderMarkdown placeholders", () => {
       '<span class="md-placeholder">figure — not transcribed</span>',
     );
     expect(html).not.toContain("&lt;!--");
+  });
+});
+
+describe("renderMarkdown headings", () => {
+  it("gives each heading a slugified id and disambiguates duplicates", () => {
+    const html = renderMarkdown(
+      "# Key Findings\n\n## Details & Scope\n\n## Details & Scope",
+    );
+    expect(html).toContain(
+      '<h1 id="key-findings" class="md-h1">Key Findings</h1>',
+    );
+    expect(html).toContain(
+      '<h2 id="details-scope" class="md-h2">Details &amp; Scope</h2>',
+    );
+    expect(html).toContain(
+      '<h2 id="details-scope-1" class="md-h2">Details &amp; Scope</h2>',
+    );
+  });
+
+  it("strips inline markdown when slugifying a heading", () => {
+    expect(
+      slugifyHeading("**Bold** `code` and [link](https://example.org)"),
+    ).toBe("bold-code-and-link");
   });
 });

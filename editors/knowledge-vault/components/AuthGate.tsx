@@ -39,6 +39,7 @@ import { authHeaders } from "../../shared/authed-fetch.js";
 import { useVaultIdentity } from "../../shared/use-vault-identity.js";
 import { notifyUnauthorized } from "../../shared/notify.js";
 import { resolveReactorEndpoint } from "../../shared/subgraph-endpoint.js";
+import { captureLocationHash } from "../lib/hash-link.js";
 
 type Verdict =
   | { kind: "checking" }
@@ -137,6 +138,12 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       live = false;
     };
   }, [request, driveId, address, isAuthenticated]);
+
+  // Keep any `#...` fragment across the Renown sign-in redirect and its
+  // post-return `?user=` cleanup, both of which drop the hash.
+  useEffect(() => {
+    if (verdict.kind !== "allowed") captureLocationHash(driveId);
+  }, [verdict.kind, driveId]);
 
   // Say it as well as show it: a toast is what a user notices right after
   // signing in, while the card below (or behind a tab) is easy to miss.

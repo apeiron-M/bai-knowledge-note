@@ -48,6 +48,7 @@ import { hasVaultHydrator } from "../../shared/vault-pull.js";
 import { channelIds, signedInAddress } from "./channel-ids.js";
 import { enableRemoteFirst } from "./remote-first.js";
 import { hideDriveLoading, showDriveLoading } from "./drive-loading-indicator.js";
+import { captureLocationHash } from "./hash-link.js";
 import { resolveReactorEndpoint } from "../hooks/subgraph-endpoint.js";
 
 
@@ -828,7 +829,7 @@ type RouteView = {
     selectedDriveId?: string;
     reactorClient?: { get(id: string): Promise<unknown> };
   };
-  location?: { pathname?: string; search?: string };
+  location?: { pathname?: string; search?: string; hash?: string };
 };
 
 /** The drive slug in the address bar while Connect has no drive open for it. */
@@ -955,6 +956,9 @@ async function reopenUnresolvedDrive(): Promise<boolean> {
           setDrives([...currentDrives(), drive] as never);
     }
     const pathname = view.location?.pathname ?? "";
+    // `getPHNavigation().open` drops `location.hash`; stash it so the vault
+    // restores or follows the fragment once the drive mounts.
+    captureLocationHash(drive.header.id);
     reopens += 1;
     getPHNavigation().open(
       { driveSlug, nodeSlug: extractNodeSlugFromPath(pathname) || undefined },
@@ -1089,6 +1093,9 @@ export function startRemoteFirstBoot(): void {
     (window as { location?: { search?: string } }).location?.search ?? "",
   );
   if (driveUrl) remoteMemory().stashDriveUrl(driveUrl);
+  // Capture any `#...` fragment before Connect's canonical redirect, Renown's
+  // `?user=` cleanup, or `reopenUnresolvedDrive` drops it.
+  captureLocationHash();
   if (typeof window.setTimeout === "function") {
     holdRouteForKnownDrive();
     scheduleRouteRetry();

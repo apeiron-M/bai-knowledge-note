@@ -102,9 +102,22 @@ function renderTable(tableLines: string[]): string {
   return out;
 }
 
+export function slugifyHeading(text: string): string {
+  return text
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\[\[([^\]]+)\]\]/g, "$1")
+    .replace(/[*_~]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 export function renderMarkdown(md: string): string {
   const lines = md.split("\n");
   const html: string[] = [];
+  const headingIds = new Map<string, number>();
   let inCodeBlock = false;
   let inList = false;
   let inTable = false;
@@ -174,8 +187,16 @@ export function renderMarkdown(md: string): string {
     const h = line.match(/^(#{1,6})\s+(.*)/);
     if (h) {
       const level = h[1].length;
+      const base = slugifyHeading(h[2]);
+      let idAttr = "";
+      if (base) {
+        const count = headingIds.get(base) ?? 0;
+        headingIds.set(base, count + 1);
+        const id = count === 0 ? base : `${base}-${count}`;
+        idAttr = ` id="${id}"`;
+      }
       html.push(
-        `<h${level} class="md-h${level}">${inlineFormat(h[2])}</h${level}>`,
+        `<h${level}${idAttr} class="md-h${level}">${inlineFormat(h[2])}</h${level}>`,
       );
       continue;
     }
@@ -350,6 +371,52 @@ export function MarkdownPreview({
       });
     }
   }, [html, documentId]);
+
+  const scrolledTo = useRef<string | null>(null);
+  // Scroll to a `#<heading>` anchor once the markdown headings are in the DOM,
+  // and whenever the hash changes while this document stays open.
+  useEffect(() => {
+    const scrollToHash = () => {
+      const container = root.current;
+      if (!container || typeof window === "undefined") return;
+      const raw = window.location?.hash ?? "";
+      if (!raw || raw === "#" || raw.startsWith("#/")) return;
+      // Once for each address: text that is being edited must not jump.
+      if (scrolledTo.current === raw) return;
+      let decoded = raw.slice(1);
+      try {
+        decoded = decodeURIComponent(decoded);
+      } catch {
+        // Keep raw fragment if malformed.
+      }
+      const slug = slugifyHeading(decoded);
+      const headings = container.querySelectorAll<HTMLElement>(
+        "h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]",
+      );
+      for (const el of headings) {
+        if (el.id === decoded || (slug && el.id === slug)) {
+          if (typeof el.scrollIntoView === "function") {
+            el.scrollIntoView({ block: "start" });
+          }
+          scrolledTo.current = raw;
+          break;
+        }
+      }
+    };
+    scrollToHash();
+    if (
+      typeof window === "undefined" ||
+      typeof window.addEventListener !== "function"
+    ) {
+      return;
+    }
+    const onHashChange = () => {
+      scrolledTo.current = null;
+      scrollToHash();
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [html]);
 
   return (
     <>

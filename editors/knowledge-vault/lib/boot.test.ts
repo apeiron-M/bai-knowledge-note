@@ -397,6 +397,31 @@ describe("startRemoteFirstBoot / adopt", () => {
       );
     });
 
+    it("stashes a URL hash across boot and reopen so getPHNavigation().open() does not lose it", async () => {
+      const sessionMap = new Map<string, string>();
+      vi.stubGlobal("sessionStorage", {
+        getItem: (k: string) => sessionMap.get(k) ?? null,
+        setItem: (k: string, v: string) => void sessionMap.set(k, v),
+        removeItem: (k: string) => void sessionMap.delete(k),
+      });
+      stubVaultLookup(VAULT_APP);
+      keepDriveList();
+      readsDriveWithSlug();
+      connectOpensTheDrive();
+      vi.stubGlobal("location", {
+        pathname: `/d/${SLUG}`,
+        search: "",
+        hash: "#/note/note-42",
+      });
+      await bootWith(makeSync(makeRemote([SENTINEL])));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(openMock).toHaveBeenCalledTimes(1);
+      const { peekPendingHash } = await import("./hash-link.js");
+      expect(
+        peekPendingHash({ driveId: DRIVE_ID, driveSlug: SLUG })?.hash,
+      ).toBe("#/note/note-42");
+    });
+
     it("leaves a link alone when Connect has the drive open", async () => {
       stubVaultLookup(VAULT_APP);
       keepDriveList();
