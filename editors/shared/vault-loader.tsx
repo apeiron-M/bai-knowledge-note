@@ -92,14 +92,14 @@ const CSS = `
 .vault-loader-detail { margin: 4px 0 0; max-width: 46ch; font-size: 13px; color: var(--bai-text-tertiary); }
 .vault-loader-graph { display: block; width: 208px; height: auto; overflow: visible; }
 .vault-loader[data-size="panel"] .vault-loader-graph { width: 148px; }
-.vault-l-edge { stroke: var(--bai-text-faint); stroke-width: 1; stroke-linecap: round; }
+.vault-l-edge { stroke: var(--bai-mark-faint); stroke-width: 1; stroke-linecap: round; }
 .vault-l-edge-lit { stroke: var(--bai-accent); stroke-width: 1.5; stroke-linecap: round; }
 .vault-l-node { fill: var(--bai-text-muted); fill-opacity: 0.55; }
 .vault-l-hub { fill: var(--bai-accent); fill-opacity: 1; }
 .vault-l-lit, .vault-l-head, .vault-l-halo, .vault-l-hub-halo { fill: var(--bai-accent); }
 .vault-l-head-halo { fill: var(--bai-accent); fill-opacity: 0.28; }
 .vault-loader-mark { flex: 0 0 auto; display: inline-block; overflow: visible; }
-.vault-loader-mark line { stroke: var(--bai-text-faint); stroke-width: 1.2; stroke-linecap: round; }
+.vault-loader-mark line { stroke: var(--bai-mark-faint); stroke-width: 1.2; stroke-linecap: round; }
 .vault-lm-hub { fill: var(--bai-accent); }
 .vault-lm-node { fill: var(--bai-accent); fill-opacity: 0.3; animation: vault-lm-light 1.2s ease-in-out infinite; }
 .vault-lm-node:nth-of-type(3) { animation-delay: 0.4s; }

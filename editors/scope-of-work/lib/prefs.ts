@@ -25,8 +25,19 @@ export function writeInspectorLayout(layout: InspectorLayout): void {
 
 const RAIL_OPEN_KEY = "sow:rail-open";
 
-/** Outline rail starts open. Only an explicit "0" hides it. */
+/** As wide as a phone: the outline lies over the page (see `styles.ts`). */
+export const PHONE = "(max-width:700px)";
+
+export function onPhone(): boolean {
+  return globalThis.matchMedia?.(PHONE).matches ?? false;
+}
+
+/**
+ * Outline rail starts open. Only an explicit "0" hides it. On a phone it covers
+ * the page, so there it always starts closed and nothing is remembered.
+ */
 export function readRailOpen(): boolean {
+  if (onPhone()) return false;
   try {
     return globalThis.localStorage.getItem(RAIL_OPEN_KEY) !== "0";
   } catch {
@@ -35,6 +46,7 @@ export function readRailOpen(): boolean {
 }
 
 export function writeRailOpen(open: boolean): void {
+  if (onPhone()) return;
   try {
     globalThis.localStorage.setItem(RAIL_OPEN_KEY, open ? "1" : "0");
   } catch {

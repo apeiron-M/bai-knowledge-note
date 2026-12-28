@@ -373,4 +373,20 @@ export const SOW_CSS = `
 .sow kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--rule-2);border-bottom-width:2px;border-radius:4px;padding:0 5px;color:var(--ink-2)}
 @media (prefers-reduced-motion:reduce){.sow *{transition:none!important}}
 @media (max-width:1180px){.sow{--sow-rail-w:220px;--sow-insp-w:320px}.sow.no-inspector{--sow-insp-w:0px}.sow.no-rail{--sow-rail-w:0px}[data-vault-hosts-editor]{--sow-rail-w:220px}[data-vault-hosts-editor][data-sow-rail="closed"]{--sow-rail-w:0px}.sow .kpis{grid-template-columns:repeat(2,1fr)}}
+/* On a phone (PHONE in prefs.ts) the page gets the whole width. The outline lies
+   over it, opened by a button with its name on it, and closes after a choice. */
+@media (max-width:700px){
+.sow,[data-vault-hosts-editor],[data-vault-hosts-editor] .sow{--sow-rail-w:0px;--sow-insp-w:0px}
+.sow .sow-rail-wrap{z-index:7}
+.sow .rail{position:absolute;inset:0 auto 0 0;width:min(280px,80vw);box-shadow:0 0 40px rgba(0,0,0,.35)}
+.sow button.sow-rail-handle{left:0;top:10px;height:32px;padding:0 12px;font-size:12px;color:var(--ink-2);opacity:1}
+.sow button.sow-rail-handle.open{left:min(280px,80vw)}
+.sow-rail-handle .sow-rail-label{max-width:60px}
+.sow .canvas{padding:56px 16px 80px}
+.sow h1.title{font-size:26px}
+.sow .kpis,.sow .kpis.three{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sow-scrim{padding:3vh 12px}
+.sow-modal .insp-body{grid-template-columns:minmax(0,1fr)}
+.sow-modal .insp-body .col+.col{border-left:0}
+}
 `;

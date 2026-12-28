@@ -36,6 +36,7 @@ import { WbsView } from "../views/WbsView.js";
 import { useSowIntent } from "../../shared/sow-intent.js";
 import { locate } from "../lib/model.js";
 import {
+  onPhone,
   readInspectorLayout,
   writeInspectorLayout,
   readRailOpen,
@@ -273,7 +274,10 @@ export function Shell({
     () => makeDispatch(rawDispatch, setError),
     [rawDispatch],
   );
-  const go = useCallback((v: View) => setView(v), []);
+  const go = useCallback((v: View) => {
+    setView(v);
+    if (onPhone()) setRailOpen(false);
+  }, []);
   const today = useMemo(() => new Date(), []);
   const toggleInspectorLayout = useCallback(() => {
     consumeClick();
@@ -347,8 +351,10 @@ export function Shell({
     ],
   );
 
-  const showSidebar = selected !== null && inspectorLayout === "sidebar";
-  const showModal = selected !== null && inspectorLayout === "modal";
+  // Beside the page there is no room for it on a phone.
+  const beside = inspectorLayout === "sidebar" && !onPhone();
+  const showSidebar = selected !== null && beside;
+  const showModal = selected !== null && !beside;
 
   const canvas = (() => {
     switch (view.kind) {

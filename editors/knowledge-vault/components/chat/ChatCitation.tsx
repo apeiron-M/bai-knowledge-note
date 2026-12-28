@@ -228,7 +228,7 @@ export function ChatCitation({
       ) : (
         <span
           className="inline-block h-1.5 w-1.5 rounded-full"
-          style={{ backgroundColor: "var(--bai-text-faint)" }}
+          style={{ backgroundColor: "var(--bai-mark-faint)" }}
           aria-hidden
         />
       )}

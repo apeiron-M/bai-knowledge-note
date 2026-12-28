@@ -91,6 +91,10 @@ const STYLES = `
 .note-ed .modetoggle { margin-bottom: 6px; border: 0; border-radius: 7px; padding: 4px 10px; background: var(--bai-hover); color: var(--bai-text-tertiary); font-size: 11.5px; font-weight: 500; cursor: pointer; }
 .note-ed .modetoggle:hover { color: var(--bai-text); }
 .note-ed .modetoggle.on { background: var(--bai-accent-soft); color: var(--bai-accent); }
+@media (max-width: 480px) {
+  .note-ed .tabs { padding: 0 14px; }
+  .note-ed .tabs button.tab { margin-right: 12px; gap: 4px; }
+}
 
 /* the body: reading and editing share one surface, so switching moves nothing */
 .note-ed .ne-sheet, .note-ed .ne-sheetedit { display: block; width: 100%; max-width: 64rem; margin: 0 auto; padding: 28px 40px; min-height: 40vh; background: var(--bai-deep); border: 1px solid var(--bai-border); border-top: 0; }

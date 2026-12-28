@@ -668,7 +668,7 @@ function FolderTreeView({
     return (
       <p
         className="px-2 py-4 text-center text-xs"
-        style={{ color: "var(--bai-text-faint)" }}
+        style={{ color: "var(--bai-text-muted)" }}
       >
         No files match “{query}”
       </p>
@@ -777,7 +777,7 @@ function TreeItem({
         {isFolder && hasChildren && (
           <span
             className="ml-auto text-[9px]"
-            style={{ color: "var(--bai-text-faint)" }}
+            style={{ color: "var(--bai-text-muted)" }}
           >
             {node.children.length}
           </span>

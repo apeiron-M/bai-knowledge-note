@@ -23,7 +23,7 @@ export const PIPELINE_QUEUE_STYLES = `
 .pq-editor .pq-flow-name { font-size: 0.875rem; font-weight: 600; color: var(--bai-text-secondary); }
 .pq-editor .pq-flow-hint { font-size: 0.75rem; color: var(--bai-text-muted); }
 .pq-editor .pq-flow-arrow { width: 22px; flex: 0 0 22px; height: 1px; background: var(--bai-border); position: relative; }
-.pq-editor .pq-flow-arrow::after { content: ""; position: absolute; right: 0; top: -3px; border: 3.5px solid transparent; border-left-color: var(--bai-text-faint); border-right: 0; }
+.pq-editor .pq-flow-arrow::after { content: ""; position: absolute; right: 0; top: -3px; border: 3.5px solid transparent; border-left-color: var(--bai-mark-faint); border-right: 0; }
 
 .pq-editor .pq-panel { background: var(--bai-surface); border: 1px solid var(--bai-border); border-radius: 12px; overflow: hidden; }
 .pq-editor .pq-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--bai-border); }

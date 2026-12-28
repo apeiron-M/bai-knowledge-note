@@ -79,6 +79,8 @@ const TB_DARK = [
   "[&_button_svg]:!text-[var(--bai-text-tertiary)] [&_button:hover_svg]:!text-[var(--bai-text-secondary)]",
   "[&_span]:!text-[var(--bai-text-tertiary)] [&_button:hover_span]:!text-[var(--bai-text-secondary)]",
   "[&_h1]:!text-[var(--bai-text-tertiary)]",
+  // A long name is cut short; the buttons beside it keep their place.
+  "gap-3 [&>div]:shrink-0 [&>div:has(h1)]:!min-w-0 [&>div:has(h1)]:!shrink [&_h1]:!truncate",
 ].join(" ");
 
 /** Same classes — CSS vars resolve differently under each theme */

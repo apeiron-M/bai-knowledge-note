@@ -70,7 +70,7 @@ const CSS = `
 .bai-intake .ik-ficon { display: block; width: 26px; height: 32px; }
 .bai-intake .ik-ficon-hero { width: 34px; height: 42px; }
 .bai-intake .ik-ficon-page { fill: var(--bai-hover); }
-.bai-intake .ik-ficon-fold { fill: var(--bai-text-faint); }
+.bai-intake .ik-ficon-fold { fill: var(--bai-mark-faint); }
 .bai-intake .ik-ficon text { fill: var(--bai-text-secondary); font: 700 6.6px Inter, system-ui, sans-serif; letter-spacing: .02em; }
 
 /* the bar that becomes the sections */
@@ -82,7 +82,7 @@ const CSS = `
 .bai-intake .ik-strip > .ik-mixed { background: linear-gradient(to top, var(--bai-accent) 50%, transparent 50%); box-shadow: inset 0 0 0 1px var(--bai-accent); }
 .bai-intake .ik-strip[data-tone="added"] > .ik-mixed { background: linear-gradient(to top, var(--bai-ok) 50%, transparent 50%); box-shadow: inset 0 0 0 1px var(--bai-ok); }
 .bai-intake .ik-strip > * { display: block; flex-basis: 0; min-width: 8px; height: 100%; border: 0; padding: 0; border-radius: 2px; background: var(--bai-accent); }
-.bai-intake .ik-strip > .ik-off { background: transparent; box-shadow: inset 0 0 0 1px var(--bai-text-faint); }
+.bai-intake .ik-strip > .ik-off { background: transparent; box-shadow: inset 0 0 0 1px var(--bai-mark-faint); }
 .bai-intake .ik-strip[data-tone="added"] > :not(.ik-off) { background: var(--bai-ok); opacity: .8; }
 /* Already in the vault, from an earlier add: drawn as added. */
 .bai-intake .ik-strip > .ik-in { background: var(--bai-ok); opacity: .55; }
@@ -94,7 +94,7 @@ const CSS = `
 .bai-intake .ik-strip[data-split] { animation: ik-crack 450ms cubic-bezier(.2,.8,.2,1); }
 .bai-intake .ik-strip[data-split] > .ik-off { animation: ik-let-go 600ms 250ms ease-out both; }
 @keyframes ik-crack { from { gap: 0; } to { gap: 2px; } }
-@keyframes ik-let-go { from { background: var(--bai-accent); box-shadow: none; } to { background: transparent; box-shadow: inset 0 0 0 1px var(--bai-text-faint); } }
+@keyframes ik-let-go { from { background: var(--bai-accent); box-shadow: none; } to { background: transparent; box-shadow: inset 0 0 0 1px var(--bai-mark-faint); } }
 .bai-intake .ik-track { position: relative; overflow: hidden; border-radius: 3px; background: var(--bai-hover); }
 .bai-intake .ik-track-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 3px; background: var(--bai-accent); transition: width 500ms ease; }
 .bai-intake .ik-track-glow { position: absolute; top: 0; bottom: 0; left: 0; width: 34%; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--bai-accent) 35%, var(--bai-accent) 65%, transparent); transform: translateX(95%); animation: ik-glow 1.6s ease-in-out infinite; }
@@ -105,13 +105,13 @@ const CSS = `
 .bai-intake.ik-folded b { color: var(--bai-text); font-weight: 600; }
 .bai-intake.ik-folded .ik-folded-tools { margin-left: auto; display: flex; gap: 6px; }
 .bai-intake .ik-mark { width: 22px; height: 22px; flex: none; }
-.bai-intake .ik-mark line { stroke: var(--bai-text-faint); stroke-width: 1.4; }
-.bai-intake .ik-mark circle { fill: var(--bai-text-faint); }
+.bai-intake .ik-mark line { stroke: var(--bai-mark-faint); stroke-width: 1.4; }
+.bai-intake .ik-mark circle { fill: var(--bai-mark-faint); }
 .bai-intake .ik-mark .ik-mark-hub { fill: var(--bai-accent); }
 .bai-intake .ik-mark-working .ik-mark-n1 { animation: ik-blink 2.4s infinite; }
 .bai-intake .ik-mark-working .ik-mark-n2 { animation: ik-blink 2.4s .8s infinite; }
 .bai-intake .ik-mark-working .ik-mark-n3 { animation: ik-blink 2.4s 1.6s infinite; }
-@keyframes ik-blink { 0%, 60%, 100% { fill: var(--bai-text-faint); } 20% { fill: var(--bai-accent); } }
+@keyframes ik-blink { 0%, 60%, 100% { fill: var(--bai-mark-faint); } 20% { fill: var(--bai-accent); } }
 
 /* the drop zone */
 .bai-intake .ik-drop { border: 1.5px dashed color-mix(in srgb, var(--bai-accent) 40%, var(--bai-border)); border-radius: 16px; padding: 28px 24px 24px; text-align: center; background: color-mix(in srgb, var(--bai-accent) 3%, var(--bai-surface)); transition: border-color 120ms ease, background-color 120ms ease; }
@@ -120,8 +120,8 @@ const CSS = `
 .bai-intake .ik-drop-demo { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 18px; }
 .bai-intake .ik-drop-demo .ik-strip { width: 150px; height: 10px; gap: 3px; }
 .bai-intake .ik-drop-demo .ik-strip > * { border-radius: 3px; }
-.bai-intake .ik-drop-arrow { position: relative; width: 28px; height: 1.5px; background: var(--bai-text-faint); }
-.bai-intake .ik-drop-arrow::after { content: ""; position: absolute; right: -1px; top: -3px; border: 4px solid transparent; border-left: 5px solid var(--bai-text-faint); border-right: 0; }
+.bai-intake .ik-drop-arrow { position: relative; width: 28px; height: 1.5px; background: var(--bai-mark-faint); }
+.bai-intake .ik-drop-arrow::after { content: ""; position: absolute; right: -1px; top: -3px; border: 4px solid transparent; border-left: 5px solid var(--bai-mark-faint); border-right: 0; }
 .bai-intake .ik-drop-title { font-size: 15px; font-weight: 500; color: var(--bai-text); }
 .bai-intake .ik-drop .ik-btn { margin-top: 14px; }
 .bai-intake .ik-drop-small { margin-top: 12px; font-size: 12.5px; color: var(--bai-text-tertiary); }
