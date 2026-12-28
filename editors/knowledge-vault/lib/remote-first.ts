@@ -22,7 +22,8 @@
  *    Every `useDocument`-based hook (all ten document editors included)
  *    then fetches document state from the Switchboard. The cache
  *    refetches whenever a `MutateDocument` window event announces a
- *    change.
+ *    change, and follows Connect's own change events, which carry what
+ *    was written elsewhere to every drive that still syncs.
  *
  *    That cache also implements `IOperationCache`, which is what serves
  *    Connect's toolbar revision-history panel. It is not optional: the
@@ -186,7 +187,19 @@ export type FetchOperationsPage = (
   cursor: string,
   limit: number,
   signal: AbortSignal,
+  /** Only operations from this revision on, when set. */
+  sinceRevision?: number,
 ) => Promise<OperationsPage>;
+
+/**
+ * What the cache reads of Connect's change events. Structural on purpose: the
+ * reactor's enum is not importable from the browser package.
+ */
+export type ConnectChangeEvent = {
+  type: string;
+  documents: ReadonlyArray<{ header: { id: string } }>;
+  context?: { childId?: string };
+};
 
 /** In-flight request bookkeeping for one document scope. */
 type OperationsRequest = {
@@ -417,6 +430,10 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
   private inFlight = 0;
   /** Ids with a background revalidation already running. */
   private revalidating = new Set<string>();
+  /** Ids asked for again while one ran: its answer may predate the change. */
+  private askedAgain = new Set<string>();
+  /** Ids changed elsewhere while nothing on screen showed them. See `changedElsewhere`. */
+  private stale = new Set<string>();
   /**
    * Batch promises must be IDENTITY-STABLE across renders: `useDocuments`
    * passes them straight into React's `use()`, which treats a fresh
@@ -465,10 +482,92 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
     };
     window.addEventListener("MutateDocument", onMutated);
     window.addEventListener("MutateDocumentAsync", onMutated);
+    const page = typeof document === "undefined" ? undefined : document;
+    const onShown = () => this.readShownStale();
+    page?.addEventListener("visibilitychange", onShown);
     this.detachListeners = () => {
       window.removeEventListener("MutateDocument", onMutated);
       window.removeEventListener("MutateDocumentAsync", onMutated);
+      page?.removeEventListener("visibilitychange", onShown);
     };
+  }
+
+  /**
+   * Follows Connect's own change events: what somebody else, a bot or another
+   * tab wrote and Connect's sync brought into this browser.
+   *
+   * This cache serves every drive app in the tab (see the header), and Connect's
+   * cache, which it stands in for, refetches on these events. Without them a
+   * page of another app kept the state it had first read until a reload: only
+   * writes made in this tab reached it.
+   */
+  followChanges(event: ConnectChangeEvent): void {
+    if (event.type === "deleted") {
+      const id = event.context?.childId;
+      if (id) this.goneElsewhere(id);
+    } else if (event.type === "updated" || event.type === "created") {
+      for (const { header } of event.documents) this.changedElsewhere(header.id);
+    }
+  }
+
+  /**
+   * `id` changed on the Switchboard. A document on screen is read again at
+   * once, in the background; any other is only marked, and read when something
+   * shows it, so a busy drive costs nothing while nobody looks at it.
+   */
+  private changedElsewhere(id: string): void {
+    // Connect's cache serves it, and follows the same events itself.
+    if (this.browser?.has(id)) return;
+    this.refreshOperations(id);
+    const current = this.documents.get(id);
+    if (!current) return;
+    if (current.status === "rejected") {
+      // It could not be read before, and now there is something to read.
+      this.documents.delete(id);
+      this.dropBatchesContaining(id);
+      this.notify(id);
+      return;
+    }
+    this.stale.add(id);
+    if (this.isShown(id)) this.readStale(id);
+  }
+
+  private goneElsewhere(id: string): void {
+    this.stale.delete(id);
+    this.invalidateOperations(id);
+    if (!this.documents.delete(id)) return;
+    this.dropBatchesContaining(id);
+    this.notify(id);
+  }
+
+  /** Whether a component follows `id` in a tab somebody can see. */
+  private isShown(id: string): boolean {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      return false;
+    }
+    return (this.listeners.get(id)?.size ?? 0) > 0;
+  }
+
+  private readShownStale(): void {
+    for (const id of [...this.stale]) {
+      if (this.isShown(id)) this.readStale(id);
+    }
+  }
+
+  /** Reads a marked document again; one still on its first read, after it. */
+  private readStale(id: string): void {
+    const current = this.documents.get(id);
+    if (!current || current.status === "rejected") {
+      this.stale.delete(id);
+    } else if (current.status === "fulfilled") {
+      this.stale.delete(id);
+      this.revalidate(id, current, current.value);
+    } else {
+      current.then(
+        () => this.stale.has(id) && this.readStale(id),
+        () => this.stale.delete(id),
+      );
+    }
   }
 
   /**
@@ -536,6 +635,10 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
     }
     const current = this.documents.get(id);
     if (current) {
+      // Changed while nothing showed it: serve what is held, and read it again.
+      if (!refetch && this.stale.has(id) && current.status === "fulfilled") {
+        this.readStale(id);
+      }
       if (current.status === "pending" || !refetch) return current;
       // Stale-while-revalidate. Replacing a fulfilled entry with a fresh
       // pending promise makes every consumer of `use()` suspend, which
@@ -651,7 +754,10 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
     current: ReturnType<typeof addPromiseState<PHDocument>>,
     previous: PHDocument,
   ): void {
-    if (this.revalidating.has(id)) return;
+    if (this.revalidating.has(id)) {
+      this.askedAgain.add(id);
+      return;
+    }
     this.revalidating.add(id);
     void this.schedule(() => this.fetchWithRetry(id))
       .then((doc) => {
@@ -668,6 +774,7 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
       })
       .finally(() => {
         this.revalidating.delete(id);
+        if (this.askedAgain.delete(id)) this.revalidateInBackground(id);
       });
   }
 
@@ -741,6 +848,34 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
     }
   }
 
+  /**
+   * Reads the history of a document changed elsewhere again, keeping what is on
+   * screen until the answer is here. History only grows, so a history read to
+   * its end needs just the operations after the last one.
+   */
+  private refreshOperations(documentId: string): void {
+    const scopes = this.operationEntries.get(documentId);
+    if (!scopes) return;
+    for (const entry of scopes.values()) {
+      if (entry.status !== "success" || entry.hasNextPage) {
+        this.invalidateOperations(documentId);
+        return;
+      }
+    }
+    for (const [scope, entry] of [...scopes]) {
+      const request = this.operationRequests.get(documentId)?.get(scope);
+      request?.controller.abort();
+      this.startOperationsPage(
+        documentId,
+        scope,
+        "",
+        request?.limit ?? OPERATIONS_PAGE_LIMIT,
+        entry,
+        entry.operations.reduce((last, { index }) => Math.max(last, index), -1) + 1,
+      );
+    }
+  }
+
   subscribeOperations(documentId: string, callback: () => void): () => void {
     let set = this.operationListeners.get(documentId);
     if (!set) {
@@ -770,6 +905,7 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
     cursor: string,
     limit: number,
     current: OperationsCacheEntry,
+    sinceRevision?: number,
   ): void {
     const fetchOperations = this.fetchOperations;
     if (!fetchOperations) return;
@@ -783,7 +919,7 @@ export class VaultDocumentCache implements IDocumentCache, IOperationCache {
       ...current,
       status: "pending",
     });
-    fetchOperations(documentId, scope, cursor, limit, controller.signal).then(
+    fetchOperations(documentId, scope, cursor, limit, controller.signal, sinceRevision).then(
       (page) => {
         if (controller.signal.aborted) return;
         const latest = this.getOperationsState(documentId, scope);
@@ -1094,6 +1230,17 @@ export function subscribeRemoteFirst(listener: () => void): () => void {
   return () => void activeListeners.delete(listener);
 }
 
+/** Calls `onChange` for every document change Connect's own client announces. */
+function followConnect(
+  client: AnyClient | undefined,
+  onChange: (event: ConnectChangeEvent) => void,
+): () => void {
+  const reads = client?.read as AnyClient | undefined;
+  const subscribe = callOn(reads, "subscribe", [{}, onChange]) ?? callOn(client, "subscribe", [{}, onChange]);
+  const stop = subscribe?.();
+  return typeof stop === "function" ? (stop as () => void) : () => undefined;
+}
+
 export function enableRemoteFirst(options: {
   endpoint: string;
   driveId: string;
@@ -1215,11 +1362,11 @@ export function enableRemoteFirst(options: {
     // reroutes `getOperations` to this same remote client, so history comes
     // from the Switchboard rather than the (deliberately unpopulated) local
     // replica — the same source the editors' own History tab reads.
-    async (id, scope, cursor, limit, signal) => {
+    async (id, scope, cursor, limit, signal, sinceRevision) => {
       const page = await remoteClient.getOperations(
         id,
         { scopes: [scope] },
-        undefined,
+        sinceRevision === undefined ? undefined : { sinceRevision },
         { cursor, limit },
         signal,
       );
@@ -1233,12 +1380,16 @@ export function enableRemoteFirst(options: {
       : undefined,
   );
   setDocumentCache(vaultCache);
+  // Every other app's documents still sync into this browser, and Connect says
+  // so on its own client. The vault's own do not: its live feed covers those.
+  const stopFollowing = followConnect(workerClient, (event) => vaultCache.followChanges(event));
 
   const handle: RemoteFirstHandle = {
     remoteClient,
     restore: () => {
       // Silence this cache before handing the slot back, or it keeps
       // revalidating from the window events it is still subscribed to.
+      stopFollowing();
       vaultCache.dispose();
       // Hand a slot back only while it still holds what this vault put there.
       // The host may have moved the window on since: the desktop app switches
