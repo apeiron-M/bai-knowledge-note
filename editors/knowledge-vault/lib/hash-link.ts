@@ -2,10 +2,9 @@
  * Preserves and parses the URL fragment (`#...`) across vault boot, drive
  * loading, and Renown sign-in.
  *
- * Three layers outside the vault drop `window.location.hash`:
+ * Two layers outside the vault drop `window.location.hash`:
  *   1. Connect's canonical slug redirect (`redirectTo` in connect-core).
- *   2. `reopenUnresolvedDrive()` in `boot.ts` via `getPHNavigation().open()`.
- *   3. Renown sign-in redirect and `clearUserParamFromUrl()` via `setSearchParams()`.
+ *   2. Renown sign-in redirect and `clearUserParamFromUrl()` via `setSearchParams()`.
  *
  * Stashing the fragment in `sessionStorage` at package load (and on the
  * sign-in gate) keeps it scoped to the current browser tab until the vault

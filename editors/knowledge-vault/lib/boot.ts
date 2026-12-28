@@ -71,10 +71,10 @@ import {
   extractDriveSlugFromPath,
   extractNodeSlugFromPath,
   findDriveBySlug,
-  getPHNavigation,
   getPHStore,
   setDrives,
   subscribePHStore,
+  syncSelectionFromPath,
   trackDriveArrival,
 } from "@powerhousedao/reactor-browser";
 
@@ -318,6 +318,7 @@ async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
   // and re-adds the drive. `useRemoteFirst` takes over freshness once the
   // editor mounts.
   await hydrateDriveSnapshot(driveId, handle.remoteClient);
+  void openDroppedDocument(driveId).catch(() => {});
   const hydrateTimer = setInterval(() => {
     if (!stillRegistered(driveId)) {
       clearInterval(hydrateTimer);
@@ -819,6 +820,8 @@ const ROUTE_RETRY_DELAYS_MS = [250, 750, 1_500, 2_500, 4_000, 6_000, 10_000];
 const ROUTE_HOLD_MS = 15_000;
 /** A link is reopened at most this often per page, so a loader that keeps refusing cannot loop. */
 const MAX_REOPENS = 3;
+/** Waits before each look whether Connect dropped the document of a link: 4 s in all. */
+const DROPPED_LOOKS_MS = [0, 250, 750, 1_000, 2_000];
 let routeRetry = 0;
 let reopens = 0;
 let reopening = false;
@@ -906,6 +909,65 @@ async function addDriveFromLink(driveSlug: string): Promise<void> {
   }
 }
 
+/** The whole address after the origin. */
+function addressInBar(): string {
+  const { pathname = "", search = "", hash = "" } = window.location ?? {};
+  return `${pathname}${search}${hash}`;
+}
+
+/**
+ * Have Connect open `address`, in place. Its router reads an address again
+ * whenever one is written, so nothing gets lost on the way: the navigation's
+ * own `open` builds a new one, without the `#` part. A host without a router
+ * follows the path when it is told to.
+ */
+function openAddress(address: string): void {
+  window.history.replaceState(window.history.state, "", address);
+  if (!getPHStore()?.navigation) syncSelectionFromPath();
+}
+
+/** The document this page was loaded on, until its vault has been taken over. */
+let asked: { driveSlug: string; address: string; entries: number } | null =
+  null;
+
+function noteAskedDocument(): void {
+  const pathname = window.location?.pathname ?? "";
+  const driveSlug = extractDriveSlugFromPath(pathname);
+  if (!driveSlug || !extractNodeSlugFromPath(pathname)) return;
+  asked = {
+    driveSlug,
+    address: addressInBar(),
+    entries: window.history.length,
+  };
+}
+
+/**
+ * Open the document of the link again when Connect has dropped it.
+ *
+ * A browser may hold an old copy of the vault: what was replicated before
+ * `adopt` stopped it. Connect finds the drive in that copy at once, looks for
+ * the document there and, when it is newer than the copy, goes to the start
+ * page of the vault. From `adopt` on the documents come from the Switchboard,
+ * so the link is opened once more then. Not if the reader has gone on
+ * somewhere meanwhile, and only once: a document that is really gone stays so.
+ */
+async function openDroppedDocument(driveId: string): Promise<void> {
+  const page = asked;
+  if (!page || idOf(page.driveSlug, currentDrives()) !== driveId) return;
+  asked = null;
+  for (const wait of DROPPED_LOOKS_MS) {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    const pathname = window.location.pathname;
+    if (window.history.length !== page.entries) return;
+    if (idOf(extractDriveSlugFromPath(pathname), currentDrives()) !== driveId) {
+      return;
+    }
+    if (extractNodeSlugFromPath(pathname)) continue;
+    openAddress(page.address);
+    return;
+  }
+}
+
 /**
  * A page loaded straight on a drive link: the return from OpenRouter's
  * sign-in, a reload, a bookmark. Connect's route loader looks for the drive
@@ -919,8 +981,10 @@ async function addDriveFromLink(driveSlug: string): Promise<void> {
  *
  * Connect then shows "Drive … not found" for good: nothing asks again when
  * the drive turns up. So this does. Once the drive is listed (or can be
- * read), the link is opened a second time, in place and with its query
- * (OpenRouter's `?code` among it). True when there is nothing left to do:
+ * read), Connect is made to read the address a second time. It does so for
+ * the drives of every app, so nothing in the address may change: the query
+ * (OpenRouter's `?code` among it) and what follows the `#`, where Atelier,
+ * Power BD and Issueyard keep the page. True when there is nothing left to do:
  * the link is open, there is no link, or it was reopened MAX_REOPENS times.
  */
 async function reopenUnresolvedDrive(): Promise<boolean> {
@@ -955,20 +1019,8 @@ async function reopenUnresolvedDrive(): Promise<boolean> {
     if (!hasDrive(currentDrives(), drive.header.id)) {
           setDrives([...currentDrives(), drive] as never);
     }
-    const pathname = view.location?.pathname ?? "";
-    // `getPHNavigation().open` drops `location.hash`; stash it so the vault
-    // restores or follows the fragment once the drive mounts.
-    captureLocationHash(drive.header.id);
     reopens += 1;
-    getPHNavigation().open(
-      { driveSlug, nodeSlug: extractNodeSlugFromPath(pathname) || undefined },
-      {
-        replace: true,
-        search: Object.fromEntries(
-          new URLSearchParams(view.location?.search ?? ""),
-        ),
-      },
-    );
+    openAddress(addressInBar());
     console.info(
       `[RemoteFirst] Reopened /d/${driveSlug}: the drive was asked for before it could be read.`,
     );
@@ -1093,9 +1145,10 @@ export function startRemoteFirstBoot(): void {
     (window as { location?: { search?: string } }).location?.search ?? "",
   );
   if (driveUrl) remoteMemory().stashDriveUrl(driveUrl);
-  // Capture any `#...` fragment before Connect's canonical redirect, Renown's
-  // `?user=` cleanup, or `reopenUnresolvedDrive` drops it.
+  // Capture any `#...` fragment before Connect's canonical redirect or Renown's
+  // `?user=` cleanup drops it.
   captureLocationHash();
+  noteAskedDocument();
   if (typeof window.setTimeout === "function") {
     holdRouteForKnownDrive();
     scheduleRouteRetry();

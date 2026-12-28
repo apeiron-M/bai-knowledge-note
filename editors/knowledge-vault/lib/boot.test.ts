@@ -51,7 +51,7 @@ vi.mock("@powerhousedao/reactor-browser", () => ({
   DriveCollectionId: { forDrive: forDriveMock },
   addRemoteDrive: addRemoteDriveMock,
   trackDriveArrival: trackDriveArrivalMock,
-  getPHNavigation: () => ({ open: openMock }),
+  syncSelectionFromPath: vi.fn(),
   getPHStore: () => (globalThis as unknown as { ph?: unknown }).ph,
   subscribePHStore: subscribePHStoreMock,
   refreshDriveMembership: refreshDriveMembershipMock,
@@ -353,6 +353,24 @@ describe("startRemoteFirstBoot / adopt", () => {
       ).ph.renown.getBearerToken = () => Promise.resolve("token");
     }
 
+    /** The page's address; `openMock` hears each address that Connect is given. */
+    function openedOn(pathname: string, search = "", hash = "") {
+      const location = { pathname, search, hash };
+      vi.stubGlobal("location", location);
+      vi.stubGlobal("history", {
+        state: null,
+        length: 1,
+        replaceState: (_state: unknown, _title: string, address: string) => {
+          const url = new URL(address, "http://connect.test");
+          location.pathname = url.pathname;
+          location.search = url.search;
+          location.hash = url.hash;
+          openMock(address);
+        },
+      });
+      return location;
+    }
+
     /** Connect selects the drive when its route loader finds it. */
     function connectOpensTheDrive() {
       openMock.mockImplementation(() => {
@@ -384,20 +402,67 @@ describe("startRemoteFirstBoot / adopt", () => {
       keepDriveList();
       readsDriveWithSlug();
       connectOpensTheDrive();
-      vi.stubGlobal("location", {
-        pathname: `/d/${SLUG}/a-note`,
-        search: "?code=abc",
-      });
+      openedOn(`/d/${SLUG}/a-note`, "?code=abc");
       await bootWith(makeSync(makeRemote([SENTINEL])));
       await vi.advanceTimersByTimeAsync(30_000);
       expect(openMock).toHaveBeenCalledTimes(1);
-      expect(openMock).toHaveBeenCalledWith(
-        { driveSlug: SLUG, nodeSlug: "a-note" },
-        { replace: true, search: { code: "abc" } },
-      );
+      expect(openMock).toHaveBeenCalledWith(`/d/${SLUG}/a-note?code=abc`);
     });
 
-    it("stashes a URL hash across boot and reopen so getPHNavigation().open() does not lose it", async () => {
+    it("ANOTHER APP'S DRIVE: what follows the # stays in the address", async () => {
+      stubVaultLookup("power-bd");
+      openedOn("/d/power-bd", "", "#settings");
+      connectOpensTheDrive();
+      await bootWith(makeSync(makeRemote([])));
+      (globalThis as unknown as { ph: { drives?: unknown } }).ph.drives = [
+        { header: { id: "bd-1", slug: "power-bd" } },
+      ];
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(openMock).toHaveBeenCalledTimes(1);
+      expect(window.location.hash).toBe("#settings");
+    });
+
+    describe("a document that is newer than this browser's old copy", () => {
+      /** Connect has the drive open, from the old copy. */
+      async function bootOnOldCopy(startPage: boolean) {
+        stubVaultLookup(VAULT_APP);
+        readsDriveWithSlug();
+        const location = openedOn(`/d/${SLUG}/a-new-note`);
+        setDrivesMock.mockImplementation((drives: unknown) => {
+          const { ph } = globalThis as unknown as {
+            ph: { drives?: unknown; selectedDriveId?: string };
+          };
+          ph.drives = drives;
+          ph.selectedDriveId = DRIVE_ID;
+          if (startPage) location.pathname = `/d/${SLUG}`;
+        });
+        await bootWith(makeSync(makeRemote([SENTINEL])));
+        await vi.advanceTimersByTimeAsync(30_000);
+      }
+
+      it("is opened again when Connect went to the start page, once", async () => {
+        openMock.mockImplementation(() => {
+          window.location.pathname = `/d/${SLUG}`; // really gone: dropped again
+        });
+        await bootOnOldCopy(true);
+        expect(openMock.mock.calls).toEqual([[`/d/${SLUG}/a-new-note`]]);
+      });
+
+      it("is left alone when Connect opened it", async () => {
+        await bootOnOldCopy(false);
+        expect(openMock).not.toHaveBeenCalled();
+      });
+
+      it("is left alone when the reader has gone on", async () => {
+        setTimeout(() => {
+          (window.history as unknown as { length: number }).length = 2;
+        }, 0);
+        await bootOnOldCopy(true);
+        expect(openMock).not.toHaveBeenCalled();
+      });
+    });
+
+    it("keeps a URL hash across boot and reopen, in the address and for the vault", async () => {
       const sessionMap = new Map<string, string>();
       vi.stubGlobal("sessionStorage", {
         getItem: (k: string) => sessionMap.get(k) ?? null,
@@ -408,14 +473,11 @@ describe("startRemoteFirstBoot / adopt", () => {
       keepDriveList();
       readsDriveWithSlug();
       connectOpensTheDrive();
-      vi.stubGlobal("location", {
-        pathname: `/d/${SLUG}`,
-        search: "",
-        hash: "#/note/note-42",
-      });
+      const location = openedOn(`/d/${SLUG}`, "", "#/note/note-42");
       await bootWith(makeSync(makeRemote([SENTINEL])));
       await vi.advanceTimersByTimeAsync(30_000);
       expect(openMock).toHaveBeenCalledTimes(1);
+      expect(location.hash).toBe("#/note/note-42");
       const { peekPendingHash } = await import("./hash-link.js");
       expect(
         peekPendingHash({ driveId: DRIVE_ID, driveSlug: SLUG })?.hash,
@@ -426,7 +488,7 @@ describe("startRemoteFirstBoot / adopt", () => {
       stubVaultLookup(VAULT_APP);
       keepDriveList();
       readsDriveWithSlug();
-      vi.stubGlobal("location", { pathname: `/d/${SLUG}`, search: "" });
+      openedOn(`/d/${SLUG}`);
       const sync = makeSync(makeRemote([SENTINEL]));
       vi.stubGlobal("window", globalThis);
       await bootWith(sync);
@@ -442,7 +504,7 @@ describe("startRemoteFirstBoot / adopt", () => {
       stubVaultLookup(VAULT_APP);
       keepDriveList();
       readsDriveWithSlug();
-      vi.stubGlobal("location", { pathname: "/", search: "" });
+      openedOn("/");
       await bootWith(makeSync(makeRemote([SENTINEL])));
       await vi.advanceTimersByTimeAsync(30_000);
       expect(openMock).not.toHaveBeenCalled();
@@ -466,7 +528,7 @@ describe("startRemoteFirstBoot / adopt", () => {
           }),
         ),
       );
-      vi.stubGlobal("location", { pathname: `/d/${SLUG}`, search: "" });
+      openedOn(`/d/${SLUG}`);
       const sync = makeSync(makeRemote([SENTINEL]));
       sync.list.mockReturnValue([]);
       await bootWith(sync);
@@ -481,7 +543,7 @@ describe("startRemoteFirstBoot / adopt", () => {
 
     it("NEVER ADDED: adds nothing for a drive that is not a vault", async () => {
       stubVaultLookup("some-other-app");
-      vi.stubGlobal("location", { pathname: `/d/${SLUG}`, search: "" });
+      openedOn(`/d/${SLUG}`);
       const sync = makeSync(makeRemote([SENTINEL]));
       sync.list.mockReturnValue([]);
       await bootWith(sync);
@@ -504,7 +566,7 @@ describe("startRemoteFirstBoot / adopt", () => {
         stubVaultLookup(VAULT_APP);
         keepDriveList();
         readsDriveWithSlug();
-        vi.stubGlobal("location", { pathname: "/", search: "" });
+        openedOn("/");
         await bootWith(sync);
         expect(listed()).toEqual([DRIVE_ID]);
         const call = subscribePHStoreMock.mock.calls.find(
@@ -540,7 +602,7 @@ describe("startRemoteFirstBoot / adopt", () => {
       stubVaultLookup(VAULT_APP);
       keepDriveList();
       readsDriveWithSlug();
-      vi.stubGlobal("location", { pathname: `/d/${SLUG}`, search: "" });
+      openedOn(`/d/${SLUG}`);
       await bootWith(makeSync(makeRemote([SENTINEL])));
       // Seven timed looks follow the first; the link is opened three times at most.
       await vi.advanceTimersByTimeAsync(60_000);
