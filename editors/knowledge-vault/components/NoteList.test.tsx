@@ -59,6 +59,17 @@ describe("NoteList, by where the notes came from", () => {
     expect(html).toContain("These 5 came from 1 source and sit in 3 topics.");
   });
 
+  it("counts only the notes that have a source, or a topic", () => {
+    const mixed = [...book, note("n6", "Lamps fail in winter"), note("n7", "Salt eats switches")];
+    const html = renderToStaticMarkup(<NoteList notes={mixed} mocs={mocs} tree={tree} />);
+    expect(html).toContain("Of these 7, 5 came from 1 source and 5 sit in 3 topics.");
+  });
+
+  it("doesn't count a topic that holds no note", () => {
+    const empty = renderToStaticMarkup(<NoteList notes={notes} mocs={[moc("t", "Lamps", "TOPIC", [])]} />);
+    expect(empty).not.toContain("1 topic.");
+  });
+
   it("explains how notes work on a first visit, with the vault's own largest source", () => {
     expect(html).toContain("How notes work");
     expect(html).toContain("You add a source");

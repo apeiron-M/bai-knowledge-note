@@ -89,8 +89,8 @@ export function OriginalFileRow({
             className="min-w-0 flex-1 text-[12.5px]"
             style={{ color: "var(--bai-text-muted)" }}
           >
-            No original attached — an older pasted source, or a conversion whose
-            attachment step failed.
+            There is no original file: the text was pasted, or its file could
+            not be attached.
           </span>
           <button
             type="button"

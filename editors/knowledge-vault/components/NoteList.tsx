@@ -11,6 +11,7 @@ import {
   rankNotes,
   searchWords,
   type NotesSource,
+  notesWhere,
 } from "../lib/notes-view.js";
 import { kindLabel, plural, type TreeNodeLike } from "../lib/vault-lookups.js";
 import { LIBRARY_CSS } from "./library-css.js";
@@ -305,7 +306,6 @@ export function NoteList({
     );
   }
 
-  const sourceCount = index.sources.filter((s) => s.kind !== "none").length;
   const kinds = new Map<string, number>();
   for (const n of pool) if (n.noteType) kinds.set(n.noteType, (kinds.get(n.noteType) ?? 0) + 1);
   const kindItems: NotesMenuItem[] = [
@@ -334,7 +334,7 @@ export function NoteList({
   };
 
   const found = matched.size;
-  const counts = [sourceCount > 0 && `came from ${plural(sourceCount, "source")}`, index.topicCount > 0 && `sit in ${plural(index.topicCount, "topic")}`].filter(Boolean).join(" and ");
+  const where = notesWhere(index);
   let content: ReactNode;
   if (scope && pool.length === 0) {
     content = null;
@@ -404,7 +404,7 @@ export function NoteList({
       </div>
       <p className="lib-sub">
         Each note is one idea the vault took from a source you added, written as a sentence you can agree or disagree with.
-        {counts && ` These ${notes.length} ${counts}.`}
+        {where && ` ${where}`}
       </p>
       {how && <HowNotesWork example={howExample(index)} onDismiss={() => { setHow(false); setHowDismissed(true); }} />}
       {scope && (

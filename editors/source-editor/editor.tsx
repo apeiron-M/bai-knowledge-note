@@ -311,6 +311,7 @@ export default function Editor() {
       <IngestForm
         dispatch={dispatch}
         sourceId={document.header.id}
+        name={document.header.name}
         pipelineDispatch={pipelineDispatch}
       />
     );
@@ -959,6 +960,7 @@ function EditInPlace({
 function IngestForm({
   dispatch,
   sourceId,
+  name,
   pipelineDispatch,
 }: {
   dispatch: (
@@ -967,12 +969,14 @@ function IngestForm({
       | ReturnType<typeof actions.setSourceStatus>,
   ) => void;
   sourceId: string | undefined;
+  /** The name typed when the source was created: its title, until a person changes it. */
+  name: string;
   /** Present when the drive has a processing queue. */
   pipelineDispatch:
     | ((action: ReturnType<typeof pipelineActions.addTask>) => void)
     | undefined;
 }) {
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(name);
   const [content, setContent] = useState("");
   const [sourceType, setSourceType] = useState("ARTICLE" as string);
   const [desc, setDesc] = useState("");

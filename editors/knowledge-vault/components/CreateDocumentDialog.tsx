@@ -6,6 +6,8 @@ import {
 } from "@powerhousedao/reactor-browser";
 import { useFolderMap } from "../hooks/use-drive-init.js";
 import { createDocumentRemote } from "../lib/remote-reactor.js";
+import { applyAndWait } from "../hooks/use-save-answer.js";
+import { toEnvelopes } from "../../shared/action-envelope.js";
 import { triggerVaultPull } from "../hooks/use-remote-first.js";
 
 type CreateDocumentDialogProps = {
@@ -29,6 +31,28 @@ const DOC_TYPE_FOLDER: Record<string, string> = {
   "bai/research-claim": "research",
   "bai/wbs": "projects",
 };
+
+/**
+ * Creates the document under the typed name. A note's title is its claim, and
+ * the typed name is one, so it becomes the title too. A map and a source ask for
+ * their title in a form of their own, which starts with this name.
+ */
+export async function createNamedDocument(
+  options: Parameters<typeof createDocumentRemote>[0],
+): Promise<string> {
+  const id = await createDocumentRemote(options);
+  if (options.documentType === "bai/knowledge-note") {
+    const input = { title: options.name, updatedAt: new Date().toISOString() };
+    const failed = await applyAndWait(
+      toEnvelopes([{ type: "SET_TITLE", input }]),
+      id,
+    );
+    // The note is there and opens; its title can be typed again.
+    if (failed.length > 0)
+      console.error("[CreateDocument] Title not saved:", failed[0]);
+  }
+  return id;
+}
 
 export function CreateDocumentDialog({
   open,
@@ -75,7 +99,7 @@ export function CreateDocumentDialog({
       // a locally-created document could never persist (the drive's
       // replica exceeds Chrome's IndexedDB value limit) nor sync (the
       // channel is scoped to the drive document).
-      const newId = await createDocumentRemote({
+      const newId = await createNamedDocument({
         documentType,
         name: name.trim(),
         driveId,

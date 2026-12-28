@@ -195,7 +195,7 @@ export default function Editor() {
   }, []);
 
   if (!initialized) {
-    return <InitForm dispatch={dispatch} />;
+    return <InitForm dispatch={dispatch} name={document.header.name} />;
   }
 
   const tier = state.tier ?? "TOPIC";
@@ -767,10 +767,13 @@ function EditInPlace({
 
 function InitForm({
   dispatch,
+  name,
 }: {
+  /** The name typed when the map was created: its title, until a person changes it. */
+  name: string;
   dispatch: (action: ReturnType<typeof actions.createMoc>) => void;
 }) {
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(name);
   const [desc, setDesc] = useState("");
   const [orient, setOrient] = useState("");
   const [tier, setTier] = useState<string>("TOPIC");

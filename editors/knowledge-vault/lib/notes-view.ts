@@ -1,7 +1,7 @@
 import { NOTE_LINK_TYPES, isNoteGroup, type SourceTimeline, type TimelineAddition } from "../../../processors/graph-indexer/source-timeline.js";
 import type { KnowledgeNoteInfo } from "../hooks/use-knowledge-notes.js";
 import type { MocInfo } from "../hooks/use-knowledge-mocs.js";
-import { hubMap, noteTopicIndex, sourceDocuments, type TreeNodeLike } from "./vault-lookups.js";
+import { hubMap, noteTopicIndex, plural, sourceDocuments, type TreeNodeLike } from "./vault-lookups.js";
 import { kindWord } from "./timeline/additions.js";
 
 /**
@@ -205,6 +205,22 @@ export function buildNotesIndex({ notes, mocs, tree, timeline }: NotesViewInput)
     searchText.set(n.id, [n.title ?? n.name, n.description ?? "", topicOf.get(n.id)?.title ?? "", sourceOf.get(n.id)?.name ?? ""].join(" ").toLowerCase());
   }
   return { byId, links, sourceOf, partOf, passageOf, topicOf, sources, topics, topicCount: mocs.filter((m) => m !== hub).length, searchText };
+}
+
+/** Where the notes came from and where they sit, in one true sentence; "" when there is nothing to tell. */
+export function notesWhere(index: NotesIndex): string {
+  const total = index.byId.size;
+  const sources = index.sources.filter((s) => s.kind !== "none").length;
+  const topics = index.topics.reduce((n, g) => n + (g.moc ? 1 : 0) + g.subtopics.length, 0);
+  const sourced = index.sourceOf.size;
+  const placed = total - (index.topics.find((g) => !g.moc)?.noteIds.length ?? 0);
+  const all = (!sources || sourced === total) && (!topics || placed === total);
+  const parts = [
+    sources > 0 && `${all ? "" : `${sourced} `}came from ${plural(sources, "source")}`,
+    topics > 0 && `${all ? "" : `${placed} `}${!all && placed === 1 ? "sits" : "sit"} in ${plural(topics, "topic")}`,
+  ].filter(Boolean);
+  if (!parts.length) return "";
+  return `${all ? `These ${total}` : `Of these ${total},`} ${parts.join(" and ")}.`;
 }
 
 function rankOrder(byId: Map<string, KnowledgeNoteInfo>, links: Map<string, NoteLink[]>, a: string, b: string): number {
