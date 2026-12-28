@@ -10,6 +10,8 @@ import {
 import type { NoteType } from "document-models/knowledge-note";
 import { StatusBar } from "./components/status-bar.js";
 import { TopicsBar } from "./components/topics-bar.js";
+import { ContentBox } from "./components/content-box.js";
+import { draftToShow, type ContentDraft } from "./lib/content-draft.js";
 import { LinksSection } from "./components/links-section.js";
 import { SupersededBanner } from "./components/superseded-banner.js";
 import { supersededBy as findSupersededBy } from "../knowledge-vault/lib/supersession.js";
@@ -93,6 +95,8 @@ const STYLES = `
 /* the body: reading and editing share one surface, so switching moves nothing */
 .note-ed .ne-sheet, .note-ed .ne-sheetedit { display: block; width: 100%; max-width: 64rem; margin: 0 auto; padding: 28px 40px; min-height: 40vh; background: var(--bai-deep); border: 1px solid var(--bai-border); border-top: 0; }
 .note-ed .ne-sheetedit { color: var(--bai-text); font: 13.5px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; outline: none; }
+.note-ed .ne-unsaved { max-width: 64rem; margin: 0 auto; padding: 10px 40px; background: var(--bai-surface); border: 1px solid var(--bai-border); border-top: 0; font-size: 12.5px; color: var(--bai-warn); }
+.note-ed .ne-unsaved button { border: 0; background: none; padding: 0 4px; color: var(--bai-accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .note-ed .ne-empty { margin: 0; font-style: italic; color: var(--bai-text-faint); font-size: 14px; }
 
 /* where this sits: the graph position, on the page rather than behind a tab */
@@ -147,7 +151,10 @@ export default function Editor() {
   // it was invisible until the field stopped accepting keystrokes.
   const [descLen, setDescLen] = useState<number | null>(null);
   const [descFocused, setDescFocused] = useState(false);
-  const [contentMode, setContentMode] = useState<"preview" | "edit">("preview");
+  // The note being edited, and its text on the way to the Switchboard. Both
+  // name their note, so neither carries over to the next one.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<ContentDraft | null>(null);
 
   // Links now live in the reactor's DocumentRelationship table; read
   // the current note's outgoing edges from the subgraph projection
@@ -212,6 +219,19 @@ export default function Editor() {
     el.style.height = `${el.scrollHeight}px`;
   }, [stateDescription]);
 
+  const noteId = document?.header.id;
+  const editing = noteId !== undefined && editingId === noteId;
+  const savedContent = globalState?.content ?? "";
+  const shownDraft = noteId ? draftToShow(draft, noteId, savedContent) : null;
+  const content = shownDraft?.text ?? savedContent;
+
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    // The box stays open while other fields are used, so it takes in a text
+    // that changed elsewhere just as the title does.
+    if (contentRef.current) takeInWhenIdle(contentRef.current, content);
+  }, [content]);
+
   const handleSetTitle = useCallback(
     (title: string) => {
       if (title && title !== stateTitle) {
@@ -244,10 +264,28 @@ export default function Editor() {
   );
 
   const handleSetContent = useCallback(
-    (content: string) => {
-      dispatch?.(actions.setContent({ content, updatedAt: timestamp() }));
+    (text: string) => {
+      if (!noteId) return;
+      const saving: ContentDraft = {
+        noteId,
+        text,
+        before: savedContent,
+        state: "saving",
+      };
+      const settle = (state: "saved" | "failed") =>
+        setDraft((now) => {
+          // A later save took over, or this one has failed already.
+          if (now?.text !== text || now.noteId !== noteId) return now;
+          return now.state === "saving" ? { ...now, state } : now;
+        });
+      setDraft(saving);
+      dispatch?.(
+        actions.setContent({ content: text, updatedAt: timestamp() }),
+        () => settle("failed"),
+        () => settle("saved"),
+      );
     },
-    [dispatch],
+    [dispatch, noteId, savedContent],
   );
 
   const handleSetMetadataField = useCallback(
@@ -413,9 +451,10 @@ export default function Editor() {
               <div className="topicrow">
                 <TopicsBar
                   topics={state.topics}
-                  editable={contentMode === "edit"}
-                  onAddTopic={(id, name) =>
-                    dispatch(actions.addTopic({ id, name }))
+                  key={document.header.id}
+                  editable={editing}
+                  onAddTopic={(id, name, onFailed) =>
+                    dispatch(actions.addTopic({ id, name }), onFailed)
                   }
                   onRemoveTopic={(id) => dispatch(actions.removeTopic({ id }))}
                 />
@@ -452,30 +491,38 @@ export default function Editor() {
                 {view === "note" && (
                   <button
                     type="button"
-                    className={
-                      contentMode === "edit" ? "modetoggle on" : "modetoggle"
-                    }
+                    className={editing ? "modetoggle on" : "modetoggle"}
                     onClick={() =>
-                      setContentMode(
-                        contentMode === "edit" ? "preview" : "edit",
-                      )
+                      setEditingId(editing ? null : document.header.id)
                     }
                   >
-                    {contentMode === "edit" ? "Done" : "Edit"}
+                    {editing ? "Done" : "Edit"}
                   </button>
                 )}
               </div>
             </header>
 
+            {view === "note" && shownDraft?.state === "failed" && (
+              <p className="ne-unsaved" role="alert">
+                Your text is not saved yet.
+                <button
+                  type="button"
+                  onClick={() => handleSetContent(shownDraft.text)}
+                >
+                  Try again
+                </button>
+              </p>
+            )}
+
             {view === "note" &&
-              (contentMode === "preview" ? (
+              (!editing ? (
                 // Read-only on purpose: a click handler here made selecting
                 // text or following a link swap the note for a textarea, so it
                 // could not be read calmly. Only the Edit button changes mode.
                 <div className="ne-sheet">
-                  {state.content ? (
+                  {content ? (
                     <MarkdownPreview
-                      content={state.content}
+                      content={content}
                       scale="reading"
                       documentId={document.header.id}
                     />
@@ -486,16 +533,11 @@ export default function Editor() {
                   )}
                 </div>
               ) : (
-                <textarea
-                  className="ne-sheetedit"
-                  defaultValue={state.content ?? ""}
-                  placeholder="Write your note content here... (supports markdown)"
-                  rows={20}
-                  autoFocus
-                  onBlur={(e) => {
-                    handleSetContent(e.target.value);
-                    setContentMode("preview");
-                  }}
+                <ContentBox
+                  key={document.header.id}
+                  boxRef={contentRef}
+                  text={content}
+                  onSave={handleSetContent}
                 />
               ))}
 
