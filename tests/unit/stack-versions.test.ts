@@ -53,7 +53,19 @@ function isStackPackage(name: string): boolean {
   return name.startsWith("@powerhousedao/") || name === "document-model";
 }
 
-/** Every stack package we pin, with each version we pin it at. */
+/** Whether a range like `~6.3.0` lets the version in; any other text only itself. */
+function admits(range: string, version: string): boolean {
+  if (!range.startsWith("~")) return range === version;
+  const [major, minor, patch] = range.slice(1).split(".").map(Number);
+  const [ourMajor, ourMinor, ourPatch] = version.split(".").map(Number);
+  return ourMajor === major && ourMinor === minor && ourPatch >= patch;
+}
+
+/**
+ * Every stack package we pin, with each version we pin it at. The peers are
+ * ranges on purpose, so an install follows the small updates of the stack;
+ * a range that lets our pin in is no second pin.
+ */
 function ourPins(): Map<string, Set<string>> {
   const manifest = readManifest(join(ROOT, "package.json"));
   const pins = new Map<string, Set<string>>();
@@ -61,6 +73,8 @@ function ourPins(): Map<string, Set<string>> {
     for (const [name, version] of Object.entries(manifest[section] ?? {})) {
       if (!isStackPackage(name)) continue;
       const versions = pins.get(name) ?? new Set<string>();
+      if (section === "peerDependencies" && [...versions].some((pin) => admits(version, pin)))
+        continue;
       versions.add(version);
       pins.set(name, versions);
     }
@@ -114,6 +128,13 @@ describe("Powerhouse stack versions", () => {
     }
 
     expect(mismatches).toEqual([]);
+  });
+
+  it("lets a peer range in only when it admits the pin", () => {
+    expect(admits("~6.3.0", "6.3.13")).toBe(true);
+    expect(admits("~6.3.14", "6.3.13")).toBe(false);
+    expect(admits("~6.2.0", "6.3.13")).toBe(false);
+    expect(admits("6.3.12", "6.3.13")).toBe(false);
   });
 
   it("actually compares against an installed stack", () => {
