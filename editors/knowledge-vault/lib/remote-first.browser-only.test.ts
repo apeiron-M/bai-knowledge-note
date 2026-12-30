@@ -101,7 +101,8 @@ async function connectWithVault(onScreen = VAULT) {
   const { enableRemoteFirst } = await import("./remote-first.js");
   enableRemoteFirst({ endpoint: "https://switchboard.example/graphql", driveId: VAULT });
   const ph = store as unknown as { documentCache: ReactorBrowser.IDocumentCache };
-  return { browser, sdk, ph, connectCache };
+  const open = () => enableRemoteFirst({ endpoint: "https://switchboard.example/graphql", driveId: VAULT });
+  return { browser, sdk, ph, connectCache, open };
 }
 
 const edit = { type: "EDIT_INVOICE", input: { amount: 1200 }, scope: "global" } as never;
@@ -181,6 +182,24 @@ describe("remote-first and a document only this browser holds", () => {
     expect(await ph.documentCache.get("note-1")).toBe(note);
     await sdk.dispatchActions(edit, note as never);
 
+    expect(remoteCalls).toContain("write.execute note-1");
+    expect(browser.calls).toEqual([]);
+  });
+
+  it("is put in place again after another app handed Connect's own client and cache back", async () => {
+    const { browser, sdk, ph, connectCache, open } = await connectWithVault();
+    const { remoteFirstActiveFor } = await import("./remote-first.js");
+    expect(remoteFirstActiveFor(VAULT)).toBe(true);
+
+    // What Power BD and Atelier leave behind when they close.
+    sdk.setReactorClient(browser.client as never);
+    sdk.setDocumentCache(connectCache);
+    expect(remoteFirstActiveFor(VAULT)).toBe(false); // the note's editor waits for the swap
+
+    open();
+    expect(remoteFirstActiveFor(VAULT)).toBe(true);
+    expect(await ph.documentCache.get("note-1")).toBe(note);
+    await sdk.dispatchActions(edit, note as never);
     expect(remoteCalls).toContain("write.execute note-1");
     expect(browser.calls).toEqual([]);
   });

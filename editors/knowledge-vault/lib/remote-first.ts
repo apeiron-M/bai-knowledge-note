@@ -106,6 +106,11 @@ function phSlots(): PHSlots {
 type AnyClient = Record<string | symbol, unknown>;
 
 export type RemoteFirstHandle = {
+  /**
+   * Whether `window.ph` still holds what this swap put there. Another app that
+   * opens puts in a client of its own, and hands Connect's back when it closes.
+   */
+  inPlace: () => boolean;
   /** Restore the original client + cache (other drives unaffected). */
   restore: () => void;
   /** The GraphQL client used for remote document reads/writes. */
@@ -1229,7 +1234,7 @@ function setActive(next: typeof active): void {
 
 /** Whether the client and cache swap is in place for this drive. */
 export function remoteFirstActiveFor(driveId: string): boolean {
-  return active?.driveId === driveId;
+  return active?.driveId === driveId && active.handle.inPlace();
 }
 
 /**
@@ -1259,7 +1264,7 @@ export function enableRemoteFirst(options: {
 }): RemoteFirstHandle {
   // Re-entrant per drive: React StrictMode double-mounts effects, and
   // an editor remount must not stack proxies on top of proxies.
-  if (active?.driveId === options.driveId) return active.handle;
+  if (active && remoteFirstActiveFor(options.driveId)) return active.handle;
   active?.handle.restore();
 
   suppressSentryWebVitalsNoise();
@@ -1399,6 +1404,13 @@ export function enableRemoteFirst(options: {
 
   const handle: RemoteFirstHandle = {
     remoteClient,
+    inPlace: () => {
+      const slots = phSlots();
+      return (
+        slots.documentCache === vaultCache &&
+        (installedClient === undefined || slots.reactorClient === installedClient)
+      );
+    },
     restore: () => {
       // Silence this cache before handing the slot back, or it keeps
       // revalidating from the window events it is still subscribed to.
