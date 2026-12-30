@@ -43,6 +43,50 @@ it("paints the drive snapshot, retains a failed leg, and clears both on a cold s
   expect(view.current()).toMatchObject({ nodes: [], allNodes: [], isLoading: true, error: null });
 });
 
+it("asks for each link without its id and its target's title, and fills both in", async () => {
+  drive.id = "links";
+  const [a, b, source] = ["a", "b", "c"].map((c) => `${c.repeat(8)}-0000-4000-8000-${c.repeat(12)}`);
+  const titles: Record<string, string> = { [a]: "First", [b]: "A note with a title of a usual length, about sixty letters" };
+  const link = (from: string, to: string, linkType: string, reason: string | null) => ({
+    id: `${from}-${to}-${linkType}`, sourceDocumentId: from, targetDocumentId: to, linkType,
+    targetTitle: titles[to] ?? null, reason, confidence: reason && "grounded",
+  });
+  // As the server has them: a link keeps the title from when it was made.
+  const stored = [link(b, a, "BUILDS_ON", "why"), link(a, source, "DERIVED_FROM", null), link(a, b, "RELATES_TO", null)];
+  const shown = () => stored.map((e) => ({ ...e, targetTitle: titles[e.targetDocumentId] ?? null }));
+  const kept = [link(a, b, "CONTRADICTS", "kept")];
+  sessionStorage.setItem("bai-graph-snapshot:v1:links", JSON.stringify({ nodes: [{ documentId: a }], edges: kept, allNodes: [] }));
+
+  const sent: number[] = [];
+  vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ data: {} })));
+  // Answers with the fields that were asked for, as GraphQL does.
+  vi.mocked(fetchKnowledgeGraph).mockImplementation((_url, init) => {
+    const { query } = JSON.parse(init?.body as string) as { query: string };
+    const asked = /knowledgeGraphEdges\([^)]*\) \{([^}]*)\}/.exec(query)![1].trim().split(/\s+/);
+    const edges = stored.map((e) => Object.fromEntries(Object.entries(e).filter(([field]) => asked.includes(field))));
+    sent.push(JSON.stringify(edges).length);
+    return Promise.resolve(Response.json({ data: {
+      knowledgeGraphNodes: Object.entries(titles).map(([documentId, title]) => ({ documentId, title })),
+      knowledgeGraphEdges: edges,
+    } }));
+  });
+  const settle = () => update(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+  const view = await mountHook(() => useGraphMetadata(), null);
+  expect(view.commits[0].edges).toEqual(kept);
+  await settle();
+  expect(view.current().edges).toEqual(shown());
+
+  titles[b] = "Renamed";
+  await update(() => view.current().refetch());
+  await settle();
+  expect(view.current().edges).toEqual(shown());
+  expect(view.current().edges[2].targetTitle).toBe("Renamed");
+
+  // Before: 924 characters for these three links, in each of the two answers.
+  expect(sent).toEqual([531, 531]);
+});
+
 it("debounces restored search, ignores late hits and empties the list on clear", async () => {
   vi.useFakeTimers();
   saveSearchQuery("one");
