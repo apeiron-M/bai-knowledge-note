@@ -156,11 +156,9 @@ const NODES_QUERY = `
       documentType
     }
     knowledgeGraphEdges(driveId: $driveId) {
-      id
       sourceDocumentId
       targetDocumentId
       linkType
-      targetTitle
       reason
       confidence
     }
@@ -178,7 +176,7 @@ const DRIVE_TREE_QUERY = `
 type RawResponse = {
   data?: {
     knowledgeGraphNodes?: GraphNodeMetadata[];
-    knowledgeGraphEdges?: GraphEdgeMetadata[];
+    knowledgeGraphEdges?: Omit<GraphEdgeMetadata, "id" | "targetTitle">[];
   };
   errors?: { message?: string }[];
 };
@@ -411,10 +409,16 @@ async function fetchGraphNodesAndEdges(
   if (json.errors?.length) {
     throw new Error(json.errors.map((e) => e.message ?? "?").join("; "));
   }
-  return {
-    nodes: json.data?.knowledgeGraphNodes ?? EMPTY_NODES,
-    edges: json.data?.knowledgeGraphEdges ?? EMPTY_EDGES,
-  };
+  const nodes = json.data?.knowledgeGraphNodes ?? EMPTY_NODES;
+  const titles = new Map(nodes.map((n) => [n.documentId, n.title]));
+  // Not asked for, as they repeat what the answer holds: about 1 MB in a big
+  // vault. The id is put together the way the indexer does it.
+  const edges = json.data?.knowledgeGraphEdges?.map((e) => ({
+    ...e,
+    id: `${e.sourceDocumentId}-${e.targetDocumentId}-${e.linkType}`,
+    targetTitle: titles.get(e.targetDocumentId) ?? null,
+  }));
+  return { nodes, edges: edges ?? EMPTY_EDGES };
 }
 
 /**
