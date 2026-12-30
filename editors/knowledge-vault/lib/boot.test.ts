@@ -295,6 +295,46 @@ describe("startRemoteFirstBoot / adopt", () => {
       expect(sync.add).not.toHaveBeenCalled();
     });
 
+    it("OLD COPY: asks the server when a neutralised channel can no longer correct the list", async () => {
+      const server = stubVaultLookup(VAULT_APP);
+      await bootWith(
+        makeSync(makeRemote([SENTINEL])),
+        "0xabc",
+        listedAs("power-bd"),
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(server).toHaveBeenCalledTimes(1);
+      const drives = setDrivesMock.mock.calls.at(-1)?.[0] as ReturnType<
+        typeof listedAs
+      >["drives"];
+      expect(drives.map((d) => d.header.meta.preferredEditor)).toEqual([
+        VAULT_APP,
+      ]);
+    });
+
+    it("SWITCHED ELSEWHERE: stops the replication once sync brings the change", async () => {
+      const server = stubVaultLookup(VAULT_APP);
+      const sync = makeSync(makeRemote(["*"]));
+      await bootWith(sync, "0xabc", listedAs("power-bd"));
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(server).toHaveBeenCalledTimes(0);
+
+      Object.assign(
+        (globalThis as unknown as { ph: object }).ph,
+        listedAs(VAULT_APP),
+      );
+      // Real ticks too: the channel id is hashed in real time.
+      for (let i = 0; i < 4; i++) {
+        await vi.advanceTimersByTimeAsync(400);
+        await realTick(5);
+      }
+      expect(server).toHaveBeenCalledTimes(1);
+      expect(sync.add).toHaveBeenCalledTimes(1);
+      expect(sync.add.mock.calls[0]?.[3]).toMatchObject({
+        documentId: [SENTINEL],
+      });
+    });
+
     it.each([
       ["listed as a vault", listedAs(VAULT_APP)],
       ["listed without an app", listedAs()],

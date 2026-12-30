@@ -21,7 +21,8 @@
  * - no-op outside a browser, so the node/reactor build is unaffected;
  * - only touches drives whose `preferredEditor` is the vault app, established
  *   by asking the Switchboard directly: local state may itself be
- *   mid-replication, so it is only believed when it names another app;
+ *   mid-replication, so it is only believed when it names another app, and
+ *   only while sync can still correct it;
  * - idempotent per drive, and safe to run alongside `useRemoteFirst()`, which
  *   still owns drive hydration and selected-document freshness.
  */
@@ -230,11 +231,25 @@ async function readDriveInfo(ref: string): Promise<DriveInfo | null> {
 
 /** Whether this drive wants the vault app. */
 async function isVaultDrive(driveId: string): Promise<boolean> {
-  const listed = currentDrives().find((d) => d.header.id === driveId);
-  const app = listed?.header.meta?.preferredEditor;
-  if (app && app !== VAULT_APP_ID) return false;
   const info = await readDriveInfo(driveId);
   return info !== null && isVaultDriveInfo(info);
+}
+
+function deliversNothing(filter: { documentId: string[] }): boolean {
+  return (
+    filter.documentId.length === 1 && filter.documentId[0] === SYNC_NOTHING
+  );
+}
+
+/**
+ * Whether Connect lists this drive with another app. Not believed when the
+ * channel delivers nothing: an old copy would then never be corrected.
+ */
+function listedWithOtherApp(driveId: string, remote: Remote): boolean {
+  if (!remote.meta || deliversNothing(remote.meta.filter)) return false;
+  const listed = currentDrives().find((d) => d.header.id === driveId);
+  const app = listed?.header.meta?.preferredEditor;
+  return Boolean(app) && app !== VAULT_APP_ID;
 }
 
 async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
@@ -252,8 +267,7 @@ async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
   adoptedClients.set(driveId, handle.remoteClient);
 
   const filter = meta.filter;
-  const alreadyScoped =
-    filter.documentId.length === 1 && filter.documentId[0] === SYNC_NOTHING;
+  const alreadyScoped = deliversNothing(filter);
   if (alreadyScoped) {
     // A working neutralised channel: remember its id, so a later re-add (a
     // tokenless boot that drops it, see recover()) reuses this server remote
@@ -799,6 +813,8 @@ function sweep(startedAt: number, timer: ReturnType<typeof setInterval>): void {
     const driveId = remote?.meta?.collectionId?.driveId;
     if (!driveId || claimed.has(driveId)) continue;
     if ((retryAt.get(driveId) ?? 0) > Date.now()) continue;
+    // Not claimed: sync may still bring a switch to the vault app.
+    if (listedWithOtherApp(driveId, remote)) continue;
     // Claim before awaiting so a slow header lookup cannot be started twice.
     claimed.add(driveId);
     void adopt(driveId, remote, sync)
