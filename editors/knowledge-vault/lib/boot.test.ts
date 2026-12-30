@@ -100,19 +100,21 @@ function makeSync(remote: FakeRemote) {
   };
 }
 
-function stubVaultLookup(preferredEditor: string) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () =>
-          Promise.resolve({
-            data: { document: { document: { preferredEditor } } },
-          }),
-      }),
-    ),
+/** What `GET /d/<id>` answers for a drive of this app. */
+const driveInfo = (preferredEditor?: string) =>
+  Response.json({ id: DRIVE_ID, slug: "my-vault", meta: { preferredEditor } });
+
+/** Answers every request with `answer`, and returns the stand-in to count with. */
+function stubServer(answer: () => Response) {
+  const server = vi.fn((_url: string, _init?: RequestInit) =>
+    Promise.resolve(answer()),
   );
+  vi.stubGlobal("fetch", server);
+  return server;
+}
+
+function stubVaultLookup(preferredEditor?: string) {
+  return stubServer(() => driveInfo(preferredEditor));
 }
 
 /**
@@ -129,6 +131,7 @@ const browserStore = new Map<string, string>();
 async function bootWith(
   sync: ReturnType<typeof makeSync>,
   address: string | null = "0xabc",
+  ph: Record<string, unknown> = {},
 ) {
   vi.stubGlobal("window", globalThis);
   vi.stubGlobal("localStorage", {
@@ -141,6 +144,7 @@ async function bootWith(
     reactorClientModule: {
       reactorModule: { syncModule: { syncManager: sync } },
     },
+    ...ph,
   });
   const { startRemoteFirstBoot } = await import("./boot.js");
   startRemoteFirstBoot();
@@ -274,6 +278,112 @@ describe("startRemoteFirstBoot / adopt", () => {
     expect(sync.add).not.toHaveBeenCalled();
     expect(setDrivesMock).not.toHaveBeenCalled();
   });
+
+  describe("which app a drive belongs to", () => {
+    const listedAs = (preferredEditor?: string) => ({
+      drives: [{ header: { id: DRIVE_ID, meta: { preferredEditor } } }],
+    });
+
+    it("asks nothing for a drive that is listed with another app", async () => {
+      const server = stubVaultLookup("power-bd");
+      const sync = makeSync(makeRemote(["*"]));
+      await bootWith(sync, "0xabc", listedAs("power-bd"));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(server).toHaveBeenCalledTimes(0);
+      expect(enableRemoteFirstMock).not.toHaveBeenCalled();
+      expect(sync.remove).not.toHaveBeenCalled();
+      expect(sync.add).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["listed as a vault", listedAs(VAULT_APP)],
+      ["listed without an app", listedAs()],
+      ["not listed", { drives: [] }],
+    ])("asks the drive's own address once when it is %s", async (_, ph) => {
+      const server = stubVaultLookup(VAULT_APP);
+      await bootWith(makeSync(makeRemote([SENTINEL])), "0xabc", ph);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(
+        server.mock.calls.map(([url, init]) => [url, init?.method]),
+      ).toEqual([[`http://switchboard.test/d/${DRIVE_ID}`, undefined]]);
+      expect(enableRemoteFirstMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a path prefix, encodes the id and sends the bearer", async () => {
+      resolveReactorEndpointMock.mockReturnValue(
+        "http://host.test/base/graphql",
+      );
+      try {
+        const server = stubVaultLookup("power-bd");
+        const remote = makeRemote(["*"]);
+        remote.meta.collectionId.driveId = "a drive/1";
+        await bootWith(makeSync(remote), "0xabc", {
+          renown: { getBearerToken: () => Promise.resolve("token") },
+        });
+        const [url, init] = server.mock.calls[0];
+        expect(url).toBe("http://host.test/base/d/a%20drive%2F1");
+        expect(new Headers(init?.headers).get("Authorization")).toBe(
+          "Bearer token",
+        );
+      } finally {
+        resolveReactorEndpointMock.mockReturnValue(
+          "http://switchboard.test/graphql",
+        );
+      }
+    });
+
+    it("sends no Authorization header without a session", async () => {
+      const server = stubVaultLookup("power-bd");
+      await bootWith(makeSync(makeRemote(["*"])), null);
+      const init = server.mock.calls[0][1];
+      expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+    });
+
+    it("leaves a drive without an app alone", async () => {
+      stubVaultLookup();
+      const sync = makeSync(makeRemote(["*"]));
+      await bootWith(sync);
+      expect(enableRemoteFirstMock).not.toHaveBeenCalled();
+      expect(sync.remove).not.toHaveBeenCalled();
+    });
+
+    it("REMOVED MEMBER: a refused vault is not hydrated, and not asked for again", async () => {
+      const server = stubServer(() =>
+        Response.json({ error: "Drive not found" }, { status: 404 }),
+      );
+      await bootWith(
+        makeSync(makeRemote([SENTINEL])),
+        "0xabc",
+        listedAs(VAULT_APP),
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(server).toHaveBeenCalledTimes(1);
+      expect(enableRemoteFirstMock).not.toHaveBeenCalled();
+      expect(setDrivesMock).not.toHaveBeenCalled();
+    });
+
+    const page = (status: number) => () =>
+      new Response("<!doctype html>", { status });
+    it.each<[string, () => Response]>([
+      ["401", () => Response.json({ error: "no" }, { status: 401 })],
+      ["403", () => Response.json({ error: "no" }, { status: 403 })],
+      ["503", () => Response.json({ error: "no" }, { status: 503 })],
+      ["a page instead of JSON", page(200)],
+      ["a 404 page, before the drive route is there", page(404)],
+      ["JSON that is not a drive", () => Response.json({})],
+    ])("asks again after %s, and adopts the vault then", async (_, failure) => {
+      let up = false;
+      const server = stubServer(() => (up ? driveInfo(VAULT_APP) : failure()));
+      await bootWith(makeSync(makeRemote([SENTINEL])));
+      expect(server).toHaveBeenCalledTimes(1);
+      expect(enableRemoteFirstMock).not.toHaveBeenCalled();
+      up = true;
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(server).toHaveBeenCalledTimes(2);
+      expect(enableRemoteFirstMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("DESKTOP HOST: does nothing — no sync listing, no Switchboard probe", async () => {
     (globalThis as Record<string, unknown>).__knowledgeVaultHost = {
       kind: "desktop",
@@ -512,22 +622,7 @@ describe("startRemoteFirstBoot / adopt", () => {
     });
 
     it("NEVER ADDED: adds a vault the link names, when the session can read it", async () => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(() =>
-          Promise.resolve({
-            ok: true,
-            json: () =>
-              Promise.resolve({
-                data: {
-                  document: {
-                    document: { id: DRIVE_ID, preferredEditor: VAULT_APP },
-                  },
-                },
-              }),
-          }),
-        ),
-      );
+      const server = stubVaultLookup(VAULT_APP);
       openedOn(`/d/${SLUG}`);
       const sync = makeSync(makeRemote([SENTINEL]));
       sync.list.mockReturnValue([]);
@@ -538,8 +633,28 @@ describe("startRemoteFirstBoot / adopt", () => {
       expect(addRemoteDriveMock).toHaveBeenCalledWith(
         `http://switchboard.test/d/${DRIVE_ID}`,
       );
+      expect(server.mock.calls.map(([url]) => url)).toEqual([
+        `http://switchboard.test/d/${SLUG}`,
+      ]);
       expect(openMock).not.toHaveBeenCalled();
     });
+
+    it.each([404, 401, 503])(
+      "NEVER ADDED: adds nothing when the server answers %i",
+      async (status) => {
+        const server = stubServer(() =>
+          Response.json({ error: "no" }, { status }),
+        );
+        openedOn(`/d/${SLUG}`);
+        const sync = makeSync(makeRemote([SENTINEL]));
+        sync.list.mockReturnValue([]);
+        await bootWith(sync);
+        signIn();
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(server).toHaveBeenCalledTimes(1);
+        expect(addRemoteDriveMock).not.toHaveBeenCalled();
+      },
+    );
 
     it("NEVER ADDED: adds nothing for a drive that is not a vault", async () => {
       stubVaultLookup("some-other-app");
@@ -703,13 +818,7 @@ describe("startRemoteFirstBoot / adopt", () => {
               }),
           });
         }
-        return Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve({
-              data: { document: { document: { preferredEditor: VAULT_APP } } },
-            }),
-        });
+        return Promise.resolve(driveInfo(VAULT_APP));
       });
       vi.stubGlobal("fetch", fetchMock);
       const getDrive = vi.fn(async () => ({

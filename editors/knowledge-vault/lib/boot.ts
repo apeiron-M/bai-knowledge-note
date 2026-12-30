@@ -20,8 +20,8 @@
  * It is deliberately conservative:
  * - no-op outside a browser, so the node/reactor build is unaffected;
  * - only touches drives whose `preferredEditor` is the vault app, established
- *   by asking the Switchboard directly rather than through local state that
- *   may itself be mid-replication;
+ *   by asking the Switchboard directly: local state may itself be
+ *   mid-replication, so it is only believed when it names another app;
  * - idempotent per drive, and safe to run alongside `useRemoteFirst()`, which
  *   still owns drive hydration and selected-document freshness.
  */
@@ -204,29 +204,37 @@ function syncManager(): SyncManager | undefined {
   ).ph?.reactorClientModule?.reactorModule?.syncModule?.syncManager;
 }
 
+/** The address of a drive on the Switchboard, by id or slug. */
+function driveAddress(ref: string): string {
+  const origin = resolveReactorEndpoint().replace(/\/graphql$/, "");
+  return `${origin || window.location.origin}/d/${encodeURIComponent(ref)}`;
+}
+
 /**
- * Ask the Switchboard whether this drive wants the vault app.
+ * The drive's info, read as the signed-in user. Null when the drive is not
+ * there or this session may not read it; throws when the Switchboard gave no
+ * answer, so the caller can try again.
  *
- * Deliberately a plain fetch rather than the reactor client: at boot the local
- * replica is the thing that may be broken, and a drive header is one small
- * query the server can always answer.
+ * Not GraphQL's `document()`: that loads every child of the drive as well.
  */
+async function readDriveInfo(ref: string): Promise<DriveInfo | null> {
+  const res = await fetch(driveAddress(ref), { headers: await authHeaders() });
+  if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
+  // A 404 of the drive route is JSON. A starting Switchboard or a proxy sends
+  // a page instead, which says nothing about the drive: parsing it throws.
+  const info = (await res.json()) as Partial<DriveInfo>;
+  if (res.status === 404) return null;
+  if (typeof info.id !== "string") throw new Error("Not a drive's info");
+  return info as DriveInfo;
+}
+
+/** Whether this drive wants the vault app. */
 async function isVaultDrive(driveId: string): Promise<boolean> {
-  const endpoint = `${resolveReactorEndpoint()}/r`;
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: await authHeaders(),
-    body: JSON.stringify({
-      query:
-        "query($id:String!){ document(idOrSlug:$id){ document { ... on PHDocument { preferredEditor } } } }",
-      variables: { id: driveId },
-    }),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const json = (await res.json()) as {
-    data?: { document?: { document?: { preferredEditor?: string | null } } };
-  };
-  return json.data?.document?.document?.preferredEditor === VAULT_APP_ID;
+  const listed = currentDrives().find((d) => d.header.id === driveId);
+  const app = listed?.header.meta?.preferredEditor;
+  if (app && app !== VAULT_APP_ID) return false;
+  const info = await readDriveInfo(driveId);
+  return info !== null && isVaultDriveInfo(info);
 }
 
 async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
@@ -858,25 +866,8 @@ function listedDrive(driveSlug: string): DriveLike | undefined {
  * readable by this session.
  */
 async function lookUpVaultDrive(ref: string): Promise<string | null> {
-  const res = await fetch(`${resolveReactorEndpoint()}/r`, {
-    method: "POST",
-    headers: await authHeaders(),
-    body: JSON.stringify({
-      query:
-        "query($id:String!){ document(idOrSlug:$id){ document { id ... on PHDocument { preferredEditor } } } }",
-      variables: { id: ref },
-    }),
-  });
-  if (!res.ok) return null;
-  const json = (await res.json()) as {
-    data?: {
-      document?: {
-        document?: { id?: string; preferredEditor?: string | null } | null;
-      } | null;
-    };
-  };
-  const found = json.data?.document?.document;
-  return found?.id && found.preferredEditor === VAULT_APP_ID ? found.id : null;
+  const info = await readDriveInfo(ref).catch(() => null);
+  return info && isVaultDriveInfo(info) ? info.id : null;
 }
 
 /**
@@ -899,8 +890,7 @@ async function addDriveFromLink(driveSlug: string): Promise<void> {
       extractDriveIdFromSlug(driveSlug) ?? driveSlug,
     );
     if (!driveId) return;
-    const origin = resolveReactorEndpoint().replace(/\/graphql$/, "");
-    const url = `${origin || window.location.origin}/d/${driveId}`;
+    const url = driveAddress(driveId);
     const { addRemoteDrive } = await import("@powerhousedao/reactor-browser");
     await addRemoteDrive(url);
     console.info(`[RemoteFirst] Added the vault at ${url}: the link named a drive this browser did not have.`);
