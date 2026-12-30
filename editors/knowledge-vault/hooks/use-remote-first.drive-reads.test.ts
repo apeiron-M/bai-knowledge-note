@@ -29,6 +29,7 @@ const server = vi.hoisted(() => ({
   noteName: "",
   nodes: [] as unknown[],
   driveReadable: Promise.resolve() as Promise<void>,
+  driveAnswer: Promise.resolve() as Promise<void>,
 }));
 const feed = vi.hoisted(() => ({
   next: undefined as ((result: unknown) => void) | undefined,
@@ -79,7 +80,10 @@ vi.mock("@powerhousedao/reactor-browser", async (importOriginal) => {
         };
   const read = (id: string) => {
     server.reads.push(id);
-    return Promise.resolve(documentOf(id));
+    const answer = documentOf(id);
+    return (id === VAULT ? server.driveAnswer : Promise.resolve()).then(
+      () => answer,
+    );
   };
   const apply = (id: string, actions: Write[]) => {
     for (const { type, input } of actions) {
@@ -212,6 +216,7 @@ describe("reads of the whole drive after a write", () => {
       },
     ];
     server.driveReadable = Promise.resolve();
+    server.driveAnswer = Promise.resolve();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -255,6 +260,28 @@ describe("reads of the whole drive after a write", () => {
     await pass(500);
     expect(driveReads()).toBe(1);
     expect(shownNames()).toEqual(["Old name", "Folder"]);
+  });
+
+  it("a folder added while the drive is being read shows too, after one more read", async () => {
+    const ph = await openVault();
+    const add = (name: string) =>
+      ph.reactorClient.write
+        .execute(VAULT, "main", [
+          { type: "ADD_FOLDER", input: { id: name, name } },
+        ])
+        .then((handle) => handle.document());
+    let answer = () => {};
+    server.driveAnswer = new Promise((resolve) => (answer = resolve));
+    await add("First");
+    await pass(500);
+    expect(driveReads()).toBe(1);
+    await add("Second");
+    await pass(3_000);
+    expect(driveReads()).toBe(1);
+    answer();
+    await pass(3_000);
+    expect(driveReads()).toBe(2);
+    expect(shownNames()).toEqual(["Old name", "First", "Second"]);
   });
 
   it("a drive write whose handle is asked for both readable and document() is one drive read", async () => {

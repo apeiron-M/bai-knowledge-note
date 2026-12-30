@@ -396,10 +396,16 @@ export function useRemoteFirst(): boolean {
     if (!driveId || ownsClient) return;
     let cancelled = false;
     let inFlight = false;
+    let changedMeanwhile = false;
 
-    const hydrate = async () => {
+    const hydrate = async (changed = false) => {
       const client = handleRef.current?.remoteClient;
-      if (!client || inFlight) return;
+      if (!client) return;
+      if (inFlight) {
+        // The running read may have left the server before this change.
+        changedMeanwhile ||= changed;
+        return;
+      }
       inFlight = true;
       try {
         const serverDrive = await withTransientRetry(() =>
@@ -437,6 +443,10 @@ export function useRemoteFirst(): boolean {
         console.warn("[RemoteFirst] Drive hydration failed:", error);
       } finally {
         inFlight = false;
+        if (changedMeanwhile && !cancelled) {
+          changedMeanwhile = false;
+          hydrateSoon();
+        }
       }
     };
 
@@ -459,7 +469,7 @@ export function useRemoteFirst(): boolean {
     // pay the full cost for every one of them. Coalesce instead; 400 ms is
     // imperceptible for a local write and collapses an agent's `docs apply`
     // into a single read.
-    const hydrateSoon = debounced(() => void hydrate(), 400, 2_000);
+    const hydrateSoon = debounced(() => void hydrate(true), 400, 2_000);
     hydrateSoonRef.current = hydrateSoon;
     const onMutation = (event: Event) => {
       const identifier = (event as CustomEvent<{ identifier?: string } | null>).detail?.identifier;
