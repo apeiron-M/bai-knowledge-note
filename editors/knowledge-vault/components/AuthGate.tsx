@@ -51,13 +51,14 @@ type Verdict =
 const CHECKING: Verdict = { kind: "checking" };
 
 const DRIVE_PROBE = `query Probe($id: String!) {
-  document(idOrSlug: $id) { document { id } }
+  documentIncomingRelationships(targetIdOrSlug: $id, relationshipType: "child") { items { id } }
 }`;
 
 /**
- * A read of the drive document is the honest test: it is exactly the check
- * every other read in the app will face, so a pass here means the app works
- * rather than merely that some grant row exists.
+ * A read on the drive is the honest test: it is exactly the check every other
+ * read in the app will face, so a pass here means the app works rather than
+ * merely that some grant row exists. It asks for the drive's parents because a
+ * drive has none; asking for the drive makes the server load its documents too.
  */
 async function probeDrive(driveId: string): Promise<Verdict> {
   let res: Response;
@@ -83,13 +84,13 @@ async function probeDrive(driveId: string): Promise<Verdict> {
   }
 
   const json = (await res.json()) as {
-    data?: { document?: { document?: { id?: string } | null } | null };
+    data?: { documentIncomingRelationships?: { items?: unknown } | null };
     errors?: { message?: string; extensions?: { code?: string } }[];
   };
 
   const err = json.errors?.[0];
   if (!err) {
-    return json.data?.document?.document?.id
+    return Array.isArray(json.data?.documentIncomingRelationships?.items)
       ? { kind: "allowed" }
       : { kind: "unreachable", detail: "The drive was not found on this Switchboard." };
   }

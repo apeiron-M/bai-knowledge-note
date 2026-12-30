@@ -1,7 +1,8 @@
 /**
  * The part of the Switchboard's core GraphQL the vault app reads, answered by
- * the in-page engine: `document`, `findDocuments`, `documentOperations` and
- * `documentModels`, with the field names and shapes the Switchboard uses.
+ * the in-page engine: `document`, `documentIncomingRelationships`,
+ * `findDocuments`, `documentOperations` and `documentModels`, with the field
+ * names and shapes the Switchboard uses.
  * Writes do not come through here — the browser host performs them itself
  * (see `KnowledgeVaultHostDocuments`).
  */
@@ -104,6 +105,7 @@ const SDL = `
 
   type Query {
     document(idOrSlug: String!, view: ViewFilterInput): DocumentWithChildren
+    documentIncomingRelationships(targetIdOrSlug: String!, relationshipType: String!, view: ViewFilterInput, paging: PagingInput): PHDocumentResultPage!
     findDocuments(search: SearchFilterInput!, view: ViewFilterInput, paging: PagingInput): PHDocumentResultPage!
     documentOperations(filter: OperationsFilterInput!, paging: PagingInput): ReactorOperationResultPage!
     documentModels(namespace: String, paging: PagingInput): DocumentModelResultPage!
@@ -187,6 +189,14 @@ export function createCoreGraphQLService(
       document: async (_: unknown, args: { idOrSlug: string; view?: View }) => {
         const doc = await client.get<PHDocument>(args.idOrSlug, viewOf(args.view));
         return { document: doc, childIds: childIdsOf(doc) };
+      },
+      documentIncomingRelationships: async (
+        _: unknown,
+        args: { targetIdOrSlug: string; relationshipType: string; view?: View; paging?: Paging },
+      ) => {
+        const paging = pagingOf(args.paging);
+        const found = await client.getIncomingRelationships(args.targetIdOrSlug, args.relationshipType, viewOf(args.view), paging);
+        return page(found.results, found.nextCursor, paging.cursor);
       },
       findDocuments: async (
         _: unknown,
