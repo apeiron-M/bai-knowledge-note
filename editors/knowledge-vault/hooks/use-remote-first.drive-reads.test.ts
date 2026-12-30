@@ -148,6 +148,7 @@ vi.mock("@powerhousedao/reactor-browser", async (importOriginal) => {
 });
 
 import * as browser from "@powerhousedao/reactor-browser";
+import { VAULT_APP_ID } from "../lib/drive-stub.js";
 import { useRemoteFirst } from "./use-remote-first.js";
 
 const driveReads = () => server.reads.filter((id) => id === VAULT).length;
@@ -167,6 +168,12 @@ async function openVault() {
   const missing = () => Promise.reject(new Error("not in the local replica"));
   const store = browser.createPHStore();
   browser.bindPHStoreToWindow(store);
+  const [vault] = hookState.drives;
+  const header = { ...vault.header, meta: { preferredEditor: VAULT_APP_ID } };
+  Object.assign(store, {
+    drives: [{ ...vault, header }],
+    selectedDriveId: VAULT,
+  });
   browser.setReactorClient({
     get: missing,
     read: { get: missing, drives: { getNode: missing, listNodes: missing } },
