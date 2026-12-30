@@ -78,6 +78,7 @@ type FakeRemote = {
     channelConfig: unknown;
     options: unknown;
   };
+  channel?: { poller: { pause: () => void } };
 };
 
 function makeRemote(documentId: string[]): FakeRemote {
@@ -121,7 +122,8 @@ function stubVaultLookup(preferredEditor: string) {
  * thread pool in real time — a fake-timer flush alone does not wait for it.
  */
 const realSetTimeout = globalThis.setTimeout;
-const realTick = (ms: number) => new Promise((done) => realSetTimeout(done, ms));
+const realTick = (ms: number) =>
+  new Promise((done) => realSetTimeout(done, ms));
 
 /** A localStorage that outlives vi.resetModules(), as a real browser's does across reloads. */
 const browserStore = new Map<string, string>();
@@ -197,6 +199,15 @@ describe("startRemoteFirstBoot / adopt", () => {
       drives.find((d) => d.header.id === DRIVE_ID)?.header.meta
         ?.preferredEditor,
     ).toBe(VAULT_APP);
+  });
+
+  it("WARM START: the channel stops asking again, which Connect forgets with each load", async () => {
+    const remote = makeRemote([SENTINEL]);
+    const pause = vi.fn();
+    remote.channel = { poller: { pause } };
+    stubVaultLookup(VAULT_APP);
+    await bootWith(makeSync(remote));
+    expect(pause).toHaveBeenCalledOnce();
   });
 
   it("COLD ADD: neutralises the channel under the sentinel filter, then hydrates", async () => {
@@ -301,7 +312,8 @@ describe("startRemoteFirstBoot / adopt", () => {
     await bootWith(sync);
     // 400 ms polling would make ~25 attempts in 10 s; backoff (0, 1, 3, 7 s) makes 4.
     await vi.advanceTimersByTimeAsync(10_000);
-    const attempts = (fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
+    const attempts = (fetch as unknown as { mock: { calls: unknown[] } }).mock
+      .calls.length;
     expect(attempts).toBeGreaterThanOrEqual(3);
     expect(attempts).toBeLessThanOrEqual(5);
   });

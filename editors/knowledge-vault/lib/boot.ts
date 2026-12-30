@@ -47,10 +47,12 @@ import {
 import { hasVaultHydrator } from "../../shared/vault-pull.js";
 import { channelIds, signedInAddress } from "./channel-ids.js";
 import { enableRemoteFirst } from "./remote-first.js";
-import { hideDriveLoading, showDriveLoading } from "./drive-loading-indicator.js";
+import {
+  hideDriveLoading,
+  showDriveLoading,
+} from "./drive-loading-indicator.js";
 import { captureLocationHash } from "./hash-link.js";
 import { resolveReactorEndpoint } from "../hooks/subgraph-endpoint.js";
-
 
 /**
  * Sentinel filter that leaves the channel registered but delivering nothing.
@@ -184,6 +186,7 @@ type Remote = {
     channelConfig: unknown;
     options: unknown;
   };
+  channel?: { poller?: { pause?: () => void } };
 };
 
 type SyncManager = {
@@ -251,12 +254,14 @@ async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
     // tokenless boot that drops it, see recover()) reuses this server remote
     // rather than creating another. See channel-ids.ts.
     channelIds().adopt(driveId, signedInAddress(), meta.id);
+    // Connect keeps the filter in the browser but not the cadence: after each
+    // load of the page the channel asks every two seconds again, for nothing.
+    remote.channel?.poller?.pause?.();
   } else {
     // Re-add under a sentinel filter rather than removing: a removed channel
     // makes Connect present the drive as local. See use-remote-first.ts.
-    const { DriveCollectionId } = await import(
-      "@powerhousedao/reactor-browser"
-    );
+    const { DriveCollectionId } =
+      await import("@powerhousedao/reactor-browser");
     await sync.remove(meta.name);
     await sync.add(
       meta.name,
@@ -338,7 +343,9 @@ async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
     // Only the refresh is skippable.
     void driveChangedSince(driveId)
       .then((changed) =>
-        changed ? hydrateDriveSnapshot(driveId, handle.remoteClient) : undefined,
+        changed
+          ? hydrateDriveSnapshot(driveId, handle.remoteClient)
+          : undefined,
       )
       .catch(() => {});
   }, HYDRATE_MS);
@@ -502,7 +509,8 @@ async function hydrateDriveSnapshot(
 /** Connect's in-memory drive list, as the vault app and the tiles read it. */
 function currentDrives(): DriveLike[] {
   return (
-    (globalThis as unknown as { ph?: { drives?: DriveLike[] } }).ph?.drives ?? []
+    (globalThis as unknown as { ph?: { drives?: DriveLike[] } }).ph?.drives ??
+    []
   );
 }
 
@@ -575,7 +583,8 @@ async function probeDriveReadable(driveId: string): Promise<ReadVerdict> {
       method: "POST",
       headers: await authHeaders(),
       body: JSON.stringify({
-        query: "query P($id:String!){ document(idOrSlug:$id){ document { id } } }",
+        query:
+          "query P($id:String!){ document(idOrSlug:$id){ document { id } } }",
         variables: { id: driveId },
       }),
     });
@@ -628,15 +637,21 @@ async function recover(sync: SyncManager): Promise<void> {
     if (url && !shareLinkReplayed) {
       shareLinkReplayed = true;
       try {
-        const { addRemoteDrive } = await import("@powerhousedao/reactor-browser");
+        const { addRemoteDrive } =
+          await import("@powerhousedao/reactor-browser");
         await addRemoteDrive(url);
         mem.clearDriveUrl();
-        console.info(`[RemoteFirst] Added the shared drive from ${url} after sign-in.`);
+        console.info(
+          `[RemoteFirst] Added the shared drive from ${url} after sign-in.`,
+        );
       } catch (error) {
         // Signed in but not granted: Connect has shown its own "access
         // required" modal. Do not replay on every boot after that.
         mem.clearDriveUrl();
-        console.warn("[RemoteFirst] Could not add the shared drive after sign-in:", error);
+        console.warn(
+          "[RemoteFirst] Could not add the shared drive after sign-in:",
+          error,
+        );
       }
     }
 
@@ -679,7 +694,8 @@ async function recover(sync: SyncManager): Promise<void> {
         unreachableBackoff.delete(r.driveId);
         // Same name as the dropped record, so the persisted entry is
         // overwritten rather than joined by a duplicate channel.
-        const { DriveCollectionId } = await import("@powerhousedao/reactor-browser");
+        const { DriveCollectionId } =
+          await import("@powerhousedao/reactor-browser");
         await sync.add(
           r.name,
           DriveCollectionId.forDrive(r.driveId, r.branch),
@@ -697,7 +713,10 @@ async function recover(sync: SyncManager): Promise<void> {
         await adopt(r.driveId, remote, sync);
       } catch (error) {
         claimed.delete(r.driveId);
-        console.warn(`[RemoteFirst] Could not restore drive ${r.driveId.slice(0, 8)}:`, error);
+        console.warn(
+          `[RemoteFirst] Could not restore drive ${r.driveId.slice(0, 8)}:`,
+          error,
+        );
       }
     }
   } finally {
@@ -903,9 +922,14 @@ async function addDriveFromLink(driveSlug: string): Promise<void> {
     const url = `${origin || window.location.origin}/d/${driveId}`;
     const { addRemoteDrive } = await import("@powerhousedao/reactor-browser");
     await addRemoteDrive(url);
-    console.info(`[RemoteFirst] Added the vault at ${url}: the link named a drive this browser did not have.`);
+    console.info(
+      `[RemoteFirst] Added the vault at ${url}: the link named a drive this browser did not have.`,
+    );
   } catch (error) {
-    console.warn("[RemoteFirst] Could not add the drive the link names:", error);
+    console.warn(
+      "[RemoteFirst] Could not add the drive the link names:",
+      error,
+    );
   }
 }
 
@@ -1017,7 +1041,7 @@ async function reopenUnresolvedDrive(): Promise<boolean> {
     // Connect listed its drives before the session too; without the drive in
     // its list the route resolves and the app waits on "Loading editor".
     if (!hasDrive(currentDrives(), drive.header.id)) {
-          setDrives([...currentDrives(), drive] as never);
+      setDrives([...currentDrives(), drive] as never);
     }
     reopens += 1;
     openAddress(addressInBar());
@@ -1056,9 +1080,8 @@ function refreshDriveListOnSignIn(): void {
       const client = (window as unknown as { ph?: { reactorClient?: unknown } })
         .ph?.reactorClient;
       if (!client) return;
-      const { refreshDriveMembership } = await import(
-        "@powerhousedao/reactor-browser"
-      );
+      const { refreshDriveMembership } =
+        await import("@powerhousedao/reactor-browser");
       await refreshDriveMembership(client as never);
       driveListed();
     })().catch(() => {});
@@ -1103,10 +1126,7 @@ function holdRouteForKnownDrive(): void {
   void trackDriveArrival(
     new Promise<void>((resolve) => {
       const timer = setInterval(() => {
-        if (
-          !listedDrive(driveSlug) &&
-          Date.now() - startedAt < ROUTE_HOLD_MS
-        ) {
+        if (!listedDrive(driveSlug) && Date.now() - startedAt < ROUTE_HOLD_MS) {
           return;
         }
         clearInterval(timer);
