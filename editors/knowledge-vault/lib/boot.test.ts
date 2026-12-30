@@ -31,10 +31,6 @@ const forDriveMock = vi.hoisted(() =>
 vi.mock("./remote-first.js", () => ({
   enableRemoteFirst: enableRemoteFirstMock,
 }));
-const vaultClientForMock = vi.hoisted(() => vi.fn());
-vi.mock("../../shared/vault-client.js", () => ({
-  vaultClientFor: vaultClientForMock,
-}));
 vi.mock("../hooks/subgraph-endpoint.js", () => ({
   resolveReactorEndpoint: resolveReactorEndpointMock,
 }));
@@ -113,9 +109,7 @@ function stubVaultLookup(preferredEditor: string) {
         ok: true,
         json: () =>
           Promise.resolve({
-            data: {
-              document: { document: { slug: "team-vault", preferredEditor } },
-            },
+            data: { document: { document: { preferredEditor } } },
           }),
       }),
     ),
@@ -165,23 +159,16 @@ describe("startRemoteFirstBoot / adopt", () => {
     vi.resetModules();
     vi.useFakeTimers();
     browserStore.clear();
-    const remoteClient = {
-      get: vi.fn(() =>
-        Promise.resolve({
-          header: { id: DRIVE_ID, meta: { preferredEditor: VAULT_APP } },
-        }),
-      ),
-    };
-    enableRemoteFirstMock.mockReturnValue({ remoteClient, restore: vi.fn() });
-    // The same client, whether or not it is also put into Connect's slots.
-    vaultClientForMock.mockImplementation(
-      () =>
-        (
-          enableRemoteFirstMock.getMockImplementation()?.() as {
-            remoteClient: unknown;
-          }
-        ).remoteClient,
-    );
+    enableRemoteFirstMock.mockReturnValue({
+      remoteClient: {
+        get: vi.fn(() =>
+          Promise.resolve({
+            header: { id: DRIVE_ID, meta: { preferredEditor: VAULT_APP } },
+          }),
+        ),
+      },
+      restore: vi.fn(),
+    });
   });
 
   afterEach(() => {
@@ -286,44 +273,6 @@ describe("startRemoteFirstBoot / adopt", () => {
     await bootWith(sync, null);
     expect(sync.add).toHaveBeenCalledTimes(1);
     expect(sync.add.mock.calls[0]?.[5]).toBeUndefined();
-  });
-
-  it("ANOTHER APP'S PAGE: lists the vault, and leaves Connect's client and cache to that app", async () => {
-    stubVaultLookup(VAULT_APP);
-    vi.stubGlobal("location", { pathname: "/d/sales" });
-    await bootWith(makeSync(makeRemote([SENTINEL])));
-    expect(setDrivesMock).toHaveBeenCalled();
-    expect(enableRemoteFirstMock).not.toHaveBeenCalled();
-  });
-
-  it.each(["/d/team-vault", `/d/${DRIVE_ID}`, "/d/team-vault/a-note"])(
-    "THE VAULT'S PAGE (%s): swaps the client and cache at once",
-    async (pathname) => {
-      stubVaultLookup(VAULT_APP);
-      vi.stubGlobal("location", { pathname });
-      vi.stubGlobal("history", { length: 1 });
-      await bootWith(makeSync(makeRemote([SENTINEL])));
-      expect(enableRemoteFirstMock).toHaveBeenCalledOnce();
-    },
-  );
-
-  it("THE VAULT'S PAGE: gives the client back when the reader goes to another app", async () => {
-    stubVaultLookup(VAULT_APP);
-    vi.stubGlobal("location", { pathname: "/d/team-vault" });
-    await bootWith(makeSync(makeRemote([SENTINEL])));
-    const { restore } = enableRemoteFirstMock.mock.results[0].value as {
-      restore: ReturnType<typeof vi.fn>;
-    };
-    const watch = subscribePHStoreMock.mock.calls.find(
-      ([, , key]) => key === "selectedDriveId",
-    );
-    const store = watch?.[0] as { selectedDriveId?: string };
-    store.selectedDriveId = DRIVE_ID;
-    watch?.[1]();
-    expect(restore).not.toHaveBeenCalled();
-    store.selectedDriveId = "sales-drive";
-    watch?.[1]();
-    expect(restore).toHaveBeenCalledOnce();
   });
 
   it("NON-VAULT DRIVE: is left entirely alone", async () => {

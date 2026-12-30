@@ -24,9 +24,16 @@ function ph(): PHView | undefined {
 }
 
 export function connectRunsRemoteClient(): boolean {
-  const g = ph();
-  if (!g?.reactorClient || g.reactorClientModule) return false;
-  return typeof (g.reactorClient as { describeRouting?: unknown }).describeRouting === "function";
+  return connectHasRouter() && !ph()?.reactorClientModule;
+}
+
+/**
+ * Connect's router, alone (remote mode) or beside a reactor in the tab
+ * (router mode): it reads and writes a drive placed on a Switchboard there.
+ */
+export function connectHasRouter(): boolean {
+  const client = ph()?.reactorClient as { describeRouting?: unknown } | undefined;
+  return typeof client?.describeRouting === "function";
 }
 
 /**

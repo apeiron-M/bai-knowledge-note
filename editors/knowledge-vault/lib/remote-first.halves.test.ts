@@ -116,6 +116,11 @@ async function remoteFirstConnect() {
   const store = browser.createPHStore();
   browser.bindPHStoreToWindow(store);
   browser.setReactorClient(local.client as never);
+  // The vault is on screen.
+  Object.assign(store, {
+    drives: [{ header: { id: VAULT, slug: "powerhouse-knowledge", meta: { preferredEditor: "knowledge-vault" } }, state: { global: { nodes: [] } } }],
+    selectedDriveId: VAULT,
+  });
   const { enableRemoteFirst } = await import("./remote-first.js");
   enableRemoteFirst({ endpoint: "https://switchboard.example/graphql", driveId: VAULT, driveSlug: "powerhouse-knowledge" });
   const ph = store as unknown as Record<string, unknown>;

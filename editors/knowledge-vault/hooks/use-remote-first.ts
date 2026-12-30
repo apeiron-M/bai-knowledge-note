@@ -54,7 +54,7 @@
 import { PollBehavior } from "@powerhousedao/reactor";
 import { getBearerToken } from "../../shared/authed-fetch.js";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { connectRunsRemoteClient, keepConnectRealtimeAlive } from "../../shared/connect-client-mode.js";
+import { connectHasRouter, connectRunsRemoteClient, keepConnectRealtimeAlive } from "../../shared/connect-client-mode.js";
 import { isBrowserHost } from "../../shared/host-config.js";
 import {
   DriveCollectionId,
@@ -284,8 +284,11 @@ export function useRemoteFirst(): boolean {
   });
   useEffect(() => {
     return () => {
-      // Restore the previous client/cache ONLY when the user actually
-      // switched away from this drive. The editor also unmounts on local
+      // Leaving the vault, the swap stays: it touches only the vault's
+      // documents (vault-place.ts), and a link to one of them from another
+      // app needs it before this editor is there again. Connect's router
+      // reads them itself, so there the slots are handed back, and ONLY when
+      // the user actually switched away. The editor also unmounts on local
       // package hot-updates and StrictMode remounts — with the vault
       // still selected. Restoring then re-exposes the default
       // worker-backed cache to Connect's fallback explorer, which
@@ -294,7 +297,9 @@ export function useRemoteFirst(): boolean {
       const currentDrive = (
         window as unknown as { ph?: { selectedDriveId?: string } }
       ).ph?.selectedDriveId;
-      if (currentDrive !== driveId) handleRef.current?.restore();
+      if (currentDrive !== driveId && connectHasRouter()) {
+        handleRef.current?.restore();
+      }
     };
   }, [driveId]);
 

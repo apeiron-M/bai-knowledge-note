@@ -49,16 +49,16 @@
  * ## Documents the Switchboard does not hold
  *
  * `window.ph` has ONE client and ONE cache for every drive app in this
- * Connect, so the swaps are in place only while a vault is on screen (boot.ts,
- * `useRemoteFirst`): every other app reads and writes its own documents on
- * Connect's client. What another app still does while a vault is on screen
- * goes to the Switchboard as well, with one exception: a document that exists
- * in this browser and nowhere else. Billing
- * keeps a private invoice draft that way. Its read failed with `Document not
- * found`, and a write would have sent the draft's content to a server it must
- * never reach. `BrowserOnlyDocuments` finds those: a document the Switchboard
- * answers `not found` for and the browser holds is read and written in the
- * browser, by Connect's own client and cache. Nothing else changes route.
+ * Connect, so both swaps leave whatever is not a vault's to Connect's own
+ * client and cache (vault-place.ts): each app reads and writes its documents
+ * itself. The swaps used to carry every app's documents to the Switchboard,
+ * which broke what an app keeps elsewhere: Billing's private draft exists in
+ * this browser and nowhere else.
+ *
+ * While a vault is on screen, a document no drive names is taken for the
+ * vault's, unless `BrowserOnlyDocuments` finds it in the browser alone: a
+ * document the Switchboard answers `not found` for and the browser holds is
+ * read and written in the browser. Nothing else changes route.
  *
  * NOT a global mode switch: `GraphQLReactorClient` implements only the
  * document surface (`get`/`execute`/`create`/`deleteDocument`/
@@ -86,6 +86,7 @@ import type {
 } from "@powerhousedao/reactor-browser";
 import type { Operation, PHDocument } from "document-model";
 import { announceDocumentMutation } from "./remote-reactor.js";
+import { isAnotherApps, isVaultDriveRef, vaultOnScreen } from "./vault-place.js";
 
 /**
  * The `window.ph` slots this module swaps. `getGlobal`'s key union lags
@@ -269,13 +270,16 @@ export class BrowserOnlyDocuments {
      * drive. The browser keeps a stub of it, which must never stand in.
      */
     private pinned: readonly string[] = [],
+    /** Documents of other apps: Connect's own client has them, whoever holds them. */
+    private isAnotherApps: (id: string) => boolean = () => false,
   ) {
     this.onSwitchboard = new Set(pinned);
   }
 
-  /** Whether `id` is known to live in this browser only. */
+  /** Whether `id` stays with Connect's client: another app's, or known to live in this browser only. */
   has(id: string): boolean {
-    return this.browserOnly.has(id);
+    if (this.pinned.includes(id)) return false;
+    return this.isAnotherApps(id) || this.browserOnly.has(id);
   }
 
   /** Whether the Switchboard is known to hold `id`. */
@@ -300,6 +304,7 @@ export class BrowserOnlyDocuments {
     fromBrowser: (() => Promise<T>) | undefined,
   ): Promise<T> {
     if (this.pinned.includes(id)) return fromSwitchboard();
+    if (fromBrowser && this.isAnotherApps(id)) return fromBrowser();
     if (fromBrowser && this.browserOnly.has(id)) {
       try {
         return await fromBrowser();
@@ -333,7 +338,7 @@ export class BrowserOnlyDocuments {
    * the write there on a guess could send a private document's content.
    */
   async holds(id: string): Promise<boolean> {
-    if (this.browserOnly.has(id)) return true;
+    if (this.has(id)) return true;
     const browser = this.probe.browser;
     if (!browser || this.onSwitchboard.has(id)) return false;
     try {
@@ -1087,7 +1092,8 @@ function tap(result: unknown, seen: () => void): unknown {
 /**
  * Runs one rerouted call where its document lives: on the Switchboard, as
  * every such call did, unless the document is this browser's alone. A call
- * with no identifier (`create`) is the Switchboard's.
+ * with no identifier (`create`) is the Switchboard's while a vault is on
+ * screen, and another app's otherwise.
  */
 function routeByDocument(
   documents: BrowserOnlyDocuments,
@@ -1097,7 +1103,10 @@ function routeByDocument(
   inBrowser: (() => unknown) | undefined,
 ): unknown {
   const identifier = args[0];
-  if (typeof identifier !== "string" || !inBrowser) return onSwitchboard();
+  if (!inBrowser) return onSwitchboard();
+  if (typeof identifier !== "string") {
+    return vaultOnScreen() ? onSwitchboard() : inBrowser();
+  }
   if (prop === "get") {
     return documents.read(
       identifier,
@@ -1283,6 +1292,7 @@ export function enableRemoteFirst(options: {
   const documents = new BrowserOnlyDocuments(
     { switchboard: (id) => remoteClient.get(id), browser: browserGet },
     options.driveSlug ? [options.driveId, options.driveSlug] : [options.driveId],
+    isAnotherApps,
   );
   // What this vault put in the client slot, if anything: restore hands the
   // slot back only while it still holds this.
@@ -1295,7 +1305,8 @@ export function enableRemoteFirst(options: {
       remote,
       (identifier) =>
         identifier === options.driveId ||
-        (options.driveSlug !== undefined && identifier === options.driveSlug),
+        (options.driveSlug !== undefined && identifier === options.driveSlug) ||
+        isVaultDriveRef(identifier),
       documents,
     );
 

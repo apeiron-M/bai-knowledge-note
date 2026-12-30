@@ -1,14 +1,11 @@
 /**
- * `window.ph` has one client and one cache for every drive app in Connect, so
- * the vault's swap carries every other drive's documents to the Switchboard as
- * well. Power BD relies on that. Billing does not: it keeps a private invoice
- * draft in the browser only. With the swap in place the draft failed to open
- * (`Document not found`, from the Switchboard), and an edit would have sent the
- * draft's content there.
+ * `window.ph` has one client and one cache for every drive app in Connect. The
+ * vault's stand in both for the vault's documents only: another app's stay with
+ * Connect's own client and cache, whoever holds them. Billing keeps a private
+ * invoice draft in the browser and nowhere else; its content must never be sent
+ * to a server, and it must open for a reader the Switchboard refuses.
  *
- * A document the Switchboard does not hold and the browser does now stays with
- * Connect's own client and cache. Everything the Switchboard holds goes where
- * it went. These tests run Connect's own `dispatchActions` against the swap.
+ * These tests run Connect's own `dispatchActions` against the swap.
  */
 import type * as ReactorBrowser from "@powerhousedao/reactor-browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,7 +26,7 @@ const note = vi.hoisted(() => ({
   state: { global: {} },
   operations: { global: [] },
 }));
-/** A Power BD record: on the Switchboard, with a copy in this browser. */
+/** Another app's record: on the Switchboard, with a copy in this browser. */
 const record = vi.hoisted(() => ({
   header: { id: "record-1", documentType: "powerbd/record", branch: "main", revision: { global: 0 } },
   state: { global: {} },
@@ -81,13 +78,23 @@ function browserReactor() {
   };
 }
 
-/** Connect booted with its own client and cache, then the vault's swap. */
-async function connectWithVault() {
+const SALES = "sales-drive";
+const drive = (id: string, app: string, ...nodes: string[]) => ({
+  header: { id, slug: id, meta: { preferredEditor: app } },
+  state: { global: { nodes: nodes.map((node) => ({ id: node })) } },
+});
+
+/** Connect booted with its own client and cache, then the vault's swap; `onScreen` is the drive that is open. */
+async function connectWithVault(onScreen = VAULT) {
   const browser = browserReactor();
   vi.stubGlobal("window", { ph: {}, addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn() });
   const sdk = await import("@powerhousedao/reactor-browser");
   const store = sdk.createPHStore();
   sdk.bindPHStoreToWindow(store);
+  Object.assign(store, {
+    drives: [drive(VAULT, "knowledge-vault", "note-1"), drive(SALES, "sales-app", "record-1")],
+    selectedDriveId: onScreen,
+  });
   sdk.setReactorClient(browser.client as never);
   const connectCache = new sdk.DocumentCache(browser.client as never);
   sdk.setDocumentCache(connectCache);
@@ -157,23 +164,35 @@ describe("remote-first and a document only this browser holds", () => {
     expect(browser.calls).toEqual([]); // known to be the Switchboard's from the read: the browser is not even asked
   });
 
-  it("still reads and writes on the Switchboard a document the browser has a copy of (Power BD)", async () => {
-    const { browser, sdk, ph } = await connectWithVault();
+  it.each([VAULT, SALES])("leaves another app's document to Connect's client and cache (open: %s)", async (onScreen) => {
+    const { browser, sdk, ph, connectCache } = await connectWithVault(onScreen);
 
     expect(await ph.documentCache.get("record-1")).toBe(record);
+    expect(ph.documentCache.get("record-1")).toBe(connectCache.get("record-1"));
     await sdk.dispatchActions(edit, record as never);
 
-    expect(remoteCalls).toContain("write.execute record-1");
-    expect(browser.calls.filter((call) => call.startsWith("write."))).toEqual([]);
+    expect(browser.calls).toContain("write.execute record-1");
+    expect(remoteCalls).toEqual([]);
   });
 
-  it("writes to the Switchboard a document the browser has a copy of that was never read first", async () => {
-    const { browser, sdk } = await connectWithVault();
+  it("serves a vault's note from the Switchboard on another app's page too, for a link to it", async () => {
+    const { browser, sdk, ph } = await connectWithVault(SALES);
 
-    await sdk.dispatchActions(edit, record as never);
+    expect(await ph.documentCache.get("note-1")).toBe(note);
+    await sdk.dispatchActions(edit, note as never);
 
-    expect(remoteCalls).toContain("write.execute record-1");
-    expect(browser.calls.filter((call) => call.startsWith("write."))).toEqual([]);
+    expect(remoteCalls).toContain("write.execute note-1");
+    expect(browser.calls).toEqual([]);
+  });
+
+  it("never asks the Switchboard about a draft on its own app's page, so its answer does not matter", async () => {
+    const { browser, sdk, ph } = await connectWithVault("billing-drive");
+
+    expect(await ph.documentCache.get("draft-1")).toBe(draft);
+    await sdk.dispatchActions(edit, draft as never);
+
+    expect(browser.calls).toContain("write.execute draft-1");
+    expect(remoteCalls).toEqual([]);
   });
 
   it("reports the Switchboard's error for a document neither side holds", async () => {
