@@ -49,9 +49,11 @@
  * ## Documents the Switchboard does not hold
  *
  * `window.ph` has ONE client and ONE cache for every drive app in this
- * Connect, so the two swaps carry every other drive's documents to the
- * Switchboard as well. That is relied on (Power BD reads the server), with one
- * exception: a document that exists in this browser and nowhere else. Billing
+ * Connect, so the swaps are in place only while a vault is on screen (boot.ts,
+ * `useRemoteFirst`): every other app reads and writes its own documents on
+ * Connect's client. What another app still does while a vault is on screen
+ * goes to the Switchboard as well, with one exception: a document that exists
+ * in this browser and nowhere else. Billing
  * keeps a private invoice draft that way. Its read failed with `Document not
  * found`, and a write would have sent the draft's content to a server it must
  * never reach. `BrowserOnlyDocuments` finds those: a document the Switchboard

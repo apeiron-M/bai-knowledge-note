@@ -45,6 +45,7 @@ import {
   type DriveLike,
 } from "./drive-stub.js";
 import { hasVaultHydrator } from "../../shared/vault-pull.js";
+import { vaultClientFor } from "../../shared/vault-client.js";
 import { channelIds, signedInAddress } from "./channel-ids.js";
 import { enableRemoteFirst } from "./remote-first.js";
 import {
@@ -208,43 +209,93 @@ function syncManager(): SyncManager | undefined {
 }
 
 /**
- * Ask the Switchboard whether this drive wants the vault app.
+ * Ask the Switchboard whether this drive wants the vault app; its slug when it
+ * does, null when it does not.
  *
  * Deliberately a plain fetch rather than the reactor client: at boot the local
  * replica is the thing that may be broken, and a drive header is one small
  * query the server can always answer.
  */
-async function isVaultDrive(driveId: string): Promise<boolean> {
+async function vaultDriveSlug(driveId: string): Promise<string | null> {
   const endpoint = `${resolveReactorEndpoint()}/r`;
   const res = await fetch(endpoint, {
     method: "POST",
     headers: await authHeaders(),
     body: JSON.stringify({
       query:
-        "query($id:String!){ document(idOrSlug:$id){ document { ... on PHDocument { preferredEditor } } } }",
+        "query($id:String!){ document(idOrSlug:$id){ document { slug ... on PHDocument { preferredEditor } } } }",
       variables: { id: driveId },
     }),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = (await res.json()) as {
-    data?: { document?: { document?: { preferredEditor?: string | null } } };
+    data?: {
+      document?: {
+        document?: { slug?: string | null; preferredEditor?: string | null };
+      };
+    };
   };
-  return json.data?.document?.document?.preferredEditor === VAULT_APP_ID;
+  const drive = json.data?.document?.document;
+  return drive?.preferredEditor === VAULT_APP_ID ? (drive.slug ?? "") : null;
+}
+
+/** Whether this page shows the drive, or a link to it that is still opening. */
+function pageShowsDrive(driveId: string, driveSlug: string): boolean {
+  const page = (window as unknown as RouteView).location?.pathname ?? "";
+  const ref = extractDriveSlugFromPath(page);
+  return (
+    !!ref &&
+    (ref === driveSlug ||
+      ref === driveId ||
+      extractDriveIdFromSlug(ref) === driveId)
+  );
+}
+
+/**
+ * The client this vault's drive is read with.
+ *
+ * `window.ph` holds one client and one cache for every app in this Connect.
+ * They are swapped only while a vault is on screen: another app's documents
+ * are read and written by that app, on Connect's own client. The vault's
+ * editor makes the same swap before it renders (`useRemoteFirst`), and takes
+ * it back when the reader goes to another drive; here it is made early, for a
+ * page that opens on the vault, and taken back if the reader leaves before
+ * the editor was there to do it.
+ */
+function clientForDrive(
+  driveId: string,
+  driveSlug: string,
+): { get: (id: string) => Promise<unknown> } {
+  const endpoint = resolveReactorEndpoint();
+  if (!pageShowsDrive(driveId, driveSlug)) return vaultClientFor(endpoint);
+  const handle = enableRemoteFirst({ endpoint, driveId });
+  const store = getPHStore();
+  if (store) {
+    const stop = subscribePHStore(
+      store,
+      () => {
+        const open = store.selectedDriveId;
+        if (!open || open === driveId) return;
+        stop();
+        handle.restore();
+      },
+      "selectedDriveId",
+    );
+  }
+  return handle.remoteClient;
 }
 
 async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
   const meta = remote.meta;
   if (!meta) return;
-  if (!(await isVaultDrive(driveId))) return;
+  const driveSlug = await vaultDriveSlug(driveId);
+  if (driveSlug === null) return;
 
-  // Install the GraphQL-backed client and cache first, so anything that reads
-  // a document from this point on is served from the Switchboard rather than
-  // from a replica that may never arrive.
-  const handle = enableRemoteFirst({
-    endpoint: resolveReactorEndpoint(),
-    driveId,
-  });
-  adoptedClients.set(driveId, handle.remoteClient);
+  // First the GraphQL-backed client and cache, when this page shows the vault:
+  // what reads its documents from here on is served from the Switchboard
+  // rather than from a replica that may never arrive.
+  const client = clientForDrive(driveId, driveSlug);
+  adoptedClients.set(driveId, client);
 
   const filter = meta.filter;
   const alreadyScoped =
@@ -322,7 +373,7 @@ async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
   // Connect then boots to an empty sidebar until the user clears site data
   // and re-adds the drive. `useRemoteFirst` takes over freshness once the
   // editor mounts.
-  await hydrateDriveSnapshot(driveId, handle.remoteClient);
+  await hydrateDriveSnapshot(driveId, client);
   void openDroppedDocument(driveId).catch(() => {});
   const hydrateTimer = setInterval(() => {
     if (!stillRegistered(driveId)) {
@@ -344,7 +395,7 @@ async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
     void driveChangedSince(driveId)
       .then((changed) =>
         changed
-          ? hydrateDriveSnapshot(driveId, handle.remoteClient)
+          ? hydrateDriveSnapshot(driveId, client)
           : undefined,
       )
       .catch(() => {});
