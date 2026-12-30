@@ -1058,11 +1058,18 @@ function call(holder: AnyClient, prop: string, args: unknown[]): unknown {
   return fn.apply(holder, args);
 }
 
-/** A write handle whose `document()` announces the write once it reads back. */
-function announcingHandle(handle: unknown, identifier: string): unknown {
+/**
+ * A write handle whose `document()` announces the write once it reads back.
+ * For the vault's drive `readable` does too: Connect's rename waits on that
+ * alone, and the tree is read again only when the drive is announced.
+ */
+function announcingHandle(handle: unknown, identifier: string, isDrive: boolean): unknown {
   if (!handle || typeof handle !== "object") return handle;
   return new Proxy(handle as AnyClient, {
     get(target, prop) {
+      if (prop === "readable" && isDrive) {
+        return tap(target.readable, () => announceDocumentMutation(identifier));
+      }
       if (prop !== "document") return member(target, prop);
       return (...args: unknown[]) =>
         Promise.resolve(call(target, "document", args)).then((value: unknown) => {
@@ -1184,7 +1191,7 @@ function rerouteHalves(
           const result = call(remoteWrite, prop as string, args);
           if (typeof identifier !== "string" || !(result instanceof Promise)) return result;
           if (prop === "execute") {
-            return (result as Promise<unknown>).then((handle: unknown) => announcingHandle(handle, identifier));
+            return (result as Promise<unknown>).then((handle: unknown) => announcingHandle(handle, identifier, isVaultDrive(identifier)));
           }
           if (prop === "deleteDocument") {
             return (result as Promise<unknown>).then((handle: unknown) => {

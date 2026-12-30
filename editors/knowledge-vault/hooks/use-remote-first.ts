@@ -30,7 +30,7 @@
  *     Connect's node machinery (`useSelectedNode` → document editors
  *     mounting) resolves against the `window.ph.drives` snapshot. So
  *     the snapshot is refreshed from the Switchboard — immediately, on
- *     every announced mutation, and on a poll — using the same
+ *     every announced write to the drive, and on a poll — using the same
  *     `GraphQLReactorClient.get` transform Connect itself uses.
  *
  *  4. Keep the selected document fresh: agents write to the vault
@@ -452,7 +452,7 @@ export function useRemoteFirst(): boolean {
       lastPollAt = Date.now();
       void hydrate();
     }, DRIVE_HYDRATE_MS);
-    // Any announced mutation may have changed the tree — but a write burst
+    // A write to the drive may have changed the tree — but a write burst
     // announces one event per operation, and each hydrate is a full ~300 kB
     // drive read. The `inFlight` guard above only drops CONCURRENT calls, so
     // a sequence of writes spaced further apart than one round-trip used to
@@ -461,7 +461,12 @@ export function useRemoteFirst(): boolean {
     // into a single read.
     const hydrateSoon = debounced(() => void hydrate(), 400, 2_000);
     hydrateSoonRef.current = hydrateSoon;
-    const onMutation = () => hydrateSoon();
+    const onMutation = (event: Event) => {
+      const identifier = (event as CustomEvent<{ identifier?: string } | null>).detail?.identifier;
+      const slug = drivesRef.current?.find((d) => d.header.id === driveId)?.header.slug;
+      // A note's own edit leaves the tree as it is.
+      if (!identifier || identifier === driveId || identifier === slug) hydrateSoon();
+    };
     window.addEventListener("MutateDocument", onMutation);
     return () => {
       cancelled = true;
