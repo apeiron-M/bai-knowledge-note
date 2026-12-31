@@ -16,7 +16,7 @@ it("releases late and displayed object URLs and reloads a failed original on ret
   await view.render("new");
   await update(() => old.resolve({ url: "blob:old", mimeType: "image/png" }));
   expect(revoke).toHaveBeenCalledWith("blob:old");
-  expect(view.current().state).toEqual({ kind: "failed", message: "offline" });
+  expect(view.current().state).toEqual({ kind: "failed", message: "We couldn't get the original. Please try again." });
   load.mockResolvedValueOnce({ url: "blob:new", mimeType: "image/png" });
   await update(view.current().retry);
   expect(view.current().state).toMatchObject({ kind: "ready", url: "blob:new" });

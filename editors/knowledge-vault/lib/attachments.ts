@@ -116,7 +116,7 @@ function clientOrThrow(): IAttachmentClient {
   const service = getAttachmentService();
   if (!service) {
     throw new Error(
-      "No attachment service: the Switchboard origin could not be resolved from this page's host.",
+      "Files can't be opened from this page. Open the vault from your workspace.",
     );
   }
   return createAttachmentClient(service);
@@ -452,7 +452,7 @@ async function fetchAttachmentBytes(
   if (!hash) throw new Error(`${errors.join("; ")}; not an attachment ref`);
   if (!origin)
     throw new Error(
-      `${errors.join("; ")}; Switchboard origin unknown for this host`,
+      `${errors.join("; ")}; origin unknown for this host`,
     );
   const token = await bearerToken();
   const anchor = documentId

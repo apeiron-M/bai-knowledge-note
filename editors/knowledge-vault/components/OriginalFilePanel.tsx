@@ -3,7 +3,7 @@ import { formatFileSize, isBrowserRenderable } from "../lib/mime.js";
 import { originalKind } from "../lib/pdf-inline.js";
 import { PdfPages } from "./PdfPages.js";
 import { TextOriginal } from "./TextOriginal.js";
-import { plainError } from "../../shared/plain-error.js";
+import { vaultError } from "../../shared/vault-error.js";
 
 type OriginalSource = {
   originalFile?: string | null;
@@ -110,7 +110,7 @@ export function OriginalFileRow({
             className="mt-2 text-[11.5px]"
             style={{ color: "var(--bai-danger)" }}
           >
-            Could not attach it: {attachError}
+            {attachError}
           </p>
         )}
       </div>
@@ -129,7 +129,7 @@ export function OriginalFileRow({
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
       })
       .catch((error: unknown) =>
-        setFailure(error instanceof Error ? error.message : String(error)),
+        setFailure(vaultError(error, "get the original")),
       );
   };
 
@@ -182,7 +182,7 @@ export function OriginalFileRow({
           className="mt-2 text-[11.5px]"
           style={{ color: "var(--bai-text-faint)" }}
         >
-          The browser cannot show this type inline — download it to open it.
+          This kind of file can't be shown here. Download it to open it.
         </p>
       )}
       {failure && (
@@ -190,7 +190,7 @@ export function OriginalFileRow({
           className="mt-2 text-[11.5px]"
           style={{ color: "var(--bai-text-muted)" }}
         >
-          The original could not be fetched: {plainError(failure)}
+          {failure}
         </p>
       )}
       <style>{LINK_STYLE}</style>
@@ -224,7 +224,7 @@ export function useOriginalFile(ref: string | null, load: LoadOriginal) {
         if (!cancelled)
           setState({
             kind: "failed",
-            message: error instanceof Error ? error.message : String(error),
+            message: vaultError(error, "get the original"),
           });
       });
     return () => {
@@ -257,7 +257,7 @@ export function OriginalFileViewer({
   if (!renderable)
     return (
       <p className="text-[12.5px]" style={{ color: "var(--bai-text-faint)" }}>
-        The browser cannot show {mime} inline — download it to open it.
+        This kind of file ({mime}) can't be shown here. Download it to open it.
       </p>
     );
   if (state.kind === "loading")
@@ -269,7 +269,7 @@ export function OriginalFileViewer({
   if (state.kind === "failed")
     return (
       <p className="text-[12.5px]" style={{ color: "var(--bai-text-muted)" }}>
-        The original could not be fetched: {state.message}{" "}
+        {state.message}{" "}
         <button
           type="button"
           className="original-link font-medium"

@@ -550,7 +550,7 @@ describe("publishFile", () => {
     expect(uploaded).toHaveLength(2);
     expect(result.attached).toBe(false);
     expect(result.attachmentErrors).toBe(1);
-    expect(result.attachError).toBe("Upload failed for original: Internal error; 1 figure: reserve 500");
+    expect(result.attachError).toBe("We couldn't upload the original file. Please try again.");
   });
 
   it("keeps a figure's placeholder and finishes the publish when that figure cannot be hashed", async () => {
@@ -632,7 +632,7 @@ describe("publishFile", () => {
     });
     expect(result.sourceIds).toHaveLength(2);
     expect(result.attached).toBe(false);
-    expect(result.attachError).toContain("AttachmentClient not available");
+    expect(result.attachError).toBe("We couldn't attach the original file. Please try again.");
   });
 
   it("reports what it skipped, so the caller can say so", async () => {
@@ -704,7 +704,7 @@ describe("publishFile", () => {
       (e: unknown) => e as PublishPartialFailure,
     );
     expect(failure).toBeInstanceOf(PublishPartialFailure);
-    expect(failure.message).toContain("CREATE_FAILED");
+    expect(failure.message).toBe("We couldn't add source 3 of 3 (“C”). Please try again.");
     expect(failure.partial).toEqual({
       folderId: "folder-1",
       sourceIds: ["source-1", "source-2"],
@@ -857,8 +857,8 @@ describe("publishFile — in batches", () => {
       ...Array.from({ length: 25 }, (_, i) => `b1-${i}`),
       ...Array.from({ length: 5 }, (_, i) => `b2-${i}`),
     ]);
-    expect(result.attachError).toBe("1 source could not take its original: the ref is unknown");
-    expect(result.queueError).toBe("5 sources could not be queued for processing: the queue is locked");
+    expect(result.attachError).toBe("We couldn't attach the original file to 1 source. Please try again.");
+    expect(result.queueError).toBe("Added, but 5 sources are not in line for processing yet.");
     expect(other).toEqual([]); // nothing went one source at a time
   });
 

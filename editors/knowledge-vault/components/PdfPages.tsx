@@ -4,7 +4,7 @@ import type { PDFDocumentLoadingTask } from "pdfjs-dist";
 /** Pages drawn at once; a longer document says how many more there are (Download has them all). */
 const MAX_PAGES = 50;
 
-type Status = { kind: "loading" } | { kind: "ready"; pages: number; shown: number } | { kind: "failed"; message: string };
+type Status = { kind: "loading" } | { kind: "ready"; pages: number; shown: number } | { kind: "failed" };
 
 /**
  * A PDF drawn page by page with pdf.js, for browsers with no PDF viewer of their own
@@ -51,7 +51,8 @@ export function PdfPages({ url, name }: { url: string; name: string }) {
       }
       if (!cancelled) setStatus({ kind: "ready", pages: doc.numPages, shown });
     })().catch((error: unknown) => {
-      if (!cancelled) setStatus({ kind: "failed", message: error instanceof Error ? error.message : String(error) });
+      console.error("[knowledge-vault] PDF not drawn:", error);
+      if (!cancelled) setStatus({ kind: "failed" });
     });
     return () => {
       cancelled = true;
@@ -74,7 +75,7 @@ export function PdfPages({ url, name }: { url: string; name: string }) {
       )}
       {status.kind === "failed" && (
         <p className="text-[12.5px]" style={{ color: "var(--bai-text-muted)" }}>
-          This PDF could not be drawn here: {status.message}. Download it to open it.
+          We couldn't show this PDF here. Download it to open it.
         </p>
       )}
     </div>

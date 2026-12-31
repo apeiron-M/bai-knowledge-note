@@ -94,29 +94,45 @@ function unavailableReason(problem: ConvertProblem | null): ReactNode {
     case "signed-out":
       return (
         <>
-          This Switchboard takes files and pasted text only from someone
-          signed in. Sign in, or, if the Switchboard is yours and runs with
-          sign-in off, add <code>KNOWLEDGE_VAULT_OPEN_MODE=1</code> to its{" "}
-          <code>.env</code> and restart it.
+          Please sign in to add files and text.
+          <TechnicalDetails>
+            To take files without a sign-in, set{" "}
+            <code>KNOWLEDGE_VAULT_OPEN_MODE=1</code> and restart.
+          </TechnicalDetails>
         </>
       );
     case "converter-down":
       return (
         <>
-          This vault's file converter isn't answering. If you run the vault
-          yourself, start it with <code>bun run converter</code>. You can still
-          use Paste text.
+          We can't read files right now. Please try again in a moment. You can
+          still use Paste text.
+          <TechnicalDetails>
+            The file converter isn't answering. On your own computer, start it
+            with <code>bun run converter</code>.
+          </TechnicalDetails>
         </>
       );
     case "no-answer":
-      return "The Switchboard didn't answer. Check that it's running, then reload this page.";
+      return "We couldn't reach your vault. Check your connection, then reload this page.";
     default:
       return (
         <>
-          This vault can't read files yet. Set{" "}
-          <code>CONVERT_SERVICE_URL</code> and restart the Switchboard. You can
-          still use Paste text.
+          Reading files isn't set up here yet. Ask whoever looks after your
+          workspace. You can still use Paste text.
+          <TechnicalDetails>
+            Set <code>CONVERT_SERVICE_URL</code> and restart.
+          </TechnicalDetails>
         </>
       );
   }
+}
+
+/** What whoever runs the vault needs, folded away from everybody else. */
+function TechnicalDetails({ children }: { children: ReactNode }) {
+  return (
+    <details className="mt-3 text-xs" style={{ color: "var(--bai-text-muted)" }}>
+      <summary className="cursor-pointer">Technical details</summary>
+      <p className="mt-1">{children}</p>
+    </details>
+  );
 }

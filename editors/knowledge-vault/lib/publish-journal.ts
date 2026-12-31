@@ -218,7 +218,7 @@ export async function readFolderTitles(driveId: string, folderId: string): Promi
       variables: { id: driveId },
     }),
   });
-  if (!res.ok) throw new Error(`The vault's files could not be read (HTTP ${res.status}).`);
+  if (!res.ok) throw new Error(`Folder not read: HTTP ${res.status}`);
   const body = (await res.json()) as {
     data?: { document?: { document?: { state?: { global?: { nodes?: unknown } } & { nodes?: unknown } } } };
   };

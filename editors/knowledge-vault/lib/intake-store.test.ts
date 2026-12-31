@@ -253,7 +253,7 @@ describe("intake store", () => {
     await flush();
     expect(store.getSnapshot().files[0]).toMatchObject({
       state: "failed",
-      error: "unsupported layout",
+      error: "We couldn't read this file. Please try again.",
     });
 
     store.retry(store.getSnapshot().files[0].id);
@@ -307,7 +307,7 @@ describe("intake store", () => {
     await flush();
     expect(store.getSnapshot().files[0]).toMatchObject({
       state: "failed",
-      error: "Could not read the file: the file moved",
+      error: "We couldn't read this file. Please try again.",
     });
 
     fail = false;
@@ -549,7 +549,7 @@ describe("intake store — stopping a conversion", () => {
     await flush();
     expect(store.getSnapshot().files[0]).toMatchObject({
       state: "failed",
-      error: "The conversion was cancelled.",
+      error: "Reading this file was stopped before the end.",
     });
     store.retry(store.getSnapshot().files[0].id);
     expect(states(store)).toEqual(["a.pdf:converting"]);
@@ -803,7 +803,7 @@ describe("intake store — the review, Hide and adding", () => {
     expect(publish).toHaveBeenCalledTimes(1);
     expect(row.publishedIds).toEqual(["s1"]);
     expect(row.publishError).toBe(
-      "Only 1 of 1 sections were added before it stopped: the vault stopped answering",
+      "Only 1 of 1 sections were added. the vault stopped answering",
     );
   });
 
@@ -847,7 +847,7 @@ describe("intake store — the review, Hide and adding", () => {
       "c.pdf-1",
       null,
     ]);
-    expect(files[1].publishError).toBe("no room");
+    expect(files[1].publishError).toBe("We couldn't add this file. Please try again.");
     expect(store.getSnapshot().publishingId).toBeNull();
   });
 

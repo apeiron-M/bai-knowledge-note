@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDialogFocus } from "../../shared/use-dialog-focus.js";
+import { vaultError } from "../../shared/vault-error.js";
 import {
   setSelectedNode,
   useSelectedDrive,
@@ -98,7 +99,7 @@ export function PasteTextDialog({ open, onClose }: PasteTextDialogProps) {
       onClose();
       setSelectedNode(id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(vaultError(err, "add your text"));
       setBusy(false);
     }
   }
@@ -144,7 +145,7 @@ export function PasteTextDialog({ open, onClose }: PasteTextDialogProps) {
         />
         {error && (
           <p role="alert" className="mt-3 text-xs" style={{ color: "var(--bai-danger, #f87171)" }}>
-            Could not add the source: {error}
+            {error}
           </p>
         )}
         <div className="mt-6 flex justify-end gap-3">

@@ -154,7 +154,7 @@ describe("FileRow — ready", () => {
     const html = row(
       readyFile([500], { publishError: "The vault did not answer." }),
     );
-    expect(html).toContain("Couldn&#x27;t add it: The vault did not answer.");
+    expect(html).toContain("The vault did not answer.");
     expect(button(html, "Add 1 source")).toHaveLength(1);
   });
 });

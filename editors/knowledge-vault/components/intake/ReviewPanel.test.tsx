@@ -132,7 +132,7 @@ describe("ReviewSheet — checking one file", () => {
       publishError: "The vault did not answer.",
     });
     expect(failed).toContain('role="alert"');
-    expect(failed).toContain("Couldn&#x27;t add it: The vault did not answer.");
+    expect(failed).toContain("The vault did not answer.");
   });
 
   it("says a contents page starts left out, and why", () => {

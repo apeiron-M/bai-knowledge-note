@@ -16,6 +16,7 @@ import type {
 } from "./intake-model.js";
 import { VaultApiFailure, type VaultApi } from "./vault-api.js";
 import { announceDocumentMutation } from "./remote-reactor.js";
+import { vaultError } from "../../shared/vault-error.js";
 
 /**
  * The conversion half of the flow: one file in, its sections out.
@@ -128,7 +129,7 @@ export async function collectConversion(
 function readConvertBody(body: ConvertSummary, name: string): ConvertedFile {
   if (!Array.isArray(body.sections)) {
     throw new Error(
-      "The conversion service answered with an unexpected body — is CONVERT_SERVICE_URL pointing at this vault's convert route?",
+      "The converter answered with an unexpected body: is CONVERT_SERVICE_URL this vault's convert route?",
     );
   }
 
@@ -245,7 +246,6 @@ export class PublishPartialFailure extends Error {
 const CONVERT_TOOL = "docling.rs";
 const CONVERT_METHOD = "converted";
 
-const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
  * Order, so an add can be cut off and carry on: hash the original and its
@@ -302,7 +302,7 @@ export async function publishFile(
         bytes,
       });
     } catch (error) {
-      hashError = message(error);
+      hashError = vaultError(error, "attach the original file");
     }
   }
   // Figures the same way, referenced from the content as ![alt](attachment://…)
@@ -340,7 +340,7 @@ export async function publishFile(
       await deps.attachments.upload(prepared);
       originalStored = true;
     } catch (error) {
-      uploadError = message(error);
+      uploadError = vaultError(error, "upload the original file");
     }
   }
   // Figures a few at a time; only the ones the store now holds are named.
@@ -357,7 +357,7 @@ export async function publishFile(
           stored.set(figureId, ref);
         } catch (error) {
           figureErrors += 1;
-          firstFigureError ??= message(error);
+          firstFigureError ??= vaultError(error, "upload the pictures");
         }
       }
     }),
@@ -446,15 +446,8 @@ export async function publishFile(
   const run = jobId === null ? await create() : await holdingJournal(jobId, create);
   if (jobId !== null) await deps.journal?.finish(jobId).catch(() => {});
 
-  const problems = [
-    uploadError ? `original: ${uploadError}` : undefined,
-    figureErrors
-      ? `${figureErrors} figure${figureErrors === 1 ? "" : "s"}: ${firstFigureError}`
-      : undefined,
-  ].filter(Boolean);
-  const attachError = problems.length
-    ? `Upload failed for ${problems.join("; ")}`
-    : (hashError ?? run.attachError);
+  const attachError =
+    uploadError ?? firstFigureError ?? hashError ?? run.attachError;
   return {
     folderId: folder.id,
     folderCreated: folder.created,
@@ -548,7 +541,7 @@ async function createSourcesNow(
   const run: {
     failure: { index: number; why: string; refusal: boolean } | null;
     attachFailures: number;
-    firstAttachError?: string;
+    attachCause?: unknown;
     finished: number;
     next: number;
     /** Sources added but not queued for processing, and why. */
@@ -634,7 +627,10 @@ async function createSourcesNow(
         const first = batch[0];
         run.failure = {
           index: first,
-          why: `Could not create source ${first + 1} of ${items.length} (“${items[first].title}”)${batch.length > 1 ? ` or the ${batch.length - 1} after it` : ""}: ${message(error)}`,
+          why: vaultError(
+            error,
+            `add source ${first + 1} of ${items.length} (“${items[first].title}”)${batch.length > 1 ? ` or the ${batch.length - 1} after it` : ""}`,
+          ),
           // Only a refusal waits for the person; a request with no answer carries on by itself.
           refusal: error instanceof VaultApiFailure,
         };
@@ -644,7 +640,7 @@ async function createSourcesNow(
         const first = batch[0];
         run.failure = {
           index: first,
-          why: `Could not create source ${first + 1} of ${items.length} (“${items[first].title}”): the vault's answer did not say which sources it made.`,
+          why: `We couldn't add source ${first + 1} of ${items.length} (“${items[first].title}”). Please try again.`,
           refusal: true,
         };
         return true;
@@ -659,7 +655,7 @@ async function createSourcesNow(
         );
         if (refused) {
           run.attachFailures += 1;
-          run.firstAttachError ??= refused.error ?? undefined;
+          run.attachCause ??= refused.error;
         }
       }
       if (answer.queueError) {
@@ -670,7 +666,10 @@ async function createSourcesNow(
         const index = batch[answer.failure.index];
         run.failure = {
           index,
-          why: `Could not create source ${index + 1} of ${items.length} (“${items[index].title}”): ${answer.failure.message}`,
+          why: vaultError(
+            answer.failure.message,
+            `add source ${index + 1} of ${items.length} (“${items[index].title}”)`,
+          ),
           refusal: true,
         };
       }
@@ -703,7 +702,10 @@ async function createSourcesNow(
         if (prior === null || index < prior.index) {
           run.failure = {
             index,
-            why: `Could not create source ${index + 1} of ${items.length} (“${item.title}”): ${message(error)}`,
+            why: vaultError(
+              error,
+              `add source ${index + 1} of ${items.length} (“${item.title}”)`,
+            ),
             // Only a refusal waits for the person; a request with no answer carries on by itself.
             refusal: error instanceof VaultApiFailure,
           };
@@ -717,7 +719,7 @@ async function createSourcesNow(
           await ctx.api.post("/actions", { documentId: created.id, actions: item.actions });
         } catch (error) {
           run.attachFailures += 1;
-          run.firstAttachError ??= message(error);
+          run.attachCause ??= error;
         }
       }
       made.set(index, created.id);
@@ -745,16 +747,21 @@ async function createSourcesNow(
       failedAt: run.failure.index,
     });
   }
+  if (run.queueError)
+    console.error("[intake] sources not queued:", run.queueError);
   return {
     sourceIds,
     ...(run.attachFailures
       ? {
-          attachError: `${run.attachFailures} source${run.attachFailures === 1 ? "" : "s"} could not take ${run.attachFailures === 1 ? "its" : "their"} original: ${run.firstAttachError}`,
+          attachError: vaultError(
+            run.attachCause,
+            `attach the original file to ${run.attachFailures} source${run.attachFailures === 1 ? "" : "s"}`,
+          ),
         }
       : {}),
     ...(run.queueError
       ? {
-          queueError: `${run.unqueued} source${run.unqueued === 1 ? "" : "s"} could not be queued for processing: ${run.queueError}`,
+          queueError: `Added, but ${run.unqueued} source${run.unqueued === 1 ? " is" : "s are"} not in line for processing yet.`,
         }
       : {}),
   };
@@ -866,7 +873,7 @@ export async function attachOriginal(
   } catch (error) {
     return {
       attached: false,
-      attachError: error instanceof Error ? error.message : String(error),
+      attachError: vaultError(error, "attach the original file"),
     };
   }
 }

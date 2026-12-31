@@ -28,7 +28,7 @@ export function CarryRow({
     carry.status === "done"
       ? `All ${sources(carry.total)} are in the vault, in “${carry.folderName}”.`
       : carry.status === "stopped"
-        ? `Stopped at ${carry.done} of ${carry.total}: ${carry.error ?? "the vault did not take a source."}`
+        ? `Stopped at ${carry.done} of ${carry.total}. ${carry.error ?? "The vault did not take a source."}`
         : carry.status === "adding"
           ? `Carrying on where the last visit stopped: ${carry.done} of ${carry.total}…`
           : `Left unfinished last time, at ${carry.done} of ${carry.total}. Carrying on in a moment…`;

@@ -423,7 +423,7 @@ export function ReviewSheet({
           )}
           {file.publishError ? (
             <div className="ik-error" role="alert">
-              Couldn't add it: {file.publishError}
+              {file.publishError}
             </div>
           ) : (
             <div>

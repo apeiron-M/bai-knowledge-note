@@ -113,13 +113,13 @@ function formatsLine(formats: readonly string[], maxUploadBytes: number): string
 function unavailableBody(problem: ConvertProblem | null): string {
   switch (problem) {
     case "signed-out":
-      return "This Switchboard takes files only from someone signed in. On your own Switchboard with sign-in off, set KNOWLEDGE_VAULT_OPEN_MODE=1 in its .env and restart it.";
+      return "Please sign in to add files.";
     case "converter-down":
-      return "Its file converter isn't answering. You can still paste text in Sources.";
+      return "We can't read files right now. You can still paste text in Sources.";
     case "no-answer":
-      return "The Switchboard didn't answer. Check that it's running.";
+      return "Check your connection and try again.";
     default:
-      return "This vault can't read files yet. You can still paste text in Sources.";
+      return "Reading files isn't set up here yet. You can still paste text in Sources.";
   }
 }
 

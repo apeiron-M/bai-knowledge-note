@@ -233,7 +233,7 @@ export function FileRow({
           <>
             <span className="ik-sep" />
             <span className="ik-cap-danger" title={file.publishError}>
-              Couldn't add it: {file.publishError}
+              {file.publishError}
             </span>
           </>
         ) : note ? (
@@ -314,7 +314,7 @@ export function FileRow({
     caption = (
       <span className="ik-cap" title={file.error}>
         <span className="ik-cap-danger">Couldn't read this file.</span>
-        {file.error ? ` ${file.error}` : ""}
+        {file.error ? ` ${file.error.replace(/^We couldn't read this file\. /, "")}` : ""}
       </span>
     );
     actions = (

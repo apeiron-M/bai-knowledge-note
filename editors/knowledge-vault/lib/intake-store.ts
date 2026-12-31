@@ -1,4 +1,5 @@
 import { getHostConfig } from "../../shared/host-config.js";
+import { vaultError } from "../../shared/vault-error.js";
 import {
   addFiles,
   discardUnpublished,
@@ -223,8 +224,6 @@ export const RESUME_POLL_MS = 2_000;
 /** The batch is written down this long after it changes: progress ticks and quick toggles land in one write. */
 const SAVE_DELAY_MS = 400;
 
-const message = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
 
 /**
  * Sort a pick or a drop into what can be converted and what cannot, with the
@@ -477,7 +476,7 @@ export function createIntakeStore({
         updateFiles((files) =>
           setState(files, id, {
             state: "failed",
-            error: `Could not read the file: ${message(error)}`,
+            error: vaultError(error, "read this file"),
             finishedAt: deps.now(),
           }),
         );
@@ -638,7 +637,7 @@ export function createIntakeStore({
             setState(acc, id, {
               state: "failed",
               error:
-                "The file's contents are no longer here — remove it and add it again.",
+                "The file is no longer here. Remove it and add it again.",
             }),
           [...files],
         ),
@@ -757,7 +756,7 @@ export function createIntakeStore({
     updateFiles((files) =>
       setState(files, id, {
         state: "failed",
-        error: message(error),
+        error: vaultError(error, "read this file"),
         finishedAt: deps.now(),
       }),
     );
@@ -939,7 +938,7 @@ export function createIntakeStore({
         bytes.set(id, data);
         blobs.delete(id);
       }
-      if (!data) throw new Error("The file's contents are no longer here — remove it and add it again.");
+      if (!data) throw new Error("The file is no longer here. Remove it and add it again.");
       const result = await deps.publish(file, data, {
         api,
         attachments,
@@ -956,7 +955,7 @@ export function createIntakeStore({
         setState(markPublished(files, id, result.sourceIds), id, {
           attachError: result.attached ? undefined : result.attachError,
           // Added, but not queued: the row says so rather than looking done.
-          publishError: result.queueError ? `Added, but ${result.queueError}` : undefined,
+          publishError: result.queueError,
         }),
       );
       if (file.originalRef)
@@ -979,12 +978,12 @@ export function createIntakeStore({
         const kept = file.selected.filter(Boolean).length;
         updateFiles((files) =>
           setState(markPublished(files, id, error.partial.sourceIds), id, {
-            publishError: `Only ${error.partial.sourceIds.length} of ${kept} sections were added before it stopped: ${error.message}`,
+            publishError: `Only ${error.partial.sourceIds.length} of ${kept} sections were added. ${error.message}`,
           }),
         );
       } else {
         updateFiles((files) =>
-          setState(files, id, { publishError: message(error) }),
+          setState(files, id, { publishError: vaultError(error, "add this file") }),
         );
       }
       return false;
@@ -1071,7 +1070,7 @@ export function createIntakeStore({
         updateCarry(id, { status: "done", done: entry.total });
       }
     } catch (error) {
-      updateCarry(id, { status: "stopped", error: message(error) });
+      updateCarry(id, { status: "stopped", error: vaultError(error, "add the rest") });
     } finally {
       commit({ publishing: false, publishingId: null });
     }

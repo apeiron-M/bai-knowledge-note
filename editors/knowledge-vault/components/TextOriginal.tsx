@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MarkdownPreview } from "../../shared/markdown-preview.js";
-import { plainError } from "../../shared/plain-error.js";
+
 
 /** Characters shown inline; a longer file says so (Download has all of it). */
 const MAX_CHARS = 2_000_000;
@@ -8,27 +8,28 @@ const MAX_CHARS = 2_000_000;
 /** A text or markdown original, read from its object URL and shown in the panel. */
 export function TextOriginal({ url, markdown }: { url: string; markdown: boolean }) {
   const request = useMemo(() => ({ url }), [url]);
-  const [answer, setAnswer] = useState<{ request: typeof request; text: string | null; error: string | null }>();
+  const [answer, setAnswer] = useState<{ request: typeof request; text: string | null; failed: boolean }>();
   const text = answer?.request === request ? answer.text : null;
-  const error = answer?.request === request ? answer.error : null;
+  const failed = answer?.request === request && answer.failed;
   useEffect(() => {
     let cancelled = false;
     fetch(url)
       .then((r) => r.text())
       .then((t) => {
-        if (!cancelled) setAnswer({ request, text: t, error: null });
+        if (!cancelled) setAnswer({ request, text: t, failed: false });
       })
       .catch((e: unknown) => {
-        if (!cancelled) setAnswer({ request, text: null, error: e instanceof Error ? e.message : String(e) });
+        console.error("[knowledge-vault] file not read:", e);
+        if (!cancelled) setAnswer({ request, text: null, failed: true });
       });
     return () => {
       cancelled = true;
     };
   }, [url, request]);
-  if (error)
+  if (failed)
     return (
       <p className="text-[12.5px]" style={{ color: "var(--bai-text-muted)" }}>
-        This file could not be read here: {plainError(error).replace(/\.$/, "")}. Download it to open it.
+        We couldn't show this file here. Download it to open it.
       </p>
     );
   if (text === null)
