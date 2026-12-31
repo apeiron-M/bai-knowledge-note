@@ -12,14 +12,18 @@ const LEAST: Detail = 2;
 export const FAINT = 0.6;
 /** Frames further apart than this, in ms, are slow: under 40 a second. */
 const SLOW_MS = 25;
+/** Further apart than this it goes to the least detail at once. */
+const CRAWL_MS = 60;
 /** So many frames are looked at before anything changes. */
 const FRAMES = 6;
 /** The graph rests when nothing was drawn for this long. */
 const REST_MS = 180;
 /** After this long a slow device is given another try with more detail. */
-const RETRY_MS = 20_000;
+const RETRY_MS = 60_000;
 /** Less detail has to bring at least this, or it isn't the drawing that is slow. */
 const GAIN = 0.85;
+/** So many looks in a row have to say so: a phone is busy with other things for a moment, too. */
+const LOOKS = 3;
 /** Then it is left alone for this long (a phone that saves power, a busy page). */
 const LEAVE_MS = 60_000;
 
@@ -46,12 +50,15 @@ export function graphPace(): Pace {
   let leftUntil = -Infinity;
   /** How far frames were apart in full detail. */
   let full = 0;
+  /** Looks in a row at which the least detail brought nothing. */
+  let vain = 0;
 
   const change = (to: Detail, time: number) => {
     detail = to;
     kept = to;
     changedAt = time;
     gaps = [];
+    vain = 0;
     // The frame that changes it costs more than the ones after it.
     follows = false;
   };
@@ -72,12 +79,13 @@ export function graphPace(): Pace {
       gaps = [];
       if (detail === 0) full = gap;
       if (detail === LEAST) {
-        if (gap > SLOW_MS && full > 0 && gap > full * GAIN) {
+        vain = gap > SLOW_MS && full > 0 && gap > full * GAIN ? vain + 1 : 0;
+        if (vain >= LOOKS) {
           leftUntil = time + LEAVE_MS;
           change(0, time);
         }
       } else if (gap > SLOW_MS && time >= leftUntil)
-        change((detail + 1) as Detail, time);
+        change(gap > CRAWL_MS ? LEAST : ((detail + 1) as Detail), time);
       return detail;
     },
     idle(time) {

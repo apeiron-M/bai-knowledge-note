@@ -47,7 +47,23 @@ describe("graphPace", () => {
 
   it("leaves the links out where that isn't enough", () => {
     const pace = graphPace();
-    expect(run(pace, 0, 60, (d) => [130, 70, 18][d]).end).toBe(2);
+    expect(run(pace, 0, 60, (d) => [45, 35, 18][d]).end).toBe(2);
+  });
+
+  it("does that at once where it crawls", () => {
+    const { seen } = run(graphPace(), 0, 20, (d) => [130, 110, 30][d]);
+    expect(seen.indexOf(2)).toBe(6);
+    expect(seen).not.toContain(1);
+  });
+
+  it("isn't put off by a busy moment", () => {
+    const pace = graphPace();
+    let i = 0;
+    // Frames 10 to 20 are as slow as before, for another reason.
+    const { end } = run(pace, 0, 100, (d) =>
+      ++i > 10 && i < 20 ? 130 : [130, 110, 30][d],
+    );
+    expect(end).toBe(2);
   });
 
   it("starts the next movement with what the last one needed, and tries more after a while", () => {
@@ -58,7 +74,7 @@ describe("graphPace", () => {
     const next = run(pace, t + 400, 10, slow);
     expect(new Set(next.seen)).toEqual(new Set([1]));
     rest(pace, next.t);
-    expect(run(pace, next.t + 30_000, 3, slow).end).toBe(0);
+    expect(run(pace, next.t + 70_000, 3, slow).end).toBe(0);
   });
 
   it("keeps everything where less detail doesn't help", () => {
@@ -66,7 +82,7 @@ describe("graphPace", () => {
     // A phone that saves power shows 30 frames a second, whatever is drawn.
     const { t, end } = run(pace, 0, 60, () => 33);
     expect(end).toBe(0);
-    expect(new Set(run(pace, t, 200, () => 33).seen)).toEqual(new Set([0]));
+    expect(new Set(run(pace, t, 1000, () => 33).seen)).toEqual(new Set([0]));
   });
 
   it("doesn't take a finger that waits for slow frames", () => {
