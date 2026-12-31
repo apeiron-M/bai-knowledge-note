@@ -122,7 +122,7 @@ export function CreateDocumentDialog({
   const targetFolder = DOC_TYPE_FOLDER[documentType];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div data-own-touch className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <form
         onSubmit={handleSubmit}

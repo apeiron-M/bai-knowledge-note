@@ -110,7 +110,7 @@ export function PasteTextDialog({ open, onClose }: PasteTextDialogProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div data-own-touch className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60" onClick={busy ? undefined : onClose} />
       <form
         onSubmit={handleSubmit}

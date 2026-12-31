@@ -1,3 +1,5 @@
+import { PHONE } from "./prefs.js";
+
 /** Scoped stylesheet for the Scope of Work editor. Every selector is prefixed with `.sow`. */
 export const SOW_CSS = `
 .sow{--canvas:var(--bai-bg);--panel:var(--bai-surface);--panel-2:var(--bai-hover);--ink:var(--bai-text);--ink-2:var(--bai-text-secondary);--ink-3:var(--bai-text-muted);--rule:var(--bai-border);--rule-2:var(--bai-border);
@@ -375,7 +377,7 @@ export const SOW_CSS = `
 @media (max-width:1180px){.sow{--sow-rail-w:220px;--sow-insp-w:320px}.sow.no-inspector{--sow-insp-w:0px}.sow.no-rail{--sow-rail-w:0px}[data-vault-hosts-editor]{--sow-rail-w:220px}[data-vault-hosts-editor][data-sow-rail="closed"]{--sow-rail-w:0px}.sow .kpis{grid-template-columns:repeat(2,1fr)}}
 /* On a phone (PHONE in prefs.ts) the page gets the whole width. The outline lies
    over it, opened by a button with its name on it, and closes after a choice. */
-@media (max-width:700px){
+@media ${PHONE}{
 .sow,[data-vault-hosts-editor],[data-vault-hosts-editor] .sow{--sow-rail-w:0px;--sow-insp-w:0px}
 .sow .sow-rail-wrap{z-index:7}
 .sow .rail{position:absolute;inset:0 auto 0 0;width:min(280px,80vw);box-shadow:0 0 40px rgba(0,0,0,.35)}
@@ -388,5 +390,11 @@ export const SOW_CSS = `
 .sow-scrim{padding:3vh 12px}
 .sow-modal .insp-body{grid-template-columns:minmax(0,1fr)}
 .sow-modal .insp-body .col+.col{border-left:0}
+/* In the vault the row above the page holds the vault's menu button (VaultShell,
+   .vault-editor-pane), and the outline's button and Close stand beside it. */
+[data-vault-hosts-editor][data-drawer] .sow{min-height:0}
+[data-vault-hosts-editor][data-drawer] .sow button.sow-rail-handle{top:-40px;left:52px;border-left:1px solid var(--bai-border);border-radius:8px}
+[data-vault-hosts-editor][data-drawer] .sow .sow-close{margin-top:-40px}
+[data-vault-hosts-editor][data-drawer] .sow .canvas{padding-top:20px}
 }
 `;

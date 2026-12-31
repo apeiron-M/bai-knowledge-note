@@ -202,7 +202,8 @@ export function Shell({
     if (!el) return;
     const fit = () => {
       const top = Math.max(0, Math.round(el.getBoundingClientRect().top));
-      el.style.height = `calc(100vh - ${top}px)`;
+      // As high as one can see, and clear of a phone's own bar below.
+      el.style.height = `calc(100dvh - ${top}px - env(safe-area-inset-bottom, 0px))`;
     };
     fit();
     globalThis.addEventListener("resize", fit);

@@ -61,7 +61,7 @@ export function Notifications() {
 
   return (
     <div
-      className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[360px] flex-col gap-2"
+      className="pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-50 flex w-[360px] flex-col gap-2"
       role="status"
       aria-live="polite"
     >

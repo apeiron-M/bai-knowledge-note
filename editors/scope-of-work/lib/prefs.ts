@@ -25,8 +25,9 @@ export function writeInspectorLayout(layout: InspectorLayout): void {
 
 const RAIL_OPEN_KEY = "sow:rail-open";
 
-/** As wide as a phone: the outline lies over the page (see `styles.ts`). */
-export const PHONE = "(max-width:700px)";
+/** A phone, upright or on its side: the outline lies over the page (see `styles.ts`). */
+export const PHONE =
+  "(max-width:700px), (pointer:coarse) and (max-width:767px), (pointer:coarse) and (max-height:480px)";
 
 export function onPhone(): boolean {
   return globalThis.matchMedia?.(PHONE).matches ?? false;

@@ -179,8 +179,10 @@ nowhere.
 
 ## ⚠️ On a phone the sidebar is a drawer: keep a view's top row clear of its button
 
-Below a 640 px frame (`DRAWER_BELOW`, `VaultShell.tsx`) there is no sidebar
-column: a floating menu button sits at the top left of the content and opens
+On a phone (`usePhone`, which goes by the window: Connect's bar leaves with the
+drawer, and the frame's own width changes with it) and in any frame below 640 px
+(`DRAWER_BELOW`, `VaultShell.tsx`) there is no sidebar column: a floating menu
+button sits at the top left of the content, and it or a swipe to the right opens
 the sidebar as a drawer, which is only in the page while it is open (the
 landing's Try on web tour finds controls by their size). The shell sets
 `--vault-menu-gap` (40 px; 0 everywhere else), and every view's top row makes
@@ -189,6 +191,18 @@ library pages' `.lib-head > h1` margin. A new view that puts something at its
 top left must do the same, or the button covers it. `useVaultLayout().drawer`
 tells a component it is on a phone (the chat compacts its header and drops the
 sheet's margins). `VaultShell.drawer.test.tsx` covers the drawer.
+
+- On a phone the drawer is the only way to Connect's other apps. So the button
+  is there on every screen, also over an editor with a rail of its own (the
+  scope of work, `sidebarHidden`). Where there is no shell (`AuthGate`: signed
+  out, no access, unreachable) Connect's bar stays.
+- `editors/knowledge-vault/lib/phone/` is shared, the same in every workOS app:
+  don't change it for the vault alone.
+- Anything picked in the sidebar closes the drawer (`picks` in
+  `VaultSidebar.tsx`), also the place the reader is in already.
+- What uses a sideways finger itself needs nothing if it scrolls sideways or has
+  `touch-action: none`. A dialog drawn inside a view gets `data-own-touch`
+  unless it has `role="dialog"`, or a swipe opens the drawer behind it.
 
 ## ⚠️ PGlite stores never get planner statistics — run `ANALYZE` after big growth
 

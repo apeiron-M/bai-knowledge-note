@@ -470,8 +470,7 @@ export function ChatView({
             </div>
           </div>
           <div
-            className={compact ? "px-2 pt-1.5" : "px-4 pb-4 pt-2"}
-            style={compact ? { paddingBottom: "max(8px, env(safe-area-inset-bottom))" } : undefined}
+            className={compact ? "px-2 pb-2 pt-1.5" : "px-4 pb-4 pt-2"}
           >
             <div className="mx-auto w-full" style={{ maxWidth: "64rem" }}>{composer}</div>
           </div>

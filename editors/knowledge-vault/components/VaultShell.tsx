@@ -1,5 +1,6 @@
 import { VAULT_CONTROLS_CSS } from "./vault-controls-css.js";
 import { role } from "../lib/theme.js";
+import { usePhone, usePhoneSidebar } from "../lib/phone/phone-sidebar.js";
 import {
   createContext,
   useCallback,
@@ -18,11 +19,13 @@ import {
  * name, the views, New, settings, the guide — lives in the sidebar, so the
  * content starts at the top of the window (design: docs/design/vault-view).
  *
- * On a phone (a frame narrower than DRAWER_BELOW) there is no sidebar column:
- * the content takes the whole width, a small floating button at the top left
- * opens the sidebar as a drawer, and anything picked in it closes it again.
- * Views keep their top row clear of the button with `--vault-menu-gap`, which
- * is 0 everywhere else.
+ * On a phone (`usePhone`: the window) and in a frame narrower than
+ * DRAWER_BELOW there is no sidebar column: the content takes the whole width,
+ * a small floating button at the top left or a swipe to the right opens the
+ * sidebar as a drawer, and anything picked in it closes it again. Views keep
+ * their top row clear of the button with `--vault-menu-gap`, which is 0
+ * everywhere else. On a phone the drawer also is the only way to Connect's
+ * other apps, whose bar comes and goes with it (lib/phone/phone-sidebar.ts).
  */
 export type VaultShellProps = {
   /** The content column. Owns its own scrolling. */
@@ -38,7 +41,8 @@ export type VaultShellProps = {
   /**
    * A hosted editor brings its own rail (the scope of work): the vault's
    * sidebar closes and the editor takes the whole frame. Its stylesheet keys on
-   * `data-vault-hosts-editor` (editors/scope-of-work/lib/styles.ts).
+   * `data-vault-hosts-editor` (editors/scope-of-work/lib/styles.ts). On a phone
+   * the drawer and its button stay: they are the way out of the editor.
    */
   sidebarHidden?: boolean;
   /** Drop target for files dragged over the whole frame. */
@@ -54,13 +58,13 @@ export type VaultShellProps = {
   defaultDrawerOpen?: boolean;
 };
 
-/** Below this frame width the sidebar is a drawer behind a floating button (a phone). */
+/** Below this frame width the sidebar is a drawer, in a window that is wider than a phone's too. */
 export const DRAWER_BELOW = 640;
 
 export type VaultLayout = {
   /** The frame's width in px; 0 until it has been measured (and wherever nothing is laid out). */
   frameWidth: number;
-  /** A phone: the sidebar is a drawer, not a column. */
+  /** A phone, or as narrow: the sidebar is a drawer, not a column. */
   drawer: boolean;
   closeDrawer: () => void;
 };
@@ -80,6 +84,11 @@ const initialWidth = () => (typeof window === "undefined" ? 0 : Math.round(windo
 
 export const VAULT_SHELL_CSS = `
 .vault-frame[data-drawer] { --vault-menu-gap: 40px; }
+/* Upright the frame ends at the edge of the screen: what is at its bottom stays
+   clear of the phone's own bar. On its side Connect's page sees to that. */
+@media (width < 40rem) {
+  .vault-frame[data-drawer] { box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom); }
+}
 .vault-menu-fab {
   position: absolute; z-index: 40; top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
   display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px;
@@ -90,21 +99,13 @@ export const VAULT_SHELL_CSS = `
 .vault-menu-fab::before { content: ""; position: absolute; inset: -4px; }
 .vault-menu-fab:hover { color: var(--bai-text); background: var(--bai-hover); }
 .vault-menu-fab:focus-visible { outline: 2px solid var(--bai-accent); outline-offset: 2px; }
-.vault-scrim { position: absolute; inset: 0; z-index: 45; background: ${role("scrim")}; animation: vault-scrim-in 0.18s ease-out; }
-@keyframes vault-scrim-in { from { opacity: 0; } }
-/* In the page only while open: closed, nothing of it can be found, focused or measured (the landing's tour reads sizes). */
-.vault-drawer {
-  position: absolute; z-index: 50; top: 0; bottom: 0; left: 0; width: min(320px, 86%);
-  box-shadow: ${role("shadow")}; padding-top: env(safe-area-inset-top);
-  animation: vault-drawer-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-@keyframes vault-drawer-in { from { transform: translateX(-104%); } }
+/* A dialog of a hosted editor lies in that editor's own layer, under the button. */
+.vault-frame:has(.sow [aria-modal="true"]) .vault-menu-fab { visibility: hidden; }
+/* Where it lies and how it moves: lib/phone/phone-sidebar.ts. In the page only while open: closed, nothing of it can be found, focused or measured (the landing's tour reads sizes). */
+.vault-drawer { width: min(320px, 86%); padding-top: env(safe-area-inset-top); background: ${role("rail")}; box-shadow: ${role("shadow")}; }
 .vault-drawer > .vault-sidebar { border-right: 0; }
 /* A document editor brings its own toolbar to the top: the button gets a band of its own above it. */
 .vault-frame[data-drawer] .vault-editor-pane { padding-top: 48px; }
-@media (prefers-reduced-motion: reduce) {
-  .vault-drawer, .vault-scrim { animation: none; }
-}
 `;
 
 export function VaultShell({
@@ -129,12 +130,20 @@ export function VaultShell({
     return () => observer.disconnect();
   }, []);
 
-  const withSidebar = !sidebarHidden && sidebar !== undefined;
-  const drawer = withSidebar && isDrawerWidth(frameWidth);
+  const phone = usePhone();
+  const drawer = sidebar !== undefined && (phone || (!sidebarHidden && isDrawerWidth(frameWidth)));
+  const column = sidebar !== undefined && !sidebarHidden && !drawer;
   const [open, setOpen] = useState(defaultDrawerOpen);
   const fabRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
+  const openDrawer = useCallback(() => setOpen(true), []);
   const closeDrawer = useCallback(() => setOpen(false), []);
+  const {
+    stage,
+    page: pageRef,
+    drawer: overlayRef,
+    behind,
+  } = usePhoneSidebar({ on: drawer, open, onOpen: openDrawer, onClose: closeDrawer });
 
   // Picking anything in the drawer takes the reader somewhere: it closes. So does a wider frame.
   const firstKey = useRef(true);
@@ -146,23 +155,27 @@ export function VaultShell({
     setOpen(false);
   }, [drawerKey, drawer]);
   // Open: focus moves into it, Escape closes it — unless a menu inside is taking Escape.
-  // Closed again: focus goes back to the button, if it was in the drawer.
   useEffect(() => {
     if (!open) return;
     const panel = drawerRef.current;
-    const fab = fabRef.current;
-    panel?.querySelector<HTMLElement>("button, [href], input")?.focus();
+    panel?.querySelector<HTMLElement>("button, [href], input")?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || panel?.querySelector('[role="menu"]')) return;
       e.preventDefault();
       setOpen(false);
     };
     document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      if (panel?.contains(document.activeElement)) fab?.focus();
-    };
+    return () => document.removeEventListener("keydown", onKey);
   }, [open]);
+  // Gone again: focus goes back to the button, unless something that opened has taken it.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) wasOpen.current = true;
+    if (stage !== null || !wasOpen.current) return;
+    wasOpen.current = false;
+    if (!document.activeElement || document.activeElement === document.body)
+      fabRef.current?.focus({ preventScroll: true });
+  }, [open, stage]);
 
   const layout = useMemo(() => ({ frameWidth, drawer, closeDrawer }), [frameWidth, drawer, closeDrawer]);
   const columnStyle = {
@@ -187,7 +200,7 @@ export function VaultShell({
           position: "relative",
           height: "100%",
           overflow: "hidden",
-          gridTemplateColumns: withSidebar && !drawer ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)",
+          gridTemplateColumns: column ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)",
           gridTemplateRows: "minmax(0, 1fr)",
         }}
         {...fileDrop?.rootProps}
@@ -195,12 +208,14 @@ export function VaultShell({
         <style aria-hidden="true">{VAULT_CONTROLS_CSS}</style>
         <style aria-hidden="true">{VAULT_SHELL_CSS}</style>
         {fileDrop?.overlay}
-        {withSidebar && !drawer && (
+        {column && (
           <div className="vault-sidebar-col" style={columnStyle}>
             {sidebar}
           </div>
         )}
         <div
+          ref={pageRef}
+          inert={behind}
           className={
             sidebarHidden
               ? // Deliberately no z-index: it would open a stacking context
@@ -208,7 +223,7 @@ export function VaultShell({
                 "relative min-w-0 overflow-hidden"
               : "vault-content min-w-0 overflow-auto"
           }
-          style={{ gridColumn: withSidebar && !drawer ? 2 : 1, gridRow: 1, minHeight: 0 }}
+          style={{ gridColumn: column ? 2 : 1, gridRow: 1, minHeight: 0 }}
         >
           {children}
         </div>
@@ -221,19 +236,27 @@ export function VaultShell({
               aria-label="Open the menu"
               aria-expanded={open}
               aria-controls={open ? "vault-drawer" : undefined}
-              onClick={() => setOpen(true)}
+              inert={behind}
+              onClick={openDrawer}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true">
                 <path d="M4 7h16M4 12h16M4 17h10" />
               </svg>
             </button>
-            {open && (
-              <>
-                <div className="vault-scrim" onClick={closeDrawer} aria-hidden="true" />
-                <div ref={drawerRef} id="vault-drawer" className="vault-drawer" role="dialog" aria-modal="true" aria-label="Menu">
+            {stage && (
+              <div
+                ref={overlayRef}
+                inert={stage === "leaving"}
+                data-app-sidebar={stage}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Menu"
+              >
+                <button type="button" data-app-dim tabIndex={-1} aria-label="Close the menu" onClick={closeDrawer} />
+                <div ref={drawerRef} id="vault-drawer" data-app-drawer className="vault-drawer">
                   {sidebar}
                 </div>
-              </>
+              </div>
             )}
           </>
         )}

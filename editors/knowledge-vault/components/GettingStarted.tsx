@@ -63,7 +63,7 @@ export function GettingStartedModal({
   const [activeSection, setActiveSection] = useState<GuideSectionId>("overview");
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div data-own-touch className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div
         className="relative z-10 flex h-[80vh] w-[720px] max-w-[90vw] flex-col rounded-2xl shadow-2xl"

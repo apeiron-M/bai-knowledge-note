@@ -273,9 +273,10 @@ export function VaultSidebar({
           nodes={allNodes ?? []}
           query={q}
           selectedId={selectedId}
+          onPick={closeDrawer}
         />
       ),
-    [showTreeSkeleton, allNodes, q, selectedId],
+    [showTreeSkeleton, allNodes, q, selectedId, closeDrawer],
   );
 
   // The tree scrolls under its header in its own box; while a context's list
@@ -288,17 +289,25 @@ export function VaultSidebar({
     if (el && !hasContext) el.scrollTop = treeScrollTop.current;
   }, [hasContext]);
 
-  const selectPlace = (id: VaultPlaceId) => {
+  // Whatever is picked takes the reader somewhere, and a phone's drawer goes
+  // with it. Also when they are there already, which changes nothing else.
+  const picks =
+    <Args extends unknown[]>(act?: (...args: Args) => void) =>
+    (...args: Args) => {
+      closeDrawer();
+      act?.(...args);
+    };
+  const selectPlace = picks((id: VaultPlaceId) => {
     setTreeOpen(false);
     onSelectPlace?.(id);
-  };
+  });
   const selectMenu = (key: string) => {
     if (key === "files") {
       setCollapsed(false);
       setTreeOpen(true);
       return;
     }
-    onMenuSelect?.(key);
+    picks(onMenuSelect)(key);
   };
   // The rail has no room for the drive tree: its entry waits for a wider frame.
   const vaultMenuItems = forcedRail ? menuItems.filter((i) => i.key !== "files") : menuItems;
@@ -372,7 +381,7 @@ export function VaultSidebar({
           type="button"
           className="vs-search"
           data-tour="search"
-          onClick={onSearch}
+          onClick={picks(onSearch)}
           aria-current={searchActive ? "page" : undefined}
           title={`Search the vault (${searchShortcut()})`}
         >
@@ -389,7 +398,7 @@ export function VaultSidebar({
             className="vs-add-main"
             data-tour="add-sources"
             data-split={createItems.length > 0 ? "" : undefined}
-            onClick={onAddSources}
+            onClick={picks(onAddSources)}
             title="Add sources"
           >
             <VaultIcon name="plus" />
@@ -414,7 +423,7 @@ export function VaultSidebar({
               heading="Add to the vault"
               items={createItems}
               placement="below"
-              onSelect={(key) => onCreate?.(key)}
+              onSelect={picks(onCreate)}
               onClose={closeMenu}
             />
           )}
@@ -441,13 +450,13 @@ export function VaultSidebar({
                 className="vs-chat"
                 title={chat.title}
                 aria-current={chat.id === activeChatId ? "page" : undefined}
-                onClick={() => onOpenChat(chat.id)}
+                onClick={() => picks(onOpenChat)(chat.id)}
               >
                 {chat.title}
               </button>
             ))}
             {onAllChats && (
-              <button type="button" className="vs-chat vs-chat-all" onClick={onAllChats}>
+              <button type="button" className="vs-chat vs-chat-all" onClick={picks(onAllChats)}>
                 All chats
               </button>
             )}
@@ -464,7 +473,7 @@ export function VaultSidebar({
           </div>
         )}
 
-        {!rail && context && <VaultContextList key={context.place} {...context} />}
+        {!rail && context && <VaultContextList key={context.place} {...context} onOpen={picks(context.onOpen)} />}
 
         {!rail && body === "folders" && (
           <div className="flex flex-col gap-2">
@@ -533,7 +542,7 @@ export function VaultSidebar({
             type="button"
             className="vs-row"
             title="Getting started"
-            onClick={onGettingStarted}
+            onClick={picks(onGettingStarted)}
           >
             <VaultIcon name="help" />
             <span className="lbl">Getting started</span>
@@ -571,10 +580,13 @@ function FolderTreeView({
   nodes,
   query,
   selectedId,
+  onPick,
 }: {
   nodes: Node[];
   query: string;
   selectedId?: string;
+  /** Before a file opens. */
+  onPick: () => void;
 }) {
   const tree = useMemo(() => {
     function build(parentId: string | null): FolderTreeNode[] {
@@ -686,6 +698,7 @@ function FolderTreeView({
           selectedId={selectedId}
           expanded={expanded}
           onToggleFolder={toggleFolder}
+          onPick={onPick}
         />
       ))}
     </div>
@@ -699,6 +712,7 @@ function TreeItem({
   selectedId,
   expanded,
   onToggleFolder,
+  onPick,
 }: {
   node: FolderTreeNode;
   depth: number;
@@ -706,6 +720,7 @@ function TreeItem({
   selectedId?: string;
   expanded: ReadonlySet<string>;
   onToggleFolder: (id: string) => void;
+  onPick: () => void;
 }) {
   const isFolder = node.kind === "folder";
   const hasChildren = node.children.length > 0;
@@ -716,9 +731,11 @@ function TreeItem({
     <div>
       <button
         type="button"
-        onClick={() =>
-          isFolder ? onToggleFolder(node.id) : setSelectedNode(node.id)
-        }
+        onClick={() => {
+          if (isFolder) return onToggleFolder(node.id);
+          onPick();
+          setSelectedNode(node.id);
+        }}
         className="sidebar-row group flex w-full items-center gap-1 rounded px-1 py-1 text-left"
         data-sidebar-active={selected ? "true" : undefined}
         aria-current={selected ? "page" : undefined}
@@ -794,6 +811,7 @@ function TreeItem({
             selectedId={selectedId}
             expanded={expanded}
             onToggleFolder={onToggleFolder}
+            onPick={onPick}
           />
         ))}
     </div>
