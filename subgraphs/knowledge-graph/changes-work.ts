@@ -24,9 +24,9 @@ import {
   SCOPE_TYPE,
   WBS_TYPE,
   buildAction,
-  forThePerson,
   runSteps,
   stepsByDocument,
+  withoutGuidance,
   workCopy,
   type LoadedDocument,
   type ProposedChange,
@@ -162,7 +162,7 @@ function canonical(value: unknown): string {
 function plainly(problem: string, labels: readonly string[], titles: ReadonlyMap<string, string>): string {
   const at = /^(\w+)\[(\d+)\]: /.exec(problem);
   const entry = at && (at[1] === "changes" ? labels[Number(at[2])] : `${ENTRY_WORDS[at[1]] ?? at[1]} ${Number(at[2]) + 1}`);
-  let text = forThePerson(problem)
+  let text = withoutGuidance(problem)
     .replace(/ Expected \{.*$/s, "")
     .replace(/new:(.+) is already used in this proposal — give this (?:one|(.+)) its own ref\./i, (_, name: string, what = "one") => `“${name}” stands for more than one new thing. Give this ${what} a ref of its own.`)
     .replace(/(\b[A-Z][A-Z_]+) would be refused by (?:document )?.*? — (.*?)\. .*$/s, "The vault would refuse it (“$1”): $2.")

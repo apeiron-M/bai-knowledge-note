@@ -200,7 +200,7 @@ it("opens a large vault for as few database reads as a small one", async () => {
 it("refuses somebody with no grant, and shows the address to send", async () => {
   session.address = "0xstranger";
   const page = (await openVault()).page();
-  expect(page).toContain("Your credential is not authorised");
+  expect(page).toContain("have access to this vault");
   expect(page).toContain("0xstranger");
 });
 
@@ -212,13 +212,13 @@ it("asks a visitor who is not signed in to sign in", async () => {
 it("asks the server again on Check again, both when access was given and when it was taken", async () => {
   readers.clear();
   const { page, current } = await openVault();
-  expect(page()).toContain("Your credential is not authorised");
+  expect(page()).toContain("have access to this vault");
   readers.add(MEMBER);
   await update(() => press(current(), "Check again"));
   await vi.waitFor(() => expect(page()).toBe("THE VAULT"));
   readers.clear();
   expect((await openVault()).page()).toContain(
-    "Your credential is not authorised",
+    "have access to this vault",
   );
 });
 
@@ -226,8 +226,9 @@ it("does not open a drive that is not on the server", async () => {
   policy.open = true;
   session.driveId = "gone";
   const page = (await openVault()).page();
-  expect(page).toContain("Could not reach the vault");
-  expect(page).toContain("Document not found: gone");
+  expect(page).toContain("open this vault");
+  expect(page).toContain("It may have been deleted or moved.");
+  expect(page).not.toContain("Document not found");
 });
 
 it("opens the vault that lives in the browser", async () => {

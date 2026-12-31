@@ -1627,8 +1627,8 @@ export function withoutEntry(form: Record<string, unknown>, at: string, edited: 
   };
 }
 
-/** A checker message the person reads under a field: the model's guidance — the entry's label, the JSON example — left out. */
-export function forThePerson(error: string): string {
+/** A checker message without the model's guidance: the entry's label, the JSON example. */
+export function withoutGuidance(error: string): string {
   const words: Record<string, string> = {
     create_scope: "the scope",
     add_project: "the project",
@@ -1642,12 +1642,17 @@ export function forThePerson(error: string): string {
     .replace(/^change \d+:\s*/, "")
     .replace(/\s*Write it like this: .*$/, "")
     .replace(/\s*— ask (them|the person)[^.]*\.?$/, ".")
-    .replace(/^\w+ would be refused by (document )?\S+ — ([^.]*).*$/, "This change can't be made: $2.")
     .replace(/\b(create_scope|add_project|add_deliverable|create_wbs|add_goal|delete_document)\b/g, (k) => words[k] ?? k)
     .trim();
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+}
+
+/** A checker message the person reads under a field. */
+export function forThePerson(error: string): string {
+  const plain = withoutGuidance(error).replace(/^[\w ]+ would be refused by (document )?\S+ — ([^.]*).*$/, "This change can't be made: $2.");
   if (/documentId|new:|JSON|[{}]|\b[A-Z]{2,}_[A-Z]|read_document|work_operations|operation/.test(plain)) {
     console.warn("[KnowledgeVault] a proposal's change was refused:", error);
     return "This doesn't fit the other changes in the proposal. Ask the chat to propose it again.";
   }
-  return plain.charAt(0).toUpperCase() + plain.slice(1);
+  return plain;
 }
