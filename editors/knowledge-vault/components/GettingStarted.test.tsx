@@ -130,7 +130,7 @@ describe("Getting started guide", () => {
     setHostConfig(undefined);
     const w = text(section("overview"));
     expect(w).toContain(
-      "Processing — if this vault's server runs the pipeline, sources are processed on their own; otherwise an AI agent processes them (see AI agent).",
+      "Processing — in some vaults sources are processed on their own; in others an AI agent does it (see AI agent).",
     );
     expect(w).not.toContain("the app reads each source in the background");
     expect(w).toContain("Review — new notes wait in review; open one, check it, and Approve it.");
@@ -160,7 +160,7 @@ describe("Getting started guide", () => {
     expect(d).toContain("The Verify step finishes a source's task; its notes stay in review for you.");
     setHostConfig(undefined);
     expect(text(section("pipeline"))).toContain(
-      "It runs where this vault's server runs the pipeline, or from an AI agent.",
+      "In some vaults it runs on its own; in others an AI agent runs it.",
     );
   });
 

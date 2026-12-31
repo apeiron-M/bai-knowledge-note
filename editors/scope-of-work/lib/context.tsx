@@ -4,6 +4,7 @@ import type {
   ScopeOfWorkState,
 } from "document-models/scope-of-work";
 import { createContext, useContext } from "react";
+import { vaultError } from "../../shared/vault-error.js";
 import type { View } from "./model.js";
 import type { InspectorLayout } from "./prefs.js";
 
@@ -54,13 +55,14 @@ export function useEditor(): EditorContextValue {
  */
 export function makeDispatch(
   raw: DocumentDispatch<ScopeOfWorkAction>,
+  /** Gets a sentence for the page: the cause is in the console */
   report: (message: string) => void,
 ): Dispatch {
   return (action) => {
     const count = Array.isArray(action) ? action.length : 1;
     raw(
       action,
-      (errors) => report(errors.map((e) => e.message).join(" · ")),
+      (errors) => report(vaultError(errors[0], "save your change")),
       (result) => {
         const ops: unknown = (result as { operations?: { global?: unknown } })
           .operations?.global;
@@ -71,7 +73,7 @@ export function makeDispatch(
               ? (op as { error?: unknown }).error
               : undefined;
           if (typeof e === "string" && e !== "") {
-            report(e);
+            report(vaultError(e, "save your change"));
             return;
           }
         }

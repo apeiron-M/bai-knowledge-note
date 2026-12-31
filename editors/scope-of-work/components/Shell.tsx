@@ -45,7 +45,7 @@ import {
 } from "../lib/prefs.js";
 import { OutlineRail } from "./OutlineRail.js";
 import { ConfirmDialog, Toast } from "./ui.js";
-import { plainError } from "../../shared/plain-error.js";
+import { vaultError } from "../../shared/vault-error.js";
 
 const FONTS_ID = "sow-editor-fonts";
 const FONTS_HREF =
@@ -82,6 +82,11 @@ function DocumentHistory({
   const selected = scopes.includes(scope) ? scope : openingScope(scopes, revision);
   const { operations, isLoading, hasNextPage, fetchNextPage, error } =
     useDocumentOperations(document.header.id, selected, { limit: 500 });
+  // The history shows the error's own words: give it ours
+  const shownError = useMemo(
+    () => error && new Error(vaultError(error, "load all changes")),
+    [error],
+  );
   return (
     <RevisionHistory
       documentTitle={document.header.name}
@@ -90,7 +95,7 @@ function DocumentHistory({
       isLoading={isLoading}
       hasNextPage={hasNextPage}
       onLoadNextPage={fetchNextPage}
-      error={error}
+      error={shownError}
       scopes={scopes}
       scope={selected}
       onScopeChange={setScope}
@@ -238,7 +243,7 @@ export function Shell({
     const failed = ops
       .slice(seen)
       .find((op) => op.error !== undefined && op.error !== "");
-    if (failed?.error) setError(failed.error);
+    if (failed?.error) setError(vaultError(failed.error, "save your change"));
   }, [ops]);
 
   // the inspector behaves like a drawer: a click anywhere outside it closes it.
@@ -455,7 +460,7 @@ export function Shell({
           />
         )}
         {error && (
-          <Toast message={plainError(error)} error onClose={() => setError(null)} />
+          <Toast message={error} error onClose={() => setError(null)} />
         )}
       </div>
     </EditorContext.Provider>

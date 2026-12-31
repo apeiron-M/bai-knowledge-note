@@ -39,6 +39,7 @@ import { authHeaders } from "../../shared/authed-fetch.js";
 import { useVaultIdentity } from "../../shared/use-vault-identity.js";
 import { notifyUnauthorized } from "../../shared/notify.js";
 import { resolveReactorEndpoint } from "../../shared/subgraph-endpoint.js";
+import { vaultError } from "../../shared/vault-error.js";
 import { captureLocationHash } from "../lib/hash-link.js";
 
 type Verdict =
@@ -49,6 +50,12 @@ type Verdict =
   | { kind: "unreachable"; detail: string };
 
 const CHECKING: Verdict = { kind: "checking" };
+
+/** What the card says under its heading, which is the first sentence already. */
+const unreachable = (error: unknown): Verdict => ({
+  kind: "unreachable",
+  detail: vaultError(error, "open this vault").replace(/^We couldn't open this vault\. /, ""),
+});
 
 const DRIVE_PROBE = `query Probe($id: String!) {
   documentIncomingRelationships(targetIdOrSlug: $id, relationshipType: "child") { items { id } }
@@ -69,10 +76,7 @@ async function probeDrive(driveId: string): Promise<Verdict> {
       body: JSON.stringify({ query: DRIVE_PROBE, variables: { id: driveId } }),
     });
   } catch (err) {
-    return {
-      kind: "unreachable",
-      detail: err instanceof Error ? err.message : String(err),
-    };
+    return unreachable(err);
   }
 
   // REQUIRE_AUTHENTICATED_CALLER answers 401 before any resolver runs, and an
@@ -80,7 +84,7 @@ async function probeDrive(driveId: string): Promise<Verdict> {
   // access".
   if (res.status === 401) return { kind: "anonymous" };
   if (!res.ok) {
-    return { kind: "unreachable", detail: `Switchboard returned HTTP ${res.status}` };
+    return unreachable({ status: res.status, message: `HTTP ${res.status}` });
   }
 
   const json = (await res.json()) as {
@@ -92,13 +96,13 @@ async function probeDrive(driveId: string): Promise<Verdict> {
   if (!err) {
     return Array.isArray(json.data?.documentIncomingRelationships?.items)
       ? { kind: "allowed" }
-      : { kind: "unreachable", detail: "The drive was not found on this Switchboard." };
+      : unreachable({ status: 404, message: "The drive was not found." });
   }
 
   const code = err.extensions?.code;
   if (code === "UNAUTHENTICATED") return { kind: "anonymous" };
   if (code === "FORBIDDEN") return { kind: "unauthorized", address: "" };
-  return { kind: "unreachable", detail: err.message ?? "Unknown error." };
+  return unreachable(err);
 }
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
@@ -193,12 +197,12 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         ) : verdict.kind === "unauthorized" ? (
           <>
             <h1 className="text-base font-semibold">
-              Your credential is not authorised
+              You don't have access to this vault
             </h1>
             <p className="mt-2 text-sm opacity-80">
-              You are signed in, but this vault did not accept your credential.
-              Signing in again will not change that — please contact an
-              administrator to be granted access.
+              You are signed in, but your address has no access here. Signing
+              in again will not change that: please ask an administrator for
+              access.
             </p>
             {verdict.address ? (
               <div className="mt-3">
@@ -231,18 +235,11 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         ) : (
           <>
             <h1 className="text-base font-semibold">
-              Could not reach the vault
+              We couldn't open this vault
             </h1>
+            <p className="mt-2 text-sm opacity-80">{verdict.detail}</p>
             <p className="mt-2 text-sm opacity-80">
-              This is not a permissions problem — the Switchboard did not answer
-              the way it should. It may be restarting, or authorization may be
-              configured differently than the app expects.
-            </p>
-            <p
-              className="mt-3 rounded-md border px-2 py-1.5 font-mono text-xs opacity-70"
-              style={{ borderColor: "var(--bai-border)" }}
-            >
-              {verdict.detail}
+              This has nothing to do with your access.
             </p>
             <button
               type="button"

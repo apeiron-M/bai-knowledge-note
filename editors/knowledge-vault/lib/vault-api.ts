@@ -80,7 +80,7 @@ export function createVaultApi(options: VaultApiOptions = {}): VaultApi {
       throw new VaultApiFailure(
         0,
         "NO_ORIGIN",
-        "Could not work out where the vault's Switchboard is from this page's host.",
+        "We don't know where this vault is kept. Open it from your workspace.",
       );
     }
     return `${origin}/api/${PACKAGE}/${path.replace(/^\/+/, "")}`;

@@ -267,7 +267,7 @@ export function VaultSidebar({
   const treeContent = useMemo(
     () =>
       showTreeSkeleton ? (
-        <LoadingLine label="Loading drive tree…" />
+        <LoadingLine label="Loading your folders…" />
       ) : (
         <FolderTreeView
           nodes={allNodes ?? []}

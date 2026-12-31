@@ -30,6 +30,7 @@ import { useRevisionHistory } from "../shared/use-revision-history.js";
 import { SOURCE_REVISION_MODEL } from "./lib/revision-model.js";
 import { isBrowserHost, isDesktopHost, hostDisabledToolbarControls } from "../shared/host-config.js";
 import { useHostPipeline } from "../shared/use-host-pipeline.js";
+import { vaultError } from "../shared/vault-error.js";
 import { QueueStatusLine } from "./components/queue-status-line.js";
 import { failedLine, ingestAndQueue, latestTaskFor, openTaskFor, pasteLede, processAgainOffered, type QueueHost } from "./lib/queue-status.js";
 
@@ -284,7 +285,7 @@ export default function Editor() {
         );
         await attachOriginal.upload(prepared);
       } catch (error) {
-        setAttachError(error instanceof Error ? error.message : String(error));
+        setAttachError(vaultError(error, "attach the file"));
       } finally {
         setAttaching(false);
       }
@@ -551,7 +552,7 @@ export default function Editor() {
                           <span className="meta">
                             {noteTitle
                               ? "knowledge note"
-                              : "an unresolved reference — this note is not in this drive, so the editor shows the ref it holds"}
+                              : "this note isn't in this vault"}
                           </span>
                         </button>
                       );
@@ -617,8 +618,7 @@ export default function Editor() {
                       <Row label="Converted by" value={state.convertedBy} />
                     </dl>
                     <p className="narr">
-                      The character count is counted from the text, not stored —
-                      the model keeps the text, not a size for it.
+                      The characters are counted from the text as it is now.
                     </p>
 
                     {attachments.length > 0 && (
@@ -672,7 +672,7 @@ export default function Editor() {
                     {state.originalAttachedAt && (
                       <p className="narr">
                         Attached {formatWhen(state.originalAttachedAt)}. The
-                        bytes are not fetched until you ask.
+                        file is not downloaded until you ask.
                       </p>
                     )}
                   </div>

@@ -37,7 +37,7 @@ describe("the status line", () => {
     expect(queueStatusLine(task({ currentPhase: null }), { host: "server", ...at(1000) })).toBe("Queued for processing");
   });
   it("on the web, says nothing has started it after 10 minutes with no handoff", () => {
-    const stuck = "Queued for processing — nothing has started it yet. If this vault's server does not process sources, run /powerhouse-knowledge:pipeline in Claude Code.";
+    const stuck = "Queued for processing — nothing has started it yet. Sources may not be processed on their own in this vault: an AI agent can do it (see Help, AI agent).";
     expect(queueStatusLine(task(), { host: "server", ...at(STUCK_AFTER_MS - 1) })).toBe("Queued for processing");
     expect(queueStatusLine(task(), { host: "server", ...at(STUCK_AFTER_MS) })).toBe(stuck);
     expect(queueStatusLine(task(), { host: "desktop", ...at(STUCK_AFTER_MS * 3) })).toBe("Queued — the app processes it in the background");

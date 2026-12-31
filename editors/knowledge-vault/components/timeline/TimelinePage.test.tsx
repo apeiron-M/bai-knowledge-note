@@ -106,8 +106,8 @@ describe("TimelinePage", () => {
   });
 
   it("says so when the browser built the timeline", () => {
-    expect(render({ mode: "browser" })).toContain("Note times here are when notes were written");
-    expect(render()).not.toContain("Note times here are when notes were written");
+    expect(render({ mode: "browser" })).toContain("Note times here are when the notes were written");
+    expect(render()).not.toContain("Note times here are when the notes were written");
   });
 
   it("invites a first addition when there is none", () => {
@@ -120,8 +120,8 @@ describe("TimelinePage", () => {
   it("shows the loader while the first timeline loads, and the failure when it cannot", () => {
     expect(render({ timeline: null, isLoading: true })).toContain("Reading the vault");
     const failed = render({ timeline: null, isLoading: false, error: new Error("HTTP 502 from the knowledge graph") });
-    expect(failed).toContain("The timeline could not be read");
-    expect(failed).toContain("HTTP 502 from the knowledge graph");
+    expect(failed).toContain("We couldn&#x27;t load the timeline.");
+    expect(failed).not.toContain("HTTP 502");
   });
 });
 

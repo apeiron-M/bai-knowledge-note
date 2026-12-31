@@ -91,7 +91,7 @@ export function TimelinePage(props: TimelinePageProps) {
       </div>
     ) : props.error ? (
       <div className="calm">
-        The timeline could not be read: {props.error.message}. It tries again on its own.
+        We couldn't load the timeline. We'll keep trying.
       </div>
     ) : null;
   } else if (timeline.additions.length === 0) {
@@ -160,7 +160,7 @@ export function TimelinePage(props: TimelinePageProps) {
             </span>
           </p>
           {props.mode === "browser" && (
-            <p className="tl-legend">Note times here are when notes were written, until this vault&apos;s server can say when they arrived.</p>
+            <p className="tl-legend">Note times here are when the notes were written, not when they arrived in this vault.</p>
           )}
         </section>
         <div className="tl-tools" role="toolbar" aria-label="Show additions">

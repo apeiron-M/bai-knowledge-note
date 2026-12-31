@@ -366,7 +366,7 @@ function OverviewSection({ places, menu, createItems }: GuideLists) {
       <Step n={2} title="Processing">
         {desktop
           ? "the app reads each source in the background and writes its notes; the status at the top of the window says how it is going."
-          : "if this vault's server runs the pipeline, sources are processed on their own; otherwise an AI agent processes them (see AI agent)."}
+          : "in some vaults sources are processed on their own; in others an AI agent does it (see AI agent)."}
       </Step>
       <Step n={3} title="Review">
         new notes wait in review; open one, check it, and Approve it.
@@ -414,7 +414,7 @@ function NotesSection({ createItems }: { createItems: ReadonlyArray<VaultMenuIte
         {[
           {
             field: "Title",
-            desc: 'A clear, declarative statement (e.g., "local-first architecture executes operations immediately")',
+            desc: 'A clear, declarative statement (e.g., "Short meetings lead to more decisions than long ones")',
           },
           {
             field: "Description",
@@ -530,7 +530,7 @@ function ProcessingSection({ menu }: { menu: ReadonlyArray<VaultMenuItem> }) {
       <P>
         {desktop
           ? "It runs on its own; See runs, at the top of the window, opens each run in Workflows."
-          : "It runs where this vault's server runs the pipeline, or from an AI agent."}
+          : "In some vaults it runs on its own; in others an AI agent runs it."}
       </P>
       <P>
         <Entry kind="menu" items={menu} k="pipeline" /> is in the vault menu.

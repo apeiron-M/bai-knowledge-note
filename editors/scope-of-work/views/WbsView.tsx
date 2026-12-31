@@ -114,7 +114,7 @@ export function WbsView({ projectId }: { projectId: string }) {
               </div>
               {missingRef ? (
                 <div className="hint err">
-                  The linked WBS <span className="mono">{missingRef}</span> could not be loaded. Repair it on the project page.
+                  We couldn&apos;t load the linked work breakdown. Repair it on the project page.
                 </div>
               ) : !wbsDoc || !dispatch ? (
                 <div className="hint">Loading work breakdown…</div>

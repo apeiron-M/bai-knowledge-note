@@ -377,7 +377,7 @@ function InspectorBody({ d }: { d: Deliverable }) {
                 <LinkedWbsReader wbsRef={wbsRef}>
                   {({ goals, missingRef }) => {
                     if (missingRef) {
-                      return <div className="hint err">The linked WBS could not be loaded. Repair it on the project page.</div>;
+                      return <div className="hint err">We couldn&apos;t load the linked work breakdown. Repair it on the project page.</div>;
                     }
                     const topGoals = goals.filter((g) => !g.parentId);
                     const linkedGoal = d.goalRef ? goals.find((g) => g.id === d.goalRef) : undefined;

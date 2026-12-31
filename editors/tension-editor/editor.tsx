@@ -339,7 +339,7 @@ export default function Editor() {
                       <div key={note.ref} className="claim dead">
                         {note.ref}
                         <span className="meta">
-                          unresolved reference — this note is not in this drive
+                          this note isn't in this vault
                         </span>
                       </div>
                     ),

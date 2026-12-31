@@ -18,7 +18,7 @@ import { triggerVaultPull } from "../../../shared/vault-pull.js";
 import { Bar } from "../../components/ui.js";
 import { useEditor } from "../../lib/context.js";
 import { LinkedWbsReader } from "../../lib/linked-wbs.js";
-import { plainError } from "../../../shared/plain-error.js";
+import { vaultError } from "../../../shared/vault-error.js";
 
 /*
  * The three sections that make a SoW envelope carry what bai/project used to:
@@ -102,7 +102,7 @@ export function WbsSection({ p }: { p: Project }) {
       triggerVaultPull();
       await linkBothWays(newId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(vaultError(err, "create the work breakdown"));
     } finally {
       setBusy(false);
     }
@@ -116,7 +116,7 @@ export function WbsSection({ p }: { p: Project }) {
       await linkBothWays(wbsId);
       setPicking(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(vaultError(err, "link the work breakdown"));
     } finally {
       setBusy(false);
     }
@@ -133,10 +133,9 @@ export function WbsSection({ p }: { p: Project }) {
           if (missingRef) {
             return (
               <div className="card">
-                <div className="err">Linked WBS could not be loaded</div>
+                <div className="err">We couldn't load the linked work breakdown</div>
                 <div className="hint">
-                  <span className="mono">{missingRef}</span> does not exist on the server.
-                  Create a replacement or link another.
+                  It may have been deleted. Create a replacement or link another.
                 </div>
                 <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                   <button className="btn sm primary" disabled={busy} onClick={() => void createWbs()}>
@@ -147,7 +146,7 @@ export function WbsSection({ p }: { p: Project }) {
                   </button>
                 </div>
                 {picking && <WbsPicker options={existingWbs} onPick={(id) => void linkExisting(id)} />}
-                {error && <div className="hint err">{plainError(error)}</div>}
+                {error && <div className="hint err">{error}</div>}
               </div>
             );
           }
@@ -169,7 +168,7 @@ export function WbsSection({ p }: { p: Project }) {
                   )}
                 </div>
                 {picking && <WbsPicker options={existingWbs} onPick={(id) => void linkExisting(id)} />}
-                {error && <div className="hint err">{plainError(error)}</div>}
+                {error && <div className="hint err">{error}</div>}
               </div>
             );
           }
@@ -237,7 +236,7 @@ function WbsPicker({
   onPick: (id: string) => void;
 }) {
   if (options.length === 0) {
-    return <div className="hint">No other WBS documents in this drive.</div>;
+    return <div className="hint">No other work breakdowns in this vault.</div>;
   }
   return (
     <select

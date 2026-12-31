@@ -57,7 +57,7 @@ export function queueStatusLine(task: QueueTask | undefined, opts: { host: Queue
     if (opts.host === "browser") return "Queued — your AI starts in a moment";
     const stuck = task.handoffs.length === 0 && opts.now - queuedAt(task) >= STUCK_AFTER_MS;
     return stuck
-      ? "Queued for processing — nothing has started it yet. If this vault's server does not process sources, run /powerhouse-knowledge:pipeline in Claude Code."
+      ? "Queued for processing — nothing has started it yet. Sources may not be processed on their own in this vault: an AI agent can do it (see Help, AI agent)."
       : "Queued for processing";
   }
   const words = task.currentPhase ? PHASE_WORDS[task.currentPhase] : undefined;

@@ -13,9 +13,9 @@ import { VaultLoader } from "../../shared/vault-loader.js";
  *     render crash. We catch it here and re-mount after a short delay until
  *     sync catches up (cap at ~15s, then fall through to error display).
  *
- *  2. **Real-error display.** For anything else, render an inline panel with
- *     the actual `error.message` + `error.stack` and `console.error` the
- *     full Error object so it's visible in DevTools (Connect's outer
+ *  2. **Real-error display.** For anything else, say in plain words that the
+ *     page can't be shown, and `console.error` the message, the stack and the
+ *     full Error object so they are visible in DevTools (Connect's outer
  *     boundary template-stringifies the error and loses the message).
  */
 
@@ -96,23 +96,21 @@ export class DebugErrorBoundary extends Component<Props, State> {
 
     return (
       <div
+        role="alert"
         style={{
           padding: 24,
-          fontFamily: "monospace",
           color: "var(--bai-text)",
           backgroundColor: "var(--bai-bg)",
-          whiteSpace: "pre-wrap",
           overflow: "auto",
           maxHeight: "100vh",
         }}
       >
-        <div style={{ fontSize: 18, marginBottom: 12, color: "#ff6b6b" }}>
-          knowledge-vault crashed
+        <div style={{ fontSize: 18, marginBottom: 12 }}>
+          We couldn't show this page
         </div>
         <div style={{ marginBottom: 8 }}>
-          <strong>{this.state.err.name}:</strong> {this.state.err.message}
+          Reload the page to try again. What you have saved is safe.
         </div>
-        <div style={{ fontSize: 12, opacity: 0.8 }}>{this.state.err.stack}</div>
       </div>
     );
   }
