@@ -226,7 +226,7 @@ export function ChatConnectPanel({
           </label>
           <div className="flex gap-2">
             <label className="flex flex-1 flex-col gap-1 text-[11px]" style={{ color: "var(--bai-text-muted)" }}>
-              API key <span style={{ color: "var(--bai-text-muted)" }}>(if the server needs one)</span>
+              API key <span style={{ color: "var(--bai-text-muted)" }}>(if it needs one)</span>
               <input
                 type="password"
                 value={apiKey}
@@ -265,7 +265,7 @@ export function ChatConnectPanel({
             <span>
               Turn the model&apos;s thinking off — reasoning models (Qwen3, DeepSeek)
               otherwise think before every tool round, which is slow on a local
-              machine. You can switch it back on from the endpoint menu.
+              machine. You can switch it back on from the AI menu.
             </span>
           </label>
           <button

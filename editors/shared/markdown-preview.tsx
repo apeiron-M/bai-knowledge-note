@@ -291,9 +291,9 @@ function inlineFormat(text: string): string {
         }
         // A known failure is written as the note at once: the mount that hit
         // it may be gone before its promise settles.
-        const failure = attachmentFailure(src);
-        if (failure) {
-          return `<span class="md-img-unavailable">${alt} — image unavailable: ${escapeHtml(failure)}</span>`;
+        // Why it failed is in the console.
+        if (attachmentFailure(src)) {
+          return `<span class="md-img-unavailable">${alt} — we couldn't load this picture. Reload the page to try again.</span>`;
         }
         // `draggable="false"`: a dragged <img> starts a native drag that
         // Connect's drop zone answers with "drop your documents here".

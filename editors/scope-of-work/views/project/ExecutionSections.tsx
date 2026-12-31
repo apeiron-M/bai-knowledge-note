@@ -326,7 +326,7 @@ export function KnowledgeSection({ p }: { p: Project }) {
             <input
               autoFocus
               className="in"
-              placeholder={isLoading ? "Loading the vault index…" : "Search notes and maps of content by title…"}
+              placeholder={isLoading ? "Loading the vault's documents…" : "Search notes and maps of content by title…"}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
