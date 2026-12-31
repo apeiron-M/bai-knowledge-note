@@ -46,14 +46,16 @@ async function gqlRequest<T>(
 ): Promise<T> {
   const res = await authedGraphQLFetch(endpoint, { query, variables });
   if (!res.ok) {
+    const error = new Error(`HTTP ${res.status} from ${endpoint}`);
+    console.error("[vault] request failed:", error);
     notify(
       "error",
-      res.status === 401 ? "You are signed out" : "The Switchboard is unreachable",
+      res.status === 401 ? "You are signed out" : "We couldn't reach your vault",
       res.status === 401
-        ? "Sign in again to continue — your session or credential has expired."
-        : `HTTP ${res.status} from ${endpoint}`,
+        ? "Sign in again to continue."
+        : "Please try again in a moment.",
     );
-    throw new Error(`HTTP ${res.status} from ${endpoint}`);
+    throw error;
   }
   const json = (await res.json()) as GraphQLResponse<T>;
   if (json.errors?.length) {

@@ -1,81 +1,82 @@
 /**
- * One readable line for an error the vault app shows. A sentence passes unchanged; a raw failure —
- * a GraphQL client dump (`GraphQL Error (Code: 401): {"response":…}`), a bare network error,
- * unreadable JSON — becomes a sentence that says what happened and what to do next.
+ * What a person reads when something fails: what we couldn't do and what they
+ * can do now. How it failed goes to the browser's console, for whoever repairs
+ * it. The same file is in every workOS app: a change belongs in all of them.
  */
-const GRAPHQL_DUMP = ': {"response":';
-const BARE_NETWORK =
-  /^(typeerror:\s*)?(failed to fetch|load failed|networkerror when attempting to fetch resource|fetch failed|network request failed|the network connection was lost|could not connect\b.*|connection refused)\.?$/i;
-const UNREADABLE = /(unexpected token|json\.parse|is not valid json|unexpected end of json|unexpected character)/i;
 
-function textOf(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === "string") return error;
-  if (error === null || error === undefined) return "";
-  try {
-    return JSON.stringify(error);
-  } catch {
-    return ""; // circular or otherwise unprintable: said as "something went wrong"
-  }
+/** Words that mean nothing to somebody who only wants to get on with their work */
+const TECHNICAL =
+  /switchboard|reactor|graph ?ql|\bhttps?\b(?!:\/\/)|sub-?graph|web ?socket|back-?end|data ?base|\bsql\b|\bapi\b|\bjson\b|payload|failed to fetch|fetch failed|network ?error|load failed|(status|code|failed|answered|returned|error)\W{0,3}[1-5]\d\d\b|internal server|server (error|answered|responded|returned|did|does|is down|stopped)|\bprocessor|document model|\bjwt\b|bearer|unauthori[sz]ed|forbidden|cannot (query|read|set|return|find)|is not (a function|defined|iterable)|undefined|\bnull\b|violates|unexpected (token|end)|timed? ?out|aborted|[a-f0-9]{8}-[a-f0-9]{4}|[{}<>]/i;
+/** ECONNREFUSED, SOME_SETTING and TypeError */
+const CODES = /\bE[A-Z]{5,}\b|\b[A-Z]{2,}_[A-Z]|\w(Error|Exception)\b/;
+
+type Failure = {
+  message?: unknown;
+  name?: unknown;
+  status?: unknown;
+  extensions?: { code?: unknown };
+};
+
+const textOf = (error: unknown): string =>
+  typeof error === "string"
+    ? error
+    : typeof (error as Failure | null)?.message === "string"
+      ? ((error as Failure).message as string)
+      : "";
+
+/** Whether somebody wrote this text for people: whole sentences in their words */
+export function isPlain(text: string): boolean {
+  // A name that somebody gave may be any word
+  const ours = text.replace(/“[^”]*”|"[^"]*"/g, "“”");
+  return (
+    /\S\s+\S.*[.!?…][”")]?$/su.test(text.trim()) &&
+    text.length <= 400 &&
+    !TECHNICAL.test(ours) &&
+    !CODES.test(ours)
+  );
 }
 
-/** The status and the server's own words, from a GraphQL client dump. */
-function readDump(text: string): { status?: number; server?: string } {
-  const cut = text.indexOf(GRAPHQL_DUMP);
-  const code = /GraphQL Error \(Code: (\d{3})\)/.exec(text)?.[1];
-  const out: { status?: number; server?: string } = code ? { status: Number(code) } : {};
-  if (cut < 0) return out;
-  const head = text.slice(0, cut);
-  try {
-    const dump = JSON.parse(text.slice(cut + 2)) as { response?: { status?: number; body?: string; errors?: { message?: string }[] } };
-    if (typeof dump.response?.status === "number") out.status = dump.response.status;
-    const first = dump.response?.errors?.[0]?.message;
-    if (first) out.server = first;
-    else if (dump.response?.body) {
-      try {
-        const body = JSON.parse(dump.response.body) as { error?: unknown; message?: unknown };
-        const said = typeof body.error === "string" ? body.error : typeof body.message === "string" ? body.message : undefined;
-        if (said) out.server = said;
-      } catch {
-        // a non-JSON body says nothing useful
-      }
-    }
-  } catch {
-    const escaped = /\\"(?:error|message)\\":\\"([^\\"]{1,200})\\"/.exec(text)?.[1];
-    if (escaped) out.server = escaped;
-  }
-  if (out.server === undefined && !/GraphQL Error \(Code: \d{3}\)/.test(head)) out.server = head;
-  return out;
+/** What a person can do about it, or null for a failure we know nothing about */
+function advice(error: unknown): string | null {
+  const text = textOf(error);
+  const { status, name, extensions } = (error ?? {}) as Failure;
+  const code = typeof extensions?.code === "string" ? extensions.code : "";
+  const is = (number: number) =>
+    status === number || new RegExp(`\\b${number}\\b`).test(text);
+  if (globalThis.navigator?.onLine === false)
+    return "You're offline. Check your connection and try again.";
+  if (is(401) || code === "UNAUTHENTICATED") return "Please sign in again.";
+  if (
+    is(403) ||
+    code === "FORBIDDEN" ||
+    /forbidden|insufficient perm/i.test(text)
+  )
+    return "You don't have access to it.";
+  if (is(404) || code === "NOT_FOUND" || /\bnot found\b/i.test(text))
+    return "It may have been deleted or moved.";
+  if (is(413)) return "It's too large.";
+  if (is(429)) return "That was a lot at once. Wait a moment and try again.";
+  // It stops for a moment at each update, which is nobody's connection
+  if ([502, 503, 504].some(is)) return "Please try again in a moment.";
+  if (
+    name === "TimeoutError" ||
+    status === 0 ||
+    /failed to fetch|load failed|network ?error|fetch failed|timed? ?out/i.test(
+      text,
+    )
+  )
+    return "Check your connection and try again.";
+  return null;
 }
 
-function sentenceFor(status: number | undefined, server: string | undefined): string {
-  const said = server ?? "";
-  if (status === 401) {
-    if (/credentials? no longer valid/i.test(said)) return "Renown didn't confirm your sign-in. Try again in a moment; if it keeps happening, sign in again.";
-    return "The vault's server asks you to sign in. Sign in, then try again.";
-  }
-  if (status === 403 || /forbidden|insufficient permissions?|not authori[sz]ed|permission denied|access denied|you must be an admin/i.test(said))
-    return "You don't have access to this. Ask the vault's administrator for access.";
-  if (status === 404 || /\bnot found\b|does not exist/i.test(said)) return "It isn't there any more: it may have been deleted or moved.";
-  if (status === 502 || status === 503 || status === 504) return "The vault's server isn't answering right now. Try again in a moment.";
-  if (status !== undefined && status >= 500) return "The vault's server ran into a problem. Try again in a moment.";
-  if (server) return server;
-  return "Something went wrong. Try again in a moment.";
-}
-
-export function plainError(error: unknown): string {
-  const text = textOf(error).trim();
-  if (!text) return "Something went wrong. Try again in a moment.";
-  if (text.includes(GRAPHQL_DUMP) || /GraphQL Error \(Code: \d{3}\)/.test(text)) {
-    const { status, server } = readDump(text);
-    const sentence = sentenceFor(status, server);
-    // Keep a lead the app wrote in front of the dump ("Could not save: …").
-    const at = text.indexOf("GraphQL Error (Code");
-    const lead = at > 0 ? text.slice(0, at).trim() : "";
-    return lead.endsWith(":") && lead.length < 80 && !lead.includes("{") ? `${lead} ${sentence}` : sentence;
-  }
-  if (BARE_NETWORK.test(text)) return "Couldn't reach the vault's server. Check your connection, then try again.";
-  if (error instanceof SyntaxError || UNREADABLE.test(text)) return "The server sent an answer the app couldn't read. Try again in a moment.";
-  if (/^[{[]/.test(text)) return "Something went wrong. Try again in a moment.";
-  return text.length > 400 ? `${text.slice(0, 400).replace(/\s+\S*$/, "")}…` : text;
+/**
+ * `plainError(error, "load your messages")` gives "We couldn't load your
+ * messages. Check your connection and try again." A text that was written for
+ * people stays as it is.
+ */
+export function plainError(error: unknown, what = "complete your request") {
+  const text = textOf(error);
+  if (isPlain(text)) return text;
+  console.error(`Couldn't ${what}:`, error);
+  return `We couldn't ${what}. ${advice(error) ?? "Please try again."}`;
 }

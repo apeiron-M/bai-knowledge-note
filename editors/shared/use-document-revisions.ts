@@ -12,6 +12,7 @@ import {
   type DocumentOperation,
 } from "./document-revisions.js";
 import { resolveReactorEndpoint } from "./subgraph-endpoint.js";
+import { vaultError } from "./vault-error.js";
 import { debounced, onVaultRemoteChange } from "./vault-live.js";
 
 export type UseDocumentRevisionsResult = {
@@ -54,7 +55,7 @@ export function useDocumentRevisions(
         setResult((previous) => ({
           request,
           operations: previous?.request.documentId === documentId ? previous.operations : [],
-          error: e instanceof Error ? e.message : String(e),
+          error: vaultError(e, "load the history"),
         }));
       });
     return () => {

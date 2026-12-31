@@ -41,7 +41,7 @@ it("keeps history on refresh, clears it on a switch and drops stale answers", as
   await update(() => old.resolve(first));
   expect(view.current().isLoading).toBe(true);
   await update(() => next.reject(new Error("offline")));
-  expect(view.current().error).toBe("offline");
+  expect(view.current().error).toBe("We couldn't load the history. Please try again.");
   expect(view.current().operations).toEqual([]);
 });
 

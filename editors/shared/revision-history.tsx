@@ -68,7 +68,7 @@ export function isHistoryEmpty<T>(history: RevisionHistory<T>): boolean {
 
 /**
  * The state to show instead of a history: still loading, failed, or a
- * document the reactor holds no operations for.
+ * document that has no recorded changes.
  */
 export function RevisionHistoryEmpty<T>({
   history,
@@ -78,7 +78,7 @@ export function RevisionHistoryEmpty<T>({
   if (history.error) {
     return (
       <p className="py-2 text-xs" style={{ color: REMOVED }}>
-        Could not load history: {history.error}
+        {history.error}
       </p>
     );
   }
@@ -89,7 +89,7 @@ export function RevisionHistoryEmpty<T>({
     >
       {history.isLoading
         ? "Loading history…"
-        : `No operations recorded for this ${history.model.subject} yet.`}
+        : `No changes recorded for this ${history.model.subject} yet.`}
     </p>
   );
 }
@@ -169,7 +169,7 @@ export function RevisionScrubber<T>({
             title={
               compare
                 ? "Back to the document as it stood"
-                : "What this operation changed"
+                : "What this change did"
             }
           >
             {compare ? "Hide changes" : "Show changes"}
@@ -206,7 +206,7 @@ export function RevisionScrubber<T>({
       </div>
       {contentPositions.length > 0 && contentPositions.length < revisions.length && (
         <p className="mt-1 text-[10px]" style={{ color: "var(--bai-text-faint)" }}>
-          {contentPositions.length} of {revisions.length} operations changed the text
+          {contentPositions.length} of {revisions.length} changes touched the text
         </p>
       )}
       {/* Two fixed rows — what changed, then when and by whom. Dragging the
@@ -251,9 +251,9 @@ export function RevisionScrubber<T>({
       )}
       {failures.length > 0 && (
         <p className="mt-1.5 text-[11px]" style={{ color: "#f9e2af" }}>
-          {failures.length} operation{failures.length === 1 ? "" : "s"} could
-          not be replayed and {failures.length === 1 ? "was" : "were"} skipped (
-          {failures.map((f) => `#${f.index} ${f.type}`).join(", ")}).
+          {failures.length} change{failures.length === 1 ? "" : "s"} could not
+          be shown and {failures.length === 1 ? "was" : "were"} left out (
+          {failures.map((f) => `number ${f.index}`).join(", ")}).
         </p>
       )}
     </div>
@@ -351,7 +351,7 @@ function RevisionDiffView<T>({ history }: { history: RevisionHistory<T> }) {
   const nothing = fromEmpty
     ? "with no text or fields set"
     : base === "previous"
-      ? "This operation left the document as it was."
+      ? `This change left the ${model.subject} as it was.`
       : "Nothing has changed since this revision.";
 
   return (
@@ -408,7 +408,7 @@ function RevisionDiffView<T>({ history }: { history: RevisionHistory<T> }) {
                 }
                 title={
                   value === "previous"
-                    ? "What this operation changed"
+                    ? "What this change did"
                     : "What has changed between this revision and now"
                 }
               >
@@ -422,7 +422,7 @@ function RevisionDiffView<T>({ history }: { history: RevisionHistory<T> }) {
       {!summary.changed && fields.length > 0 && (
         <p className="text-[11px]" style={{ color: "var(--bai-text-faint)" }}>
           {base === "previous"
-            ? `This operation did not change the ${model.bodyLabel.toLowerCase()}.`
+            ? `This change did not touch the ${model.bodyLabel.toLowerCase()}.`
             : `The ${model.bodyLabel.toLowerCase()} is the same as now.`}
         </p>
       )}
@@ -704,7 +704,7 @@ export function RevisionOperationList<T>({
         className="mb-2 shrink-0 text-xs font-semibold uppercase tracking-wider"
         style={{ color: "var(--bai-text-muted)" }}
       >
-        Operations ({revisions.length}
+        Changes ({revisions.length}
         {undone > 0 ? `, ${undone} undone` : ""})
       </h4>
       <ol

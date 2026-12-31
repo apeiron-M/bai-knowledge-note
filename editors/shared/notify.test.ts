@@ -41,6 +41,7 @@ beforeEach(() => {
   now += 2 * SIGNED_OUT_DEDUPE_MS + 1_000;
   vi.setSystemTime(now);
   seen.length = 0;
+  vi.spyOn(console, "error").mockClear().mockImplementation(() => {});
 });
 
 describe("notifyRequestError — a 401 from middleware (no GraphQL errors array)", () => {
@@ -91,10 +92,10 @@ describe("notifyRequestError — other shapes", () => {
     notifyRequestError(clientError({ status: 403, error: "Forbidden" }));
     expect(seen[0]?.level).toBe("error");
     expect(seen[0]?.message).toBe("You do not have permission to do that");
-    expect(seen[0]?.detail).toBe("Forbidden");
+    expect(seen[0]?.detail).toBe("Ask the vault's administrator for access.");
   });
 
-  it("keeps the server's wording for a GraphQL-level FORBIDDEN", () => {
+  it("keeps the server's wording for a GraphQL-level FORBIDDEN in the console", () => {
     notifyRequestError(
       clientError({
         status: 200,
@@ -104,7 +105,8 @@ describe("notifyRequestError — other shapes", () => {
       }),
     );
     expect(seen[0]?.message).toBe("You do not have permission to do that");
-    expect(seen[0]?.detail).toMatch(/UPDATE_ORIENTATION/);
+    expect(seen[0]?.detail).toBe("Ask the vault's administrator for access.");
+    expect(String(vi.mocked(console.error).mock.calls)).toMatch(/UPDATE_ORIENTATION/);
   });
 
   it("routes a GraphQL-level UNAUTHENTICATED to the same signed-out notice", () => {
@@ -113,22 +115,21 @@ describe("notifyRequestError — other shapes", () => {
     expect(seen[0]?.level).toBe("warning");
   });
 
-  it("reduces an unexplained ClientError to its status, never the JSON", () => {
+  it("says what to do after an unexplained ClientError, never the JSON", () => {
     notifyRequestError(clientError({ status: 500, error: "Internal error" }));
     expect(seen[0]?.message).toBe("That did not work");
-    expect(seen[0]?.detail).toBe("The Switchboard answered HTTP 500 — Internal error");
+    expect(seen[0]?.detail).toBe("We couldn't complete your request. Please try again.");
   });
 
-  it("truncates a long plain error instead of dumping it", () => {
+  it("never dumps a long error", () => {
     notifyRequestError(new Error("x".repeat(1_000)));
-    expect(seen[0]?.detail?.length).toBeLessThanOrEqual(240);
-    expect(seen[0]?.detail?.endsWith("…")).toBe(true);
+    expect(seen[0]?.detail).toBe("We couldn't complete your request. Please try again.");
   });
 
   it("still reports a network failure as a warning", () => {
     notifyRequestError(new TypeError("fetch failed"));
     expect(seen[0]?.level).toBe("warning");
-    expect(seen[0]?.message).toBe("Lost contact with the Switchboard");
+    expect(seen[0]?.message).toBe("We couldn't reach your vault");
   });
 
   it("survives a thrown null", () => {

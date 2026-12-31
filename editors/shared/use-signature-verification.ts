@@ -26,6 +26,8 @@ export function verifyCached(
   const p = verifySignatureTuple(signature).then((r) => {
     cache.set(signature, r);
     inFlight.delete(signature);
+    if (r.status === "invalid" || r.status === "unsupported")
+      console.warn("[vault] signature not confirmed:", r.reason);
     return r;
   });
   inFlight.set(signature, p);

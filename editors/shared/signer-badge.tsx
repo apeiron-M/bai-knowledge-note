@@ -54,17 +54,17 @@ function verdictTone(verdict: VerificationResult | undefined): {
     case "unsigned":
       return {
         tone: { color: "var(--bai-text-faint)", bg: "transparent", glyph: "–", label: "unsigned" },
-        summary: "This operation carries no signature.",
+        summary: "This change is not signed.",
       };
     case "unsupported":
       return {
         tone: { color: "var(--bai-text-faint)", bg: "transparent", glyph: "?", label: "unverifiable" },
-        summary: `Cannot verify here: ${verdict.reason}`,
+        summary: "This browser can't check the signature.",
       };
     default:
       return {
         tone: { color: "#f38ba8", bg: "rgba(243, 139, 168, 0.12)", glyph: "✗", label: "invalid" },
-        summary: `Signature INVALID: ${verdict.reason}`,
+        summary: "The signature is not valid.",
       };
   }
 }
@@ -153,8 +153,8 @@ export function SignerBadge({
     summary,
     via ? `Signed through ${via}.` : null,
     address
-      ? `Acting for ${address} — that key↔address binding is a Renown credential this check does not verify.`
-      : "No user address claimed.",
+      ? `Made for ${address}. This check does not confirm that the key belongs to that address.`
+      : "It names no user address.",
   ]
     .filter(Boolean)
     .join("\n");

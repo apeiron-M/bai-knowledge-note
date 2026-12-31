@@ -16,6 +16,10 @@
  * Rendered by `Notifications.tsx`, which prefers Connect's own toast and falls
  * back to a local one when no toast host is mounted.
  */
+import { vaultError } from "./vault-error.js";
+
+const ASK_FOR_ACCESS = "Ask the vault's administrator for access.";
+
 export type NoticeLevel = "error" | "warning" | "info" | "success";
 
 export type Notice = {
@@ -135,8 +139,8 @@ export function notifySignedOut(): void {
 export function notifyUnauthorized(): void {
   notify(
     "error",
-    "Your credential is not authorised",
-    "You are signed in, but this vault did not accept your credential. Ask an administrator to grant your address access.",
+    "You don't have access to this vault",
+    "You are signed in, but your address has no access here. Ask an administrator for it.",
     { dedupeMs: SIGNED_OUT_DEDUPE_MS },
   );
 }
@@ -144,24 +148,24 @@ export function notifyUnauthorized(): void {
 /**
  * Turn a GraphQL error into something a person can act on.
  *
- * The server's own wording is kept — it names the operation and the reason,
- * which is more useful than anything generic — but it is prefixed by what kind
- * of problem it is, because "Forbidden: …" alone reads like a bug rather than
- * a permissions decision.
+ * The person reads what kind of problem it is and what to do about it. The
+ * server's own wording names the operation and the reason: it goes to the
+ * console, for whoever repairs it.
  */
 export function notifyGraphQLError(messages: string[]): void {
   const first = messages[0] ?? "The request was refused.";
-  const rest = messages.length > 1 ? `+${messages.length - 1} more` : undefined;
 
   if (/forbidden|insufficient permissions/i.test(first)) {
-    notify("error", "You do not have permission to do that", `${first}${rest ? ` (${rest})` : ""}`);
+    console.error("[vault] request refused:", ...messages);
+    notify("error", "You do not have permission to do that", ASK_FOR_ACCESS);
     return;
   }
   if (/authentication required|unauthenticated|401/i.test(first)) {
     notifySignedOut();
     return;
   }
-  notify("error", "That did not work", `${first}${rest ? ` (${rest})` : ""}`);
+  if (messages.length > 1) console.error("[vault] request failed:", ...messages);
+  notify("error", "That did not work", vaultError(first));
 }
 
 /**
@@ -207,23 +211,6 @@ function describeFailure(err: unknown): RequestFailure {
   return { status, serverError, messages };
 }
 
-/**
- * graphql-request's message is "GraphQL Error (Code: N): " followed by the
- * whole request and response as JSON — the query text, the variables, the
- * headers. That is a debugging record, not a sentence, and it is what used to
- * fill the toast. Only the status is kept from it.
- */
-const RAW_CLIENT_ERROR = /^GraphQL Error \(Code: (\d+)\)/;
-const MAX_DETAIL_CHARS = 240;
-
-function humanMessage(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err);
-  const raw = RAW_CLIENT_ERROR.exec(message);
-  if (raw) return `The Switchboard answered HTTP ${raw[1]}`;
-  return message.length > MAX_DETAIL_CHARS
-    ? `${message.slice(0, MAX_DETAIL_CHARS - 1)}…`
-    : message;
-}
 
 /**
  * Report any thrown request error, whatever threw it.
@@ -253,23 +240,22 @@ export function notifyRequestError(err: unknown): void {
     return;
   }
   if (status === 403) {
-    notify(
-      "error",
-      "You do not have permission to do that",
-      serverError ?? "The Switchboard refused the request (HTTP 403).",
-    );
+    console.error("[vault] request refused:", err);
+    notify("error", "You do not have permission to do that", ASK_FOR_ACCESS);
     return;
   }
 
-  const message = humanMessage(err);
   // A bare network failure is not worth a modal-grade error; the app retries.
-  if (/fetch failed|network|load failed/i.test(message)) {
-    notify("warning", "Lost contact with the Switchboard", message);
+  // A GraphQL client's message carries the whole request: only its status counts.
+  const message = err instanceof Error ? err.message : String(err);
+  if (!/^GraphQL Error/.test(message) && /fetch failed|network|load failed|failed to fetch/i.test(message)) {
+    console.error("[vault] request failed:", err);
+    notify(
+      "warning",
+      "We couldn't reach your vault",
+      "Check your connection and try again.",
+    );
     return;
   }
-  notify(
-    "error",
-    "That did not work",
-    serverError ? `${message} — ${serverError}` : message,
-  );
+  notify("error", "That did not work", vaultError(err));
 }

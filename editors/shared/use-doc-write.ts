@@ -7,7 +7,7 @@
  * the person acted.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { plainError } from "./plain-error.js";
+import { vaultError } from "./vault-error.js";
 
 /** What the model's own refusals mean to a reader. */
 const REFUSALS: [RegExp, string][] = [
@@ -22,15 +22,18 @@ const REFUSALS: [RegExp, string][] = [
 export function writeErrorText(errors: readonly unknown[]): string {
   const first = errors[0];
   const raw = first instanceof Error ? first.message : typeof first === "string" ? first : "";
-  for (const [pattern, text] of REFUSALS) if (pattern.test(raw)) return text;
-  const plain = plainError(first ?? "The vault did not accept this change.");
-  return plain || "The vault did not accept this change.";
+  for (const [pattern, text] of REFUSALS)
+    if (pattern.test(raw)) {
+      console.error("Couldn't save the change:", first);
+      return text;
+    }
+  return vaultError(first ?? "The vault did not accept this change.", "save your change");
 }
 
 /** How long a write may go unanswered before the editor says so. */
 export const WRITE_TIMEOUT_MS = 20_000;
 export const NO_ANSWER =
-  "No answer from the vault yet. The change may still arrive; check that the vault is reachable.";
+  "We haven't heard back yet. Your change may still be saved: check your connection, then look again.";
 
 type Dispatch<A> = (action: A, onErrors?: (errors: Error[]) => void, onSuccess?: () => void) => void;
 

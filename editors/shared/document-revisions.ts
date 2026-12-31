@@ -120,9 +120,7 @@ export async function fetchDocumentOperations(
     });
     if (!res.ok) {
       if (res.status === 401) {
-        throw new Error(
-          "Not signed in — history could not be loaded. Sign in again if your session expired.",
-        );
+        throw new Error("You are signed out. Sign in again to see the history.");
       }
       throw new Error(`operations fetch failed: HTTP ${res.status}`);
     }
