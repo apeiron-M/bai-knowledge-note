@@ -14,6 +14,10 @@
  *   per-node attribute and both ends of every edge are gathered on the CPU
  *   into a per-edge attribute — 16 more bytes per edge each frame.
  *
+ * Only the edges that show are handed over (shownEdges), the highlighted ones
+ * first: an instance the shader throws away still costs a weak GPU its
+ * vertices, and at the least detail (pace.ts) the front ones are all it draws.
+ *
  * Antialiasing is done in the shaders (no MSAA): cheaper on weak GPUs and the
  * same at every zoom.
  */
@@ -126,7 +130,6 @@ attribute vec4 aColor;
 attribute float aWidth;
 uniform vec4 uView;
 uniform float uPx;
-uniform float uFaint;
 varying vec4 vColor;
 varying float vAcross;
 varying float vHalf;
@@ -138,7 +141,7 @@ void main() {
   }
   vec2 d = b - a;
   float len = length(d);
-  if (aColor.a <= uFaint || len < 1e-6 || abs(a.x) > 1e19 || abs(b.x) > 1e19) {
+  if (aColor.a <= 0.0 || len < 1e-6 || abs(a.x) > 1e19 || abs(b.x) > 1e19) {
     vColor = vec4(0.0);
     vAcross = 0.0;
     vHalf = 0.0;
@@ -200,7 +203,6 @@ type Program = {
   uView: WebGLUniformLocation | null;
   uPx: WebGLUniformLocation | null;
   uOutline: WebGLUniformLocation | null;
-  uFaint: WebGLUniformLocation | null;
   uPos: WebGLUniformLocation | null;
   uPosWidth: WebGLUniformLocation | null;
 };
@@ -226,6 +228,34 @@ type Resources = {
   edgeWidth: WebGLBuffer;
 };
 
+type ShownEdges = {
+  edges: Uint32Array;
+  /** So many at the front stay even at the least detail (pace.ts). */
+  strong: number;
+};
+
+/** The edges that aren't hidden, by index; those above FAINT come first. Within both, their order stays. */
+export function shownEdges(edgeColor: Uint8Array): ShownEdges {
+  const m = edgeColor.length / 4;
+  const least = FAINT * 255;
+  let strong = 0;
+  let all = 0;
+  for (let k = 0; k < m; k++) {
+    const a = edgeColor[k * 4 + 3];
+    if (a > 0) all++;
+    if (a > least) strong++;
+  }
+  const edges = new Uint32Array(all);
+  let front = 0;
+  let back = strong;
+  for (let k = 0; k < m; k++) {
+    const a = edgeColor[k * 4 + 3];
+    if (a > least) edges[front++] = k;
+    else if (a > 0) edges[back++] = k;
+  }
+  return { edges, strong };
+}
+
 export class GlRenderer implements GraphRenderer {
   private gl: Gl;
   private gl2: WebGL2RenderingContext | null;
@@ -240,6 +270,8 @@ export class GlRenderer implements GraphRenderer {
   private posUpload = new Float32Array(0);
   /** Both ends of every edge, gathered for the attribute path. */
   private endsUpload = new Float32Array(0);
+  /** The edges to draw, the highlighted ones first. */
+  private shown: ShownEdges = { edges: new Uint32Array(0), strong: 0 };
   /** Whether this graph is drawn through the position texture. */
   private textured = false;
   private texRows = 0;
@@ -384,8 +416,9 @@ export class GlRenderer implements GraphRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (!g) return;
     const n = g.meta.length / 2;
-    const m = g.src.length;
-    this.upload(g, n, m);
+    this.upload(g, n);
+    const { edges, strong } = this.shown;
+    const m = this.detail === 2 ? strong : edges.length;
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -464,7 +497,6 @@ export class GlRenderer implements GraphRenderer {
       const [or, og, ob] = graphOutlineRgb();
       gl.uniform3f(p.uOutline, or, og, ob);
     }
-    if (p.uFaint) gl.uniform1f(p.uFaint, this.detail === 2 ? FAINT : 0);
     if (p.uPos && this.res.posTexture) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.res.posTexture);
@@ -473,7 +505,7 @@ export class GlRenderer implements GraphRenderer {
     }
   }
 
-  private upload(g: RenderGraph, n: number, m: number): void {
+  private upload(g: RenderGraph, n: number): void {
     const gl = this.gl;
     const gl2 = this.gl2;
     const r = this.res;
@@ -491,12 +523,8 @@ export class GlRenderer implements GraphRenderer {
       );
       gl.bindBuffer(gl.ARRAY_BUFFER, r.meta);
       gl.bufferData(gl.ARRAY_BUFFER, g.meta, gl.STATIC_DRAW);
-      gl.bindBuffer(gl.ARRAY_BUFFER, r.edgeWidth);
-      gl.bufferData(gl.ARRAY_BUFFER, g.edgeWidth, gl.STATIC_DRAW);
       gl.bindBuffer(gl.ARRAY_BUFFER, r.nodeColor);
       gl.bufferData(gl.ARRAY_BUFFER, g.nodeColor.byteLength, gl.DYNAMIC_DRAW);
-      gl.bindBuffer(gl.ARRAY_BUFFER, r.edgeColor);
-      gl.bufferData(gl.ARRAY_BUFFER, g.edgeColor.byteLength, gl.DYNAMIC_DRAW);
       if (this.textured && gl2) {
         this.texRows = rows;
         this.posUpload = new Float32Array(rows * POS_TEXTURE_WIDTH * 2).fill(
@@ -516,27 +544,12 @@ export class GlRenderer implements GraphRenderer {
           gl2.FLOAT,
           new Float32Array(rows * POS_TEXTURE_WIDTH * 2).fill(UNPLACED),
         );
-        // Edges name their ends by index; static until the graph changes.
-        const idx = new Float32Array(m * 2);
-        for (let k = 0; k < m; k++) {
-          idx[k * 2] = g.src[k];
-          idx[k * 2 + 1] = g.dst[k];
-        }
-        gl.bindBuffer(gl.ARRAY_BUFFER, r.idx);
-        gl.bufferData(gl.ARRAY_BUFFER, idx, gl.STATIC_DRAW);
       } else {
         this.posUpload = new Float32Array(n * 2);
-        this.endsUpload = new Float32Array(m * 4);
         gl.bindBuffer(gl.ARRAY_BUFFER, r.pos);
         gl.bufferData(
           gl.ARRAY_BUFFER,
           this.posUpload.byteLength,
-          gl.DYNAMIC_DRAW,
-        );
-        gl.bindBuffer(gl.ARRAY_BUFFER, r.ends);
-        gl.bufferData(
-          gl.ARRAY_BUFFER,
-          this.endsUpload.byteLength,
           gl.DYNAMIC_DRAW,
         );
       }
@@ -547,8 +560,7 @@ export class GlRenderer implements GraphRenderer {
     if (this.dirtyStyles) {
       gl.bindBuffer(gl.ARRAY_BUFFER, r.nodeColor);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, g.nodeColor);
-      gl.bindBuffer(gl.ARRAY_BUFFER, r.edgeColor);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, g.edgeColor);
+      this.uploadEdges(g);
       this.dirtyStyles = false;
     }
     if (this.dirtyPositions) {
@@ -596,10 +608,11 @@ export class GlRenderer implements GraphRenderer {
       } else {
         const ends = this.endsUpload;
         const { src, dst } = g;
-        for (let k = 0; k < m; k++) {
-          const s = src[k] * 2;
-          const t = dst[k] * 2;
-          const o = k * 4;
+        const { edges } = this.shown;
+        for (let i = 0; i < edges.length; i++) {
+          const s = src[edges[i]] * 2;
+          const t = dst[edges[i]] * 2;
+          const o = i * 4;
           ends[o] = up[s];
           ends[o + 1] = up[s + 1];
           ends[o + 2] = up[t];
@@ -612,6 +625,48 @@ export class GlRenderer implements GraphRenderer {
       }
       this.dirtyPositions = false;
     }
+  }
+
+  /** What the edges that show look like, and where they find their ends. */
+  private uploadEdges(g: RenderGraph): void {
+    const gl = this.gl;
+    const r = this.res;
+    this.shown = shownEdges(g.edgeColor);
+    const { edges } = this.shown;
+    const m = edges.length;
+    const color = new Uint8Array(m * 4);
+    const width = new Float32Array(m);
+    for (let i = 0; i < m; i++) {
+      const k = edges[i];
+      color[i * 4] = g.edgeColor[k * 4];
+      color[i * 4 + 1] = g.edgeColor[k * 4 + 1];
+      color[i * 4 + 2] = g.edgeColor[k * 4 + 2];
+      color[i * 4 + 3] = g.edgeColor[k * 4 + 3];
+      width[i] = g.edgeWidth[k];
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, r.edgeColor);
+    gl.bufferData(gl.ARRAY_BUFFER, color, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, r.edgeWidth);
+    gl.bufferData(gl.ARRAY_BUFFER, width, gl.DYNAMIC_DRAW);
+    if (this.textured) {
+      const idx = new Float32Array(m * 2);
+      for (let i = 0; i < m; i++) {
+        idx[i * 2] = g.src[edges[i]];
+        idx[i * 2 + 1] = g.dst[edges[i]];
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, r.idx);
+      gl.bufferData(gl.ARRAY_BUFFER, idx, gl.DYNAMIC_DRAW);
+      return;
+    }
+    // Both ends are gathered with the positions, for these edges.
+    this.endsUpload = new Float32Array(m * 4);
+    gl.bindBuffer(gl.ARRAY_BUFFER, r.ends);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      this.endsUpload.byteLength,
+      gl.DYNAMIC_DRAW,
+    );
+    this.dirtyPositions = true;
   }
 
   private bindAttrib(
@@ -777,7 +832,6 @@ export class GlRenderer implements GraphRenderer {
       uView: gl.getUniformLocation(program, "uView"),
       uPx: gl.getUniformLocation(program, "uPx"),
       uOutline: gl.getUniformLocation(program, "uOutline"),
-      uFaint: gl.getUniformLocation(program, "uFaint"),
       uPos: gl.getUniformLocation(program, "uPos"),
       uPosWidth: gl.getUniformLocation(program, "uPosWidth"),
     };
