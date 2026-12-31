@@ -90,7 +90,7 @@
     "generate": "ph-cli generate",
     "graph-worker": "node scripts/build-graph-worker.mjs",
     "connect": "ph-cli run connect",
-    "build": "ph-cli build && node scripts/check-server-build.mjs && node scripts/copy-runtime-assets.mjs",
+    "build": "ph-cli build && node scripts/lighter-style.ts && node scripts/check-server-build.mjs && node scripts/copy-runtime-assets.mjs",
     "prepublishOnly": "rm -f tsconfig.tsbuildinfo && ph-cli build",
     "prepack": "node scripts/check-server-build.mjs && node scripts/copy-runtime-assets.mjs",
     "reactor": "ph-cli run switchboard",
