@@ -243,21 +243,23 @@ export function VaultShell({
                 <path d="M4 7h16M4 12h16M4 17h10" />
               </svg>
             </button>
-            {stage && (
-              <div
-                ref={overlayRef}
-                inert={stage === "leaving"}
-                data-app-sidebar={stage}
-                role="dialog"
-                aria-modal="true"
-                aria-label="Menu"
-              >
-                <button type="button" data-app-dim tabIndex={-1} aria-label="Close the menu" onClick={closeDrawer} />
-                <div ref={drawerRef} id="vault-drawer" data-app-drawer className="vault-drawer">
-                  {sidebar}
+            <div data-app-place="">
+              {stage && (
+                <div
+                  ref={overlayRef}
+                  inert={stage === "leaving"}
+                  data-app-sidebar={stage}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Menu"
+                >
+                  <button type="button" data-app-dim tabIndex={-1} aria-label="Close the menu" onClick={closeDrawer} />
+                  <div ref={drawerRef} id="vault-drawer" data-app-drawer className="vault-drawer">
+                    {sidebar}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </>
         )}
         {overlay}
