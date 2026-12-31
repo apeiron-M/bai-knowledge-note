@@ -77,6 +77,16 @@ describe("notifyRequestError — a 401 from middleware (no GraphQL errors array)
 });
 
 describe("notifyRequestError — other shapes", () => {
+  it("says nothing about a request that was given up on purpose", () => {
+    const given = new AbortController();
+    given.abort();
+    notifyRequestError(given.signal.reason);
+    expect(seen).toHaveLength(0);
+    // One that took too long is a failure.
+    notifyRequestError(new DOMException("The operation timed out.", "TimeoutError"));
+    expect(seen).toHaveLength(1);
+  });
+
   it("treats an HTTP 403 without an errors array as a permissions refusal", () => {
     notifyRequestError(clientError({ status: 403, error: "Forbidden" }));
     expect(seen[0]?.level).toBe("error");

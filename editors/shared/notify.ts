@@ -235,6 +235,9 @@ function humanMessage(err: unknown): string {
  * silently.
  */
 export function notifyRequestError(err: unknown): void {
+  // Given up on purpose, not failed: Connect's router drops a read that is
+  // still on its way when the page's address or history moves on, and asks again.
+  if (err instanceof Error && err.name === "AbortError") return;
   const { status, serverError, messages } = describeFailure(err);
 
   if (messages.length > 0) {
