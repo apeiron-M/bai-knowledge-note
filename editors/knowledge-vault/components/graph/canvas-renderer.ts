@@ -6,6 +6,7 @@
  * but keeps working.
  */
 import { graphBackgroundColor, graphOutlineColor } from "./model.js";
+import { FAINT, type Detail } from "./pace.js";
 import type {
   GraphRenderer,
   RenderGraph,
@@ -31,7 +32,10 @@ export class CanvasRenderer implements GraphRenderer {
   private stylesDirty = true;
   private cssWidth = 1;
   private cssHeight = 1;
+  /** Canvas pixels per CSS pixel; the screen's own at full detail. */
   private dpr = 1;
+  private screenDpr = 1;
+  private detail: Detail = 0;
   /** Never called: a 2D context is not taken away. */
   onStateChange: ((state: RendererState) => void) | null = null;
 
@@ -57,9 +61,21 @@ export class CanvasRenderer implements GraphRenderer {
   resize(cssWidth: number, cssHeight: number, dpr: number): void {
     this.cssWidth = Math.max(1, cssWidth);
     this.cssHeight = Math.max(1, cssHeight);
-    this.dpr = dpr;
-    const w = Math.max(1, Math.round(this.cssWidth * dpr));
-    const h = Math.max(1, Math.round(this.cssHeight * dpr));
+    this.screenDpr = dpr;
+    this.fit();
+  }
+
+  setDetail(detail: Detail): void {
+    if (detail === this.detail) return;
+    this.detail = detail;
+    this.fit();
+  }
+
+  /** The canvas as large as the screen has pixels, or as CSS counts them when it has to be quick. */
+  private fit(): void {
+    this.dpr = this.detail > 0 ? Math.min(1, this.screenDpr) : this.screenDpr;
+    const w = Math.max(1, Math.round(this.cssWidth * this.dpr));
+    const h = Math.max(1, Math.round(this.cssHeight * this.dpr));
     if (this.canvas.width !== w) this.canvas.width = w;
     if (this.canvas.height !== h) this.canvas.height = h;
   }
@@ -87,6 +103,7 @@ export class CanvasRenderer implements GraphRenderer {
 
     ctx.lineCap = "butt";
     for (const b of this.edgeBuckets) {
+      if (this.detail === 2 && b.alpha <= FAINT) continue;
       const width = Math.max(b.width, px);
       ctx.globalAlpha = b.alpha * Math.min(1, b.width / px);
       ctx.strokeStyle = b.color;

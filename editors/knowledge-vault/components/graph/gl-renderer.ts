@@ -18,6 +18,7 @@
  * same at every zoom.
  */
 import { graphBackgroundColor, graphOutlineRgb } from "./model.js";
+import { FAINT, type Detail } from "./pace.js";
 import type {
   GraphRenderer,
   RenderGraph,
@@ -125,6 +126,7 @@ attribute vec4 aColor;
 attribute float aWidth;
 uniform vec4 uView;
 uniform float uPx;
+uniform float uFaint;
 varying vec4 vColor;
 varying float vAcross;
 varying float vHalf;
@@ -136,7 +138,7 @@ void main() {
   }
   vec2 d = b - a;
   float len = length(d);
-  if (aColor.a <= 0.0 || len < 1e-6 || abs(a.x) > 1e19 || abs(b.x) > 1e19) {
+  if (aColor.a <= uFaint || len < 1e-6 || abs(a.x) > 1e19 || abs(b.x) > 1e19) {
     vColor = vec4(0.0);
     vAcross = 0.0;
     vHalf = 0.0;
@@ -148,7 +150,9 @@ void main() {
   // one pixel wide and correspondingly fainter instead of breaking up.
   float halfPx = 0.5 * aWidth / uPx;
   float drawn = max(halfPx, 0.5);
-  float extent = drawn + 1.0;
+  // Half a pixel more is as far as its soft edge reaches: links are most of
+  // what there is to paint, so nothing is painted that cannot be seen.
+  float extent = drawn + 0.5;
   vAcross = aCorner.y * extent;
   vHalf = drawn;
   vColor = vec4(aColor.rgb, aColor.a * min(1.0, halfPx / 0.5));
@@ -196,6 +200,7 @@ type Program = {
   uView: WebGLUniformLocation | null;
   uPx: WebGLUniformLocation | null;
   uOutline: WebGLUniformLocation | null;
+  uFaint: WebGLUniformLocation | null;
   uPos: WebGLUniformLocation | null;
   uPosWidth: WebGLUniformLocation | null;
 };
@@ -240,7 +245,10 @@ export class GlRenderer implements GraphRenderer {
   private texRows = 0;
   private cssWidth = 1;
   private cssHeight = 1;
+  /** Canvas pixels per CSS pixel; the screen's own at full detail. */
   private dpr = 1;
+  private screenDpr = 1;
+  private detail: Detail = 0;
   private readonly onLost: (e: Event) => void;
   private readonly onRestored: () => void;
   onStateChange: ((state: RendererState) => void) | null = null;
@@ -347,9 +355,21 @@ export class GlRenderer implements GraphRenderer {
   resize(cssWidth: number, cssHeight: number, dpr: number): void {
     this.cssWidth = Math.max(1, cssWidth);
     this.cssHeight = Math.max(1, cssHeight);
-    this.dpr = dpr;
-    const w = Math.max(1, Math.round(this.cssWidth * dpr));
-    const h = Math.max(1, Math.round(this.cssHeight * dpr));
+    this.screenDpr = dpr;
+    this.fit();
+  }
+
+  setDetail(detail: Detail): void {
+    if (detail === this.detail) return;
+    this.detail = detail;
+    this.fit();
+  }
+
+  /** The canvas as large as the screen has pixels, or as CSS counts them when it has to be quick. */
+  private fit(): void {
+    this.dpr = this.detail > 0 ? Math.min(1, this.screenDpr) : this.screenDpr;
+    const w = Math.max(1, Math.round(this.cssWidth * this.dpr));
+    const h = Math.max(1, Math.round(this.cssHeight * this.dpr));
     if (this.canvas.width !== w) this.canvas.width = w;
     if (this.canvas.height !== h) this.canvas.height = h;
   }
@@ -444,6 +464,7 @@ export class GlRenderer implements GraphRenderer {
       const [or, og, ob] = graphOutlineRgb();
       gl.uniform3f(p.uOutline, or, og, ob);
     }
+    if (p.uFaint) gl.uniform1f(p.uFaint, this.detail === 2 ? FAINT : 0);
     if (p.uPos && this.res.posTexture) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.res.posTexture);
@@ -756,6 +777,7 @@ export class GlRenderer implements GraphRenderer {
       uView: gl.getUniformLocation(program, "uView"),
       uPx: gl.getUniformLocation(program, "uPx"),
       uOutline: gl.getUniformLocation(program, "uOutline"),
+      uFaint: gl.getUniformLocation(program, "uFaint"),
       uPos: gl.getUniformLocation(program, "uPos"),
       uPosWidth: gl.getUniformLocation(program, "uPosWidth"),
     };

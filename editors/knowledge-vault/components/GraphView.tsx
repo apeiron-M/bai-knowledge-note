@@ -48,6 +48,7 @@ import { useSourceTimeline, type TimelineGraphData } from "../hooks/use-source-t
 import { additionMembers, arrivalArray, arrivalsOf, arrivedWithin, maskByTime } from "./graph/over-time.js";
 import { TimeDock } from "./graph/TimeDock.js";
 import { GraphLegend } from "./graph/GraphLegend.js";
+import { graphPace } from "./graph/pace.js";
 import { graphTouch, type GraphTouch } from "./graph/touch.js";
 import { useVaultLayout } from "./VaultShell.js";
 import {
@@ -69,6 +70,8 @@ import {
  * - Drawing is WebGL2, else WebGL1, else Canvas 2D (graph/renderer.ts): two
  *   instanced draws a frame on a GPU, whatever the size.
  * - Positions are typed arrays; a frame is a few array passes.
+ * - A device whose frames still come too slowly gets less detail while the
+ *   graph moves, and all of it again once it rests (graph/pace.ts).
  *
  * It behaves as the graph always has: grab a node and it follows the pointer
  * while everything linked to it swings after it on its springs, then the
@@ -748,6 +751,7 @@ export default function GraphView(props: GraphViewProps) {
     };
 
     /* ---- Frame loop: ease toward the layout, then draw if anything changed ---- */
+    const pace = graphPace();
     const frame = (time: number) => {
       scene.raf = requestAnimationFrame(frame);
       const dt = scene.lastTime ? Math.min(100, time - scene.lastTime) : 16;
@@ -866,7 +870,10 @@ export default function GraphView(props: GraphViewProps) {
         scene.hoverView = scene.view;
         scene.hoverStale = false;
       }
-      if (scene.dirty) {
+      // Drawn in full again once it rests, if it had to be quick before.
+      const again = !scene.dirty && pace.idle(time);
+      if (scene.dirty || again) {
+        renderer.setDetail(again ? 0 : pace.drawing(time));
         renderer.render(scene.view);
         drawRings(scene);
         scene.dirty = false;
