@@ -5,8 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { SourceAction, SourceDocument } from "./names.js";
-import { assertIsSourceDocument, isSourceDocument } from "./names.js";
+import type { SourceAction, SourceDocument } from "../names.js";
+import { assertIsSourceDocument, isSourceDocument } from "../names.js";
 
 /** Hook to get a Source document by its id */
 export function useSourceDocumentById(

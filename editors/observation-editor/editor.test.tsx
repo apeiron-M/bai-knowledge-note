@@ -4,12 +4,10 @@
  */
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type * as ObservationModel from "document-models/observation";
 import { actions, reducer, utils, type ObservationDocument } from "document-models/observation";
 
 const holder = vi.hoisted(() => ({ doc: null as unknown }));
-vi.mock("document-models/observation", async (orig) => ({
-  ...(await orig<typeof ObservationModel>()),
+vi.mock("document-models/observation/v1/hooks", () => ({
   useSelectedObservationDocument: () => [holder.doc, () => {}],
 }));
 vi.mock("@powerhousedao/design-system/connect", () => ({ DocumentToolbar: () => null }));

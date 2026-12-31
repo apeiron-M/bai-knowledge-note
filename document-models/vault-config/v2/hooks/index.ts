@@ -5,8 +5,11 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { VaultConfigAction, VaultConfigDocument } from "./names.js";
-import { assertIsVaultConfigDocument, isVaultConfigDocument } from "./names.js";
+import type { VaultConfigAction, VaultConfigDocument } from "../names.js";
+import {
+  assertIsVaultConfigDocument,
+  isVaultConfigDocument,
+} from "../names.js";
 
 /** Hook to get a VaultConfig document by its id */
 export function useVaultConfigDocumentById(

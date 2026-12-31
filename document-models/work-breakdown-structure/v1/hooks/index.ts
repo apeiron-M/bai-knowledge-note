@@ -5,8 +5,14 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { WorkBreakdownStructureAction, WorkBreakdownStructureDocument } from "./names.js";
-import { assertIsWorkBreakdownStructureDocument, isWorkBreakdownStructureDocument } from "./names.js";
+import type {
+  WorkBreakdownStructureAction,
+  WorkBreakdownStructureDocument,
+} from "../names.js";
+import {
+  assertIsWorkBreakdownStructureDocument,
+  isWorkBreakdownStructureDocument,
+} from "../names.js";
 
 /** Hook to get a WorkBreakdownStructure document by its id */
 export function useWorkBreakdownStructureDocumentById(

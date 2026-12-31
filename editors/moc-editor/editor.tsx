@@ -6,7 +6,8 @@ import {
   dispatchActions,
 } from "@powerhousedao/reactor-browser";
 import { useVaultDocIndex } from "../shared/use-vault-doc-index.js";
-import { useSelectedMocDocument, actions } from "document-models/moc";
+import { actions } from "document-models/moc";
+import { useSelectedMocDocument } from "document-models/moc/v1/hooks";
 import { TOOLBAR_CLASS } from "../shared/theme-context.js";
 import { hostDisabledToolbarControls } from "../shared/host-config.js";
 import { useKnowledgeMocs } from "../knowledge-vault/hooks/use-knowledge-mocs.js";

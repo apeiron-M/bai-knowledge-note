@@ -5,8 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { DerivationAction, DerivationDocument } from "./names.js";
-import { assertIsDerivationDocument, isDerivationDocument } from "./names.js";
+import type { DerivationAction, DerivationDocument } from "../names.js";
+import { assertIsDerivationDocument, isDerivationDocument } from "../names.js";
 
 /** Hook to get a Derivation document by its id */
 export function useDerivationDocumentById(

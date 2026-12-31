@@ -5,8 +5,11 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { PipelineQueueAction, PipelineQueueDocument } from "./names.js";
-import { assertIsPipelineQueueDocument, isPipelineQueueDocument } from "./names.js";
+import type { PipelineQueueAction, PipelineQueueDocument } from "../names.js";
+import {
+  assertIsPipelineQueueDocument,
+  isPipelineQueueDocument,
+} from "../names.js";
 
 /** Hook to get a PipelineQueue document by its id */
 export function usePipelineQueueDocumentById(

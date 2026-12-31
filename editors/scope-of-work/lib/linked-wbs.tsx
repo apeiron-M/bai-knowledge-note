@@ -1,10 +1,10 @@
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
-  useWorkBreakdownStructureDocumentById,
   type Goal,
   type WorkBreakdownStructureAction,
   type WorkBreakdownStructureDocument,
 } from "document-models/work-breakdown-structure";
+import { useWorkBreakdownStructureDocumentById } from "document-models/work-breakdown-structure/v1/hooks";
 import { Component, Suspense, useMemo, type ReactNode } from "react";
 
 /**

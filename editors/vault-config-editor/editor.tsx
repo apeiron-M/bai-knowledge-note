@@ -14,7 +14,7 @@
  * problem this editor exists to fix.
  */
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
-import { useSelectedVaultConfigDocument } from "document-models/vault-config";
+import { useSelectedVaultConfigDocument } from "document-models/vault-config/v2/hooks";
 import { TOOLBAR_CLASS } from "../shared/theme-context.js";
 import { hostDisabledToolbarControls } from "../shared/host-config.js";
 import {

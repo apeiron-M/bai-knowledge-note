@@ -4,7 +4,7 @@ import {
   ToolbarHistoryButton,
   type ToolbarButtonProps,
 } from "@powerhousedao/design-system/connect";
-import { useSelectedScopeOfWorkDocument } from "document-models/scope-of-work";
+import { useSelectedScopeOfWorkDocument } from "document-models/scope-of-work/v1/hooks";
 import { ThemeProvider, TOOLBAR_CLASS } from "../shared/theme-context.js";
 import { hostDisabledToolbarControls } from "../shared/host-config.js";
 import {

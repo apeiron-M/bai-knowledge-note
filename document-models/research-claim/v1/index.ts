@@ -6,4 +6,3 @@
 export * from "./schema.js";
 export * from "./names.js";
 export * from "./custom.js";
-export * from "./hooks.js";
