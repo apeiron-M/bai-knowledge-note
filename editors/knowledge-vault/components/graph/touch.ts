@@ -16,7 +16,7 @@ import type { RenderView } from "./renderer.js";
 /** Movement up to here is a finger's tremble, in pixels. */
 const SLOP = 8;
 /** A finger that rests this long on a node picks it up. */
-const HOLD_MS = 420;
+const HOLD_MS = 400;
 /** The second tap starts within this time of the first, and this near to it. */
 const DOUBLE_MS = 280;
 const DOUBLE_NEAR = 44;
@@ -189,6 +189,20 @@ export function graphTouch(host: TouchHost): GraphTouch {
     doing = { kind: "pan", finger, trail: [{ at, time }] };
   };
 
+  /**
+   * Whether the finger has now rested long enough and picked up a node. Asked
+   * once a frame, and when it moves: a slow phone may have had no frame since.
+   */
+  const grabs = (press: Press, time: number): boolean => {
+    if (press.second || press.halted || press.rested) return false;
+    if (time - press.time < HOLD_MS) return false;
+    press.rested = true;
+    const id = host.nodeAt(press.at);
+    if (id === null || !host.onGrab(id, press.at)) return false;
+    doing = { kind: "node", finger: press.finger };
+    return true;
+  };
+
   function down(id: number, at: Point, time: number) {
     if (doing.kind === "node" || fingers.size >= 2) return;
     const halted = motion?.kind === "glide";
@@ -225,6 +239,10 @@ export function graphTouch(host: TouchHost): GraphTouch {
     switch (doing.kind) {
       case "press": {
         const { press } = doing;
+        if (grabs(press, time)) {
+          host.onDrag(at);
+          return;
+        }
         if (apart(press.at, at) <= SLOP) return;
         // From here on, not from where it was put down: nothing jumps.
         if (press.second)
@@ -334,20 +352,7 @@ export function graphTouch(host: TouchHost): GraphTouch {
 
   function step(time: number) {
     if (waiting && time - waiting.time > DOUBLE_MS) sayTap();
-    if (doing.kind === "press") {
-      const { press } = doing;
-      if (
-        !press.second &&
-        !press.halted &&
-        !press.rested &&
-        time - press.time >= HOLD_MS
-      ) {
-        press.rested = true;
-        const id = host.nodeAt(press.at);
-        if (id !== null && host.onGrab(id, press.at))
-          doing = { kind: "node", finger: press.finger };
-      }
-    }
+    if (doing.kind === "press") grabs(doing.press, time);
     if (!motion) return;
     if (motion.kind === "glide") {
       const ms = motion.last === null ? 16 : Math.min(64, time - motion.last);

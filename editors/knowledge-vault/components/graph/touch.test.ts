@@ -252,6 +252,17 @@ describe("a finger that rests on a node", () => {
     expect(s.view()).toEqual(before);
   });
 
+  it("picks it up also when no frame came between the rest and the move", () => {
+    const s = setUp();
+    const before = s.view();
+    s.touch.down(1, at(100, 100), 0);
+    s.touch.step(120);
+    s.touch.move(1, at(130, 100), 430);
+    s.touch.up(1, at(130, 100), 450);
+    expect(s.said).toEqual(["grab n", "drag 130,100", "drop"]);
+    expect(s.view()).toEqual(before);
+  });
+
   it("puts it down when the browser takes the finger away", () => {
     const s = setUp();
     s.touch.down(1, at(100, 100), 0);
