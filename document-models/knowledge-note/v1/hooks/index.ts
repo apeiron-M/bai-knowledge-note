@@ -5,8 +5,11 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { KnowledgeNoteAction, KnowledgeNoteDocument } from "./names.js";
-import { assertIsKnowledgeNoteDocument, isKnowledgeNoteDocument } from "./names.js";
+import type { KnowledgeNoteAction, KnowledgeNoteDocument } from "../names.js";
+import {
+  assertIsKnowledgeNoteDocument,
+  isKnowledgeNoteDocument,
+} from "../names.js";
 
 /** Hook to get a KnowledgeNote document by its id */
 export function useKnowledgeNoteDocumentById(

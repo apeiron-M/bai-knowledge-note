@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
-import { useSelectedSourceDocument, actions } from "document-models/source";
+import { actions } from "document-models/source";
+import { useSelectedSourceDocument } from "document-models/source/v2/hooks";
 import { MarkdownPreview } from "../shared/markdown-preview.js";
 import {
   OriginalFileRow,
@@ -17,7 +18,7 @@ import {
 } from "@powerhousedao/reactor-browser";
 import { useVaultDocIndex } from "../shared/use-vault-doc-index.js";
 import { generateId } from "document-model/core";
-import { usePipelineQueueDocumentById } from "document-models/pipeline-queue";
+import { usePipelineQueueDocumentById } from "document-models/pipeline-queue/v2/hooks";
 import { actions as pipelineActions } from "document-models/pipeline-queue";
 import { TOOLBAR_CLASS } from "../shared/theme-context.js";
 import {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
-import { useSelectedTensionDocument, actions } from "document-models/tension";
+import { actions } from "document-models/tension";
+import { useSelectedTensionDocument } from "document-models/tension/v1/hooks";
 import { setSelectedNode } from "@powerhousedao/reactor-browser";
 import { useVaultDocIndex } from "../shared/use-vault-doc-index.js";
 import { MarkdownPreview } from "../shared/markdown-preview.js";

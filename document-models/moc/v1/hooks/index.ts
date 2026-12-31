@@ -5,8 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { MocAction, MocDocument } from "./names.js";
-import { assertIsMocDocument, isMocDocument } from "./names.js";
+import type { MocAction, MocDocument } from "../names.js";
+import { assertIsMocDocument, isMocDocument } from "../names.js";
 
 /** Hook to get a Moc document by its id */
 export function useMocDocumentById(

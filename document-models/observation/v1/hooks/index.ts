@@ -5,8 +5,11 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { ObservationAction, ObservationDocument } from "./names.js";
-import { assertIsObservationDocument, isObservationDocument } from "./names.js";
+import type { ObservationAction, ObservationDocument } from "../names.js";
+import {
+  assertIsObservationDocument,
+  isObservationDocument,
+} from "../names.js";
 
 /** Hook to get a Observation document by its id */
 export function useObservationDocumentById(

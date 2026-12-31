@@ -1,5 +1,5 @@
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
-import { useSelectedPipelineQueueDocument } from "document-models/pipeline-queue";
+import { useSelectedPipelineQueueDocument } from "document-models/pipeline-queue/v2/hooks";
 import { useMemo, useState } from "react";
 import { TOOLBAR_CLASS } from "../shared/theme-context.js";
 import { hostDisabledToolbarControls } from "../shared/host-config.js";

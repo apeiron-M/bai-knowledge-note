@@ -2,11 +2,8 @@ import { useState, useCallback, useMemo, useLayoutEffect, useRef } from "react";
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
 import { generateId } from "document-model/core";
 import { dispatchActions } from "@powerhousedao/reactor-browser";
-import {
-  useSelectedKnowledgeNoteDocument,
-  actions,
-  NoteTypeSchema,
-} from "document-models/knowledge-note";
+import { actions, NoteTypeSchema } from "document-models/knowledge-note";
+import { useSelectedKnowledgeNoteDocument } from "document-models/knowledge-note/v2/hooks";
 import type { NoteType } from "document-models/knowledge-note";
 import { StatusBar } from "./components/status-bar.js";
 import { TopicsBar } from "./components/topics-bar.js";

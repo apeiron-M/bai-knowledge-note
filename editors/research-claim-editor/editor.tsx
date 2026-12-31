@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
-import {
-  useSelectedResearchClaimDocument,
-  actions,
-} from "document-models/research-claim";
+import { actions } from "document-models/research-claim";
+import { useSelectedResearchClaimDocument } from "document-models/research-claim/v1/hooks";
 import { generateId } from "document-model/core";
 import { MarkdownPreview } from "../shared/markdown-preview.js";
 import { TOOLBAR_CLASS } from "../shared/theme-context.js";

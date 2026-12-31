@@ -7,13 +7,11 @@ import "../shared/test/browser-globals.js";
 import { pendingTensionClose, requestTensionClose, clearTensionClose } from "../shared/tension-intent.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type * as TensionModel from "document-models/tension";
 import { actions, reducer, utils, type TensionDocument } from "document-models/tension";
 import { writeErrorText } from "../shared/use-doc-write.js";
 
 const holder = vi.hoisted(() => ({ doc: null as unknown }));
-vi.mock("document-models/tension", async (orig) => ({
-  ...(await orig<typeof TensionModel>()),
+vi.mock("document-models/tension/v1/hooks", () => ({
   useSelectedTensionDocument: () => [holder.doc, () => {}],
 }));
 vi.mock("@powerhousedao/design-system/connect", () => ({ DocumentToolbar: () => null }));

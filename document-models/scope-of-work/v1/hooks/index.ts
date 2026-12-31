@@ -5,8 +5,11 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { ScopeOfWorkAction, ScopeOfWorkDocument } from "./names.js";
-import { assertIsScopeOfWorkDocument, isScopeOfWorkDocument } from "./names.js";
+import type { ScopeOfWorkAction, ScopeOfWorkDocument } from "../names.js";
+import {
+  assertIsScopeOfWorkDocument,
+  isScopeOfWorkDocument,
+} from "../names.js";
 
 /** Hook to get a ScopeOfWork document by its id */
 export function useScopeOfWorkDocumentById(

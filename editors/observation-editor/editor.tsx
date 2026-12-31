@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
-import {
-  useSelectedObservationDocument,
-  actions,
-} from "document-models/observation";
+import { actions } from "document-models/observation";
+import { useSelectedObservationDocument } from "document-models/observation/v1/hooks";
 import { MarkdownPreview } from "../shared/markdown-preview.js";
 import { PromoteForm } from "./promote-form.js";
 import { TOOLBAR_CLASS } from "../shared/theme-context.js";

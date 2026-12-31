@@ -5,8 +5,11 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { ResearchClaimAction, ResearchClaimDocument } from "./names.js";
-import { assertIsResearchClaimDocument, isResearchClaimDocument } from "./names.js";
+import type { ResearchClaimAction, ResearchClaimDocument } from "../names.js";
+import {
+  assertIsResearchClaimDocument,
+  isResearchClaimDocument,
+} from "../names.js";
 
 /** Hook to get a ResearchClaim document by its id */
 export function useResearchClaimDocumentById(

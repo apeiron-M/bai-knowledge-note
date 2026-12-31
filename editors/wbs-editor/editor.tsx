@@ -4,10 +4,8 @@ import { setSelectedNode } from "@powerhousedao/reactor-browser";
 import { SafeDocument } from "../shared/safe-document.js";
 import { useSowIntent, writeSowIntent } from "../shared/sow-intent.js";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
-import {
-  actions,
-  useSelectedWorkBreakdownStructureDocument,
-} from "document-models/work-breakdown-structure";
+import { actions } from "document-models/work-breakdown-structure";
+import { useSelectedWorkBreakdownStructureDocument } from "document-models/work-breakdown-structure/v1/hooks";
 import type { WorkBreakdownStructureAction } from "document-models/work-breakdown-structure";
 import { ThemeProvider, TOOLBAR_CLASS } from "../shared/theme-context.js";
 import { hostDisabledToolbarControls } from "../shared/host-config.js";

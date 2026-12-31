@@ -5,8 +5,8 @@ import {
   useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type { TensionAction, TensionDocument } from "./names.js";
-import { assertIsTensionDocument, isTensionDocument } from "./names.js";
+import type { TensionAction, TensionDocument } from "../names.js";
+import { assertIsTensionDocument, isTensionDocument } from "../names.js";
 
 /** Hook to get a Tension document by its id */
 export function useTensionDocumentById(
