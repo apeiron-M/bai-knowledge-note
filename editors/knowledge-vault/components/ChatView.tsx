@@ -61,7 +61,7 @@ import { ModelPicker } from "./chat/ModelPicker.js";
 import { EndpointPicker } from "./chat/EndpointPicker.js";
 import { LandingStage } from "./chat/LandingStage.js";
 import { HostModelMissing } from "./chat/HostModelMissing.js";
-import { plainError } from "../../shared/plain-error.js";
+
 import { orientationStats, type OrientationStats } from "../lib/chat/orientation.js";
 
 interface Orientation {
@@ -572,8 +572,8 @@ const CHAT_SHEET_CSS = `
 
 /**
  * One notice per failure kind, each ending in the thing the user can do.
- * The provider's own sentence comes first — for billing and quota it is the
- * authoritative statement — and ours follows as the next step.
+ * What happened comes first (`classifyFailure` says it in plain words), and
+ * the next step follows.
  */
 function FailureNotice({
   failure,
@@ -614,13 +614,13 @@ function FailureNotice({
     case "auth":
       next = (
         <>
-          {providerLabel} rejected the key. Disconnect, then connect again with
-          a valid one{openRouter ? "" : " — or with none, if the server does not need it"}.
+          Disconnect, then connect again with a valid key
+          {openRouter ? "" : ", or with none if it needs no key"}.
         </>
       );
       break;
     case "unreachable":
-      next = <>Once the server answers, just send the message again.</>;
+      next = <>Then just send the message again.</>;
       break;
     case "busy":
       next = (
@@ -633,7 +633,7 @@ function FailureNotice({
     case "credits":
       next = !openRouter ? null : modelIsFree ? null : (
         <>
-          This model bills per token. Pick one marked{" "}
+          This model costs money for each answer. Pick one marked{" "}
           <span className="font-semibold">free</span> from the model menu, or
           add credits on OpenRouter.
         </>
@@ -653,7 +653,7 @@ function FailureNotice({
     case "model-unavailable":
       next = !openRouter ? (
         <>
-          {providerLabel} could not serve {modelName(failure.model)}. Pick a
+          {providerLabel} could not run {modelName(failure.model)}. Pick a
           model it lists from the menu — or, for Ollama, pull it first
           (<span className="font-mono">ollama pull {failure.model}</span>) —
           and send again.
@@ -681,7 +681,7 @@ function FailureNotice({
 
   return (
     <NoticeFrame>
-      <p>{plainError(failure.message)}</p>
+      <p>{failure.message}</p>
       {next && <p className="mt-1.5 opacity-80">{next}</p>}
     </NoticeFrame>
   );
@@ -713,7 +713,7 @@ function HostFailureNotice({
     <NoticeFrame>
       <p>
         {failure.kind === "unreachable"
-          ? "The app's AI model service did not answer."
+          ? "We couldn't reach the app's AI."
           : failure.message}
       </p>
       {failure.kind === "busy" ? (

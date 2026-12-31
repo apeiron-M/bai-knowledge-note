@@ -85,7 +85,7 @@ export const EMPTY_ANSWER_RETRY =
 
 /** What the person sees when the model still answers nothing. */
 export const EMPTY_ANSWER_NOTE =
-  "The model returned an empty answer. The documents it read are listed below — try asking again, or pick another model.";
+  "The AI gave an empty answer. The documents it read are listed below — try asking again, or pick another model.";
 
 /**
  * The one nudge a final answer gets when it was built on documents the tools
@@ -174,7 +174,7 @@ export function claimsAnOutageThatDidNotHappen(
 export const NO_OUTAGE =
   "Your answer says the vault could not be read, but no tool reported an error this turn. " +
   "The vault is there. Answer the user's question now with the tool that fits it, and answer from what it returns. " +
-  "If a call does fail, quote the error it gave you instead of describing an outage.";
+  "If a call does fail, say in plain words what you could not read instead of describing an outage.";
 
 /** The nudge for an answer given from memory rather than from the vault. */
 export const CHECK_NOW =
@@ -725,7 +725,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
     const kept = sent.filter((m, i) => m.role === "tool" && m.content === messages[i].content).length;
     record({
       tool: "compat",
-      summary: `${reason} — shortened ${before - kept} earlier tool result${before - kept === 1 ? "" : "s"} and asked again`,
+      summary: `${reason} — shortened ${before - kept} earlier result${before - kept === 1 ? "" : "s"} and asked again`,
       ok: true,
     });
   };
@@ -778,13 +778,13 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
         estimateTokens(fitTranscript(messages, results, shortening), tools) >
           ceiling * COMPACTION_THRESHOLD_RATIO
       ) {
-        await compact(`the conversation was nearing this model's limit (${Math.round(ceiling / 1000)}k tokens)`);
+        await compact("the conversation is getting long for this AI");
       }
       for (;;) {
         if (sizeAt(shortening) <= ceiling) break;
         const level = nextShortening();
         if (level === null) break;
-        shorten("the conversation passed the size any answer is allowed", level);
+        shorten("the conversation is too long for one answer", level);
       }
       // An object, not a `let`: the stream's callback sets it, which a
       // narrowed boolean would hide from the check below.
@@ -805,7 +805,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
         });
       } catch (err) {
         if (o.signal?.aborted) throw err;
-        if (isContextOverflow(err) && !compactionTried && (await compact("the model's context window was full"))) {
+        if (isContextOverflow(err) && !compactionTried && (await compact("the conversation is too long for this AI"))) {
           continue;
         }
         if (isContextOverflow(err)) {
@@ -813,7 +813,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
           // same request would fail the same way.
           const level = nextShortening();
           if (level !== null) {
-            shorten("the model's context window was full", level);
+            shorten("the conversation is too long for this AI", level);
             continue;
           }
         }
@@ -823,7 +823,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
           if (slow) slowLeft--;
           record({
             tool: "compat",
-            summary: `${o.endpoint.label} did not answer (HTTP ${(err as ProviderError).status}) — asked again`,
+            summary: `${o.endpoint.label} did not answer — asked again`,
             ok: true,
           });
           await pause(RETRY_DELAY_MS, o.signal);
@@ -876,7 +876,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
           toolCalls = parsed.calls;
           const entry: TrailEntry = {
             tool: "compat",
-            summary: `model wrote ${parsed.calls.length} tool call${parsed.calls.length === 1 ? "" : "s"} as text — parsed and run`,
+            summary: "the AI wrote down what it wanted to look up — looked it up",
             ok: true,
             data: { calls: parsed.calls.map((c) => c.function.name) },
           };
@@ -895,7 +895,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
           retriedToolMarkup = true;
           const entry: TrailEntry = {
             tool: "compat",
-            summary: "model wrote tool calls in a format that cannot be run — asked once for a runnable form",
+            summary: "could not tell what the AI wanted to look up — asked it to say it again",
             ok: true,
           };
           trail.push(entry);
@@ -906,7 +906,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
         }
         const entry: TrailEntry = {
           tool: "compat",
-          summary: "model kept writing unrunnable tool calls — removed from the answer",
+          summary: "left out a part of the answer that could not be read",
           ok: false,
           error: "tool-call markup in an unrecognised format",
         };
@@ -920,7 +920,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
         retriedFalseOutage = true;
         const entry: TrailEntry = {
           tool: "compat",
-          summary: "answer reported the vault as unreachable, but nothing failed — asked once to call the tool",
+          summary: "the AI said it could not read the vault, but nothing failed — asked it to look",
           ok: true,
         };
         trail.push(entry);
@@ -1002,14 +1002,14 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
         }
         const entry: TrailEntry = {
           tool: "compat",
-          summary: "model kept writing tool calls instead of answering",
+          summary: "the AI kept looking things up instead of answering",
           ok: false,
           error: "no prose in the forced answer",
         };
         trail.push(entry);
         o.onTrail?.(entry);
         text =
-          "The model kept trying to read more instead of answering. The documents it read are listed below — try asking again, or pick another model.";
+          "The AI kept looking for more instead of answering. The documents it read are listed below — try asking again, or pick another model.";
       }
       // Any other empty final reply (a model short of room, or one whose
       // whole reply was markup) is asked once more, without tools; after
@@ -1017,13 +1017,13 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
       if (!text.trim()) {
         if (!retriedEmptyAnswer) {
           retriedEmptyAnswer = true;
-          record({ tool: "compat", summary: "model returned an empty answer — asked once more for one", ok: true });
+          record({ tool: "compat", summary: "the AI gave an empty answer — asked again", ok: true });
           if (result.text.trim()) messages.push({ role: "assistant", content: result.text });
           messages.push({ role: "system", content: EMPTY_ANSWER_RETRY });
           toolsOffNextRound = true;
           continue;
         }
-        record({ tool: "compat", summary: "model returned an empty answer twice", ok: false, error: "empty answer" });
+        record({ tool: "compat", summary: "the AI gave an empty answer twice", ok: false, error: "empty answer" });
         text = EMPTY_ANSWER_NOTE;
       }
       // An answer that used the tools but cites nothing goes back once, with
@@ -1034,7 +1034,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
         const known = [...withPriorCitations(collectKnownDocuments(trail), o.priorCitations ?? []).values()];
         const entry: TrailEntry = {
           tool: "compat",
-          summary: "answer cited none of the documents it read — asked once for a cited rewrite",
+          summary: "the answer named none of the documents it read — asked the AI to name them",
           ok: true,
           data: { documents: known.length },
         };
@@ -1093,7 +1093,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
         changesWindow = namedChangesWindow(args) ?? changesWindow;
         entry = {
           tool: name,
-          summary: "what_changed: the question names a part of the vault — asked to choose its areas first",
+          summary: "the question is about a part of the vault — looked for that part first",
           ok: true,
           data: { next: PART_OF_VAULT },
         };
@@ -1105,6 +1105,7 @@ export async function runAgentLoop(o: LoopOptions): Promise<LoopResult> {
           entry = { tool: name, summary: r.summary, ok: true, data: r.data };
           content = JSON.stringify(r.forModel ?? r.data);
         } else {
+          console.warn(`[chat] ${name} failed:`, r.error);
           entry = {
             tool: name,
             summary: `${name}: ${r.error}`,
@@ -1922,7 +1923,7 @@ export function useChat(o: UseChatOptions): UseChat {
           // reference was removed, and why.
           const entry: TrailEntry = {
             tool: "compat",
-            summary: `removed ${resolved.dropped} citation${resolved.dropped === 1 ? "" : "s"} of an id no tool returned`,
+            summary: `removed ${resolved.dropped} reference${resolved.dropped === 1 ? "" : "s"} to a document the AI did not read`,
             ok: false,
             error: "invented document id",
           };

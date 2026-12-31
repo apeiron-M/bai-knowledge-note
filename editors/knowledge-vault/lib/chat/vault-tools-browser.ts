@@ -33,7 +33,7 @@ async function post(
       error: `network: ${err instanceof Error ? err.message : String(err)}`,
     };
   }
-  if (!res.ok) return { error: `Switchboard responded HTTP ${res.status}` };
+  if (!res.ok) return { error: `HTTP ${res.status}` };
   const json = (await res.json()) as {
     data?: unknown;
     errors?: { message?: string }[];

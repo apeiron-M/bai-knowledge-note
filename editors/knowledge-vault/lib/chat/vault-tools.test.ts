@@ -879,7 +879,7 @@ describe("list_documents nameContains", () => {
       ],
     });
     expect(r.summary).toBe(
-      'listed 2 of 2 bai/source whose title contains "swarm" (scanned 3 in the vault of 3 the reactor served)',
+      'listed 2 of 2 bai/source whose title contains "swarm" (looked at 3 in the vault of 3)',
     );
   });
 
@@ -1364,7 +1364,7 @@ describe("vault_editors", () => {
     expect(d.signedOperations).toBe(4);
     expect(d.countedOperations).toBe(5);
     expect(d.coverage).toContain("graph index");
-    expect(r.summary).toMatch(/^2 editors across 5 recorded operations \(1 unsigned\); most active: /);
+    expect(r.summary).toMatch(/^2 editors across 5 recorded changes \(1 unsigned\); most active: /);
   });
 
   it("rejects a date it cannot read", async () => {
@@ -1625,7 +1625,7 @@ describe("sources: vault_stats and list_sources", () => {
     expect(r.ok).toBe(true);
     if (r.ok) {
       expect(r.data).toMatchObject({ graphError: "relation graph_nodes does not exist", sources: { total: 3 } });
-      expect(r.summary).toMatch(/graph index did not answer .*; 3 sources in 2 folders/);
+      expect(r.summary).toMatch(/^the numbers for the notes could not be read; 3 sources in 2 folders/);
     }
   });
 

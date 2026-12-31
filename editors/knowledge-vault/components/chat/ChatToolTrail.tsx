@@ -102,7 +102,7 @@ function TrailRow({ entry, pulse }: { entry: TrailEntry; pulse: boolean }) {
         >
           <path d="M9 18l6-6-6-6" />
         </svg>
-        <span className="truncate">{readableTrail(entry.summary)}</span>
+        <span className="truncate">{readableStep(entry)}</span>
         {expandable && (
           <span className="ml-auto shrink-0">{hits.length}</span>
         )}
@@ -165,6 +165,44 @@ const KIND_WORDS: [RegExp, string][] = [
   [/\bbai\/wbs\b/g, "work breakdown"],
   [/\bpowerhouse\/scopeofwork\b/g, "scope of work"],
 ];
+
+/** What each tool does, for the step that says it failed. */
+const TOOL_WORDS: Record<string, string> = {
+  search_vault: "search the vault",
+  keyword_search: "search for the words",
+  notes_by_status: "list the notes",
+  list_contradictions: "list the contradictions",
+  topic_maps: "read the topics",
+  read_note: "read a note",
+  read_notes: "read the notes",
+  list_topics: "list the topics",
+  notes_by_topic: "list the notes on a topic",
+  related_notes: "find related notes",
+  linked_notes: "find linked notes",
+  recent_changes: "read the latest changes",
+  what_changed: "read what changed",
+  document_history: "read a document's history",
+  vault_editors: "read who works here",
+  vault_stats: "count what is in the vault",
+  list_documents: "list the documents",
+  list_sources: "list the sources",
+  list_projects: "list the projects",
+  read_document: "read a document",
+  search_web: "search the web",
+  ens_lookup: "look up a name",
+  read_url: "read a web page",
+  work_operations: "look up what can be changed",
+  propose_work_changes: "prepare the changes",
+};
+
+/**
+ * A step as the trail shows it. A failed one says what we couldn't do: why is
+ * for the AI, which gets the error itself, and for the console.
+ */
+export function readableStep({ tool, ok, summary }: Pick<TrailEntry, "tool" | "ok" | "summary">): string {
+  if (ok || tool === "compat" || tool === "router") return readableTrail(summary);
+  return `couldn't ${TOOL_WORDS[tool] ?? "finish this step"}`;
+}
 
 /** A trail step in the reader's words: `read bai/source "…"` → `read source "…"`. */
 export function readableTrail(summary: string): string {

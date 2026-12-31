@@ -265,7 +265,7 @@ describe("runAgentLoop", () => {
     expect(executeTool).toHaveBeenCalledWith("read_note", { documentId: "n1" }, { driveId: "d" });
     expect(r.text).toBe("Grounded answer [[n1]]");
     expect(r.trail.map((t) => t.tool)).toEqual(["compat", "read_note"]);
-    expect(r.trail[0].summary).toContain("as text");
+    expect(r.trail[0].summary).toContain("wrote down what it wanted to look up");
     // The transcript the model sees next carries structured calls, and the
     // template is gone from the assistant turn.
     const second = streamChat.mock.calls[1][0] as {
@@ -305,7 +305,7 @@ describe("runAgentLoop", () => {
     // Only the real rounds ran tools; the text call in the forced answer did not.
     expect(executeTool).toHaveBeenCalledTimes(MAX_ITERATIONS);
     expect(r.iterations).toBe(MAX_ITERATIONS + 2);
-    expect(r.text).toContain("kept trying to read");
+    expect(r.text).toContain("kept looking for more");
     expect(r.trail.at(-1)).toMatchObject({ tool: "compat", ok: false });
     const retry = streamChat.mock.calls.at(-1)![0] as { messages: { role: string; content: string }[] };
     expect(retry.messages.at(-1)!.content).toContain("written as text");
@@ -370,7 +370,7 @@ describe("runAgentLoop unreadable tool markup", () => {
     expect(sent[nudge].content).toContain('<tool_call>{"name": "<tool>"');
     expect(sent[nudge - 1]).toEqual({ role: "assistant", content: junk });
     expect(trail.map((e) => e.tool)).toEqual(["compat", "vault_stats"]);
-    expect(trail[0].summary).toContain("runnable form");
+    expect(trail[0].summary).toContain("asked it to say it again");
   });
 
   it("strips the markup from the answer when the model does it again, and says so in the trail", async () => {
@@ -427,7 +427,7 @@ describe("runAgentLoop false outage", () => {
     expect(r.text).toContain("Powerhouse PMF");
     const sent = (streamChat.mock.calls[1][0] as { messages: { role: string; content: string }[] }).messages;
     expect(sent.some((m) => m.role === "system" && m.content === NO_OUTAGE)).toBe(true);
-    expect(trail[0].summary).toContain("reported the vault as unreachable");
+    expect(trail[0].summary).toContain("said it could not read the vault");
   });
 
   it("leaves the answer alone when a tool really did fail", async () => {
@@ -612,7 +612,7 @@ describe("runAgentLoop citation repair", () => {
     // The intervention is visible in the trail, like every other harness move.
     expect(trail.map((e) => e.tool)).toEqual(["read_note", "compat"]);
     expect(trail[1]).toMatchObject({ ok: true, data: { documents: 1 } });
-    expect(trail[1].summary).toContain("cited rewrite");
+    expect(trail[1].summary).toContain("asked the AI to name them");
   });
 
   it("leaves an answer that already cites what it read alone", async () => {

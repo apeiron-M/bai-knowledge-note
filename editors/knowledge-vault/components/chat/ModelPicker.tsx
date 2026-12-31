@@ -134,7 +134,7 @@ export function ModelPicker({
                   ? "Loading models…"
                   : models.length === 0
                     ? allowCustomId
-                      ? "Type a model id…"
+                      ? "Type a model's name…"
                       : "No models"
                     : `Search ${models.length} models…`
               }
@@ -162,7 +162,7 @@ export function ModelPicker({
                     style={{ color: "var(--bai-accent)" }}
                   >
                     <span className="min-w-0 flex-1 truncate text-xs">
-                      Use “{typed}” as the model id
+                      Use “{typed}” as the model
                     </span>
                   </button>
                 </li>
@@ -175,7 +175,7 @@ export function ModelPicker({
                   {loading
                     ? "Loading…"
                     : models.length === 0 && allowCustomId
-                      ? "The server lists no models — type the id of one it serves."
+                      ? "No models are listed. Type the name of the one to use."
                       : "No models match"}
                 </li>
               )}

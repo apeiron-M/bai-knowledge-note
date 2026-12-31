@@ -8,7 +8,7 @@ import type {
 import type { SavedProviderKind } from "../../lib/chat/provider.js";
 import { Spinner } from "../LoadingStates.js";
 import { LandingStage } from "./LandingStage.js";
-import { plainError } from "../../../shared/plain-error.js";
+
 
 const inputClass =
   "w-full rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--bai-accent)]";
@@ -152,7 +152,7 @@ export function ChatConnectPanel({
             id: "connect-settings",
             label: "Connect's AI settings",
             detail: `${connectSettings.model} at ${connectSettings.host}`,
-            title: "Use the endpoint configured under Connect › Settings › AI assistant",
+            title: "Use the AI set up under Connect › Settings › AI assistant",
             onUse: onUseConnectSettings,
           },
         ]
@@ -191,7 +191,7 @@ export function ChatConnectPanel({
           </div>
           {error && (
             <p className="text-left text-xs" style={{ color: "#ef4444" }}>
-              {plainError(error)}
+              {error}
             </p>
           )}
         </div>
@@ -302,7 +302,7 @@ export function ChatConnectPanel({
           </button>
           {customError && (
             <p className="text-xs leading-relaxed" role="alert" style={{ color: "#ef4444" }}>
-              {plainError(customError)}
+              {customError}
             </p>
           )}
           <p className="text-[11px] leading-relaxed" style={{ color: "var(--bai-text-muted)" }}>

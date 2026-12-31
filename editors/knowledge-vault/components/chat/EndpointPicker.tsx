@@ -40,8 +40,8 @@ export function EndpointPicker({
         onClick={() => setOpen((v) => !v)}
         className="vault-btn"
         style={{ maxWidth: 240 }}
-        title={iconOnly ? `Answering: ${label}` : "Which model endpoint answers"}
-        aria-label={iconOnly ? `Endpoint: ${label}` : undefined}
+        title={iconOnly ? `Answering: ${label}` : "Which AI answers"}
+        aria-label={iconOnly ? `AI: ${label}` : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
       >
@@ -139,7 +139,7 @@ export function EndpointPicker({
               className="mt-1 flex w-full items-center gap-2 border-t px-3 py-2 text-left text-xs transition-colors hover:bg-[var(--bai-hover)]"
               style={{ borderColor: "var(--bai-border)", color: "var(--bai-text-muted)" }}
             >
-              + Add another endpoint…
+              + Add another AI…
             </button>
             {onDisconnect && (
               <button

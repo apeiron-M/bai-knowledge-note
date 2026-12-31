@@ -112,6 +112,7 @@ export function useSourceTimeline(driveId: string | undefined, graph: TimelineGr
       (e: unknown) => {
         if (!alive) return;
         console.warn("[useSourceTimeline] fetch failed:", e);
+
         setError(e instanceof Error ? e : new Error(String(e)));
       },
     );

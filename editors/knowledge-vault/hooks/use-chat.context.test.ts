@@ -41,7 +41,7 @@ describe("the context ceiling follows the model", () => {
     });
     expect(isSummaryRequest(small.mock.calls[0])).toBe(true);
     expect(r.trail[0].summary).toBe(
-      "the conversation was nearing this model's limit (12k tokens) — summarised 2 earlier messages with m",
+      "the conversation is getting long for this AI — summarised 2 earlier messages with m",
     );
 
     const roomy = vi.fn().mockResolvedValue(reply("ok"));

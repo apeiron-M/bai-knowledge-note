@@ -109,7 +109,7 @@ describe("a failed turn in the desktop app", () => {
         at.label,
         false,
       ),
-      said: "OpenRouter refused the API key.",
+      said: "gpt-oss-20b on this computer didn&#x27;t accept the key.",
     },
     {
       // 404, any 5xx, and any 429 on an endpoint that is not OpenRouter all land here:
@@ -122,10 +122,10 @@ describe("a failed turn in the desktop app", () => {
         at.label,
         false,
       ),
-      said: "The model server on this computer answered 503: the model is loading.",
+      said: "We couldn&#x27;t get an answer.",
     },
   ])(
-    "$when: the provider's own sentence, then the app's settings",
+    "$when: what happened, then the app's settings",
     ({ err, said }) => {
       turn.failure = failed(err, at, GATEWAY.model);
       declare();
@@ -150,7 +150,7 @@ describe("a failed turn in the desktop app", () => {
     const html = render();
     const notice = noticeOf(html);
     expect(notice).toContain(
-      "<p>The app&#x27;s AI model service did not answer.</p>",
+      "<p>We couldn&#x27;t reach the app&#x27;s AI.</p>",
     );
     expect(notice).toContain(REMEDY);
     expect(notice).toMatch(/<button[^>]*>Open Settings<\/button>/);
@@ -191,7 +191,9 @@ describe("a failed turn in the desktop app", () => {
     );
     declare({ model: GATEWAY });
     const notice = noticeOf(render());
-    expect(notice).toContain("<p>OpenRouter refused the API key.</p>");
+    expect(notice).toContain(
+      "<p>gpt-oss-20b on this computer didn&#x27;t accept the key.</p>",
+    );
     expect(notice).toContain(REMEDY);
     expect(notice).not.toContain("<button");
   });
@@ -240,7 +242,7 @@ describe("the same failed turns in a browser", () => {
       "qwen3",
     );
     expect(noticeOf(render())).toBe(
-      `${FRAME}<p>refused</p><p class="mt-1.5 opacity-80">127.0.0.1:8888 rejected the key. Disconnect, then connect again with a valid one — or with none, if the server does not need it.</p></div>`,
+      `${FRAME}<p>127.0.0.1:8888 didn&#x27;t accept the key.</p><p class="mt-1.5 opacity-80">Disconnect, then connect again with a valid key, or with none if it needs no key.</p></div>`,
     );
   });
 
@@ -258,7 +260,7 @@ describe("the same failed turns in a browser", () => {
       "qwen3",
     );
     expect(noticeOf(render())).toBe(
-      `${FRAME}<p>model not found, try pulling it first</p><p class="mt-1.5 opacity-80">127.0.0.1:8888 could not serve qwen3. Pick a model it lists from the menu — or, for Ollama, pull it first (<span class="font-mono">ollama pull qwen3</span>) — and send again.</p></div>`,
+      `${FRAME}<p>We couldn&#x27;t get an answer.</p><p class="mt-1.5 opacity-80">127.0.0.1:8888 could not run qwen3. Pick a model it lists from the menu — or, for Ollama, pull it first (<span class="font-mono">ollama pull qwen3</span>) — and send again.</p></div>`,
     );
   });
 
@@ -266,7 +268,7 @@ describe("the same failed turns in a browser", () => {
     server();
     turn.failure = failed(new TypeError("Failed to fetch"), at, "qwen3");
     expect(noticeOf(render())).toBe(
-      `${FRAME}<p>Could not reach 127.0.0.1:8888 (Failed to fetch). Is the server running, and does it allow browser requests from http://localhost:3000? Ollama: start it with OLLAMA_ORIGINS=&quot;http://localhost:3000&quot;. LM Studio: enable CORS in the server settings.</p><p class="mt-1.5 opacity-80">Once the server answers, just send the message again.</p></div>`,
+      `${FRAME}<p>We couldn&#x27;t reach your AI (127.0.0.1:8888). Is it running, and does it let this page in? Ollama: start it with OLLAMA_ORIGINS=&quot;http://localhost:3000&quot;. LM Studio: turn on CORS in its settings.</p><p class="mt-1.5 opacity-80">Then just send the message again.</p></div>`,
     );
   });
 
@@ -281,7 +283,7 @@ describe("the same failed turns in a browser", () => {
       "some/model",
     );
     expect(noticeOf(render())).toBe(
-      `${FRAME}<p>Insufficient credits</p><p class="mt-1.5 opacity-80">This model bills per token. Pick one marked <span class="font-semibold">free</span> from the model menu, or add credits on OpenRouter.</p></div>`,
+      `${FRAME}<p>There isn&#x27;t enough credit for this answer.</p><p class="mt-1.5 opacity-80">This model costs money for each answer. Pick one marked <span class="font-semibold">free</span> from the model menu, or add credits on OpenRouter.</p></div>`,
     );
   });
 
@@ -310,7 +312,7 @@ describe("the same failed turns in a browser", () => {
       "qwen3",
     );
     const notice = noticeOf(render());
-    expect(notice).toContain("Disconnect, then connect again with a valid one");
+    expect(notice).toContain("Disconnect, then connect again with a valid key");
     expect(notice).not.toContain("Open Settings");
   });
 });

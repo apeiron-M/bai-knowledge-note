@@ -1733,7 +1733,7 @@ export async function executeTool(
     case "work_operations": {
       const area = str(args, "area");
       const catalog = workCatalog(area === "scope" || area === "wbs" ? area : "all");
-      return ok(catalog, `listed ${catalog.operations.length} operations on scopes of work and work breakdowns`);
+      return ok(catalog, `listed ${catalog.operations.length} kinds of change to scopes of work and work breakdowns`);
     }
 
     case "propose_work_changes": {
@@ -2179,7 +2179,7 @@ export async function executeTool(
           coverage:
             "Operations recorded in the graph index — indexed document types only, and only those the indexer has consumed. Sources and other unindexed types are not counted.",
         },
-        `${byAddress.size} editor${byAddress.size === 1 ? "" : "s"} across ${operations.length} recorded operation${operations.length === 1 ? "" : "s"}` +
+        `${byAddress.size} editor${byAddress.size === 1 ? "" : "s"} across ${operations.length} recorded change${operations.length === 1 ? "" : "s"}` +
           (unsigned ? ` (${unsigned} unsigned)` : "") +
           (top ? `; most active: ${top.name ?? top.short} with ${top.operations}` : ""),
       );
@@ -2591,7 +2591,7 @@ export async function executeTool(
         if (!sources) return fail(`${r.error}; and the sources could not be read: ${"error" in lib ? lib.error : ""}`);
         return ok(
           { graphError: r.error, sources, ...sourcesNote },
-          `the graph index did not answer (${r.error}); ${sourcesLine}`,
+          `the numbers for the notes could not be read; ${sourcesLine}`,
         );
       }
       const s = r.data.knowledgeGraphStats;
@@ -2693,7 +2693,7 @@ export async function executeTool(
       if (nameContains) {
         return ok(
           { total, scanned: inVault.length, matched: matching.length, more: hasNextPage, items: listed },
-          `listed ${listed.length} of ${matching.length} ${type} whose title contains "${nameContains}" (scanned ${inVault.length}${where} of ${held} the reactor served)`,
+          `listed ${listed.length} of ${matching.length} ${type} whose title contains "${nameContains}" (looked at ${inVault.length}${where} of ${held})`,
         );
       }
       return ok(

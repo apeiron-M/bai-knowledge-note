@@ -350,7 +350,7 @@ export function useChatProvider(): UseChatProvider {
 
   const connectCustom = useCallback(async (input: CustomEndpointInput) => {
     const baseUrl = normalizeBaseUrl(input.baseUrl);
-    if (!baseUrl) return "Enter the server's base URL, e.g. http://localhost:11434/v1.";
+    if (!baseUrl) return "Enter the address of your AI, e.g. http://localhost:11434/v1.";
     let extraBody: Record<string, unknown> | null = null;
     if (input.extraBody?.trim()) {
       try {
@@ -384,7 +384,9 @@ export function useChatProvider(): UseChatProvider {
       const f = classifyFailure(err, { label: ep.label, completionsUrl: ep.completionsUrl });
       return f.kind === "unreachable"
         ? f.message
-        : `${ep.label} refused the connection: ${f.message}`;
+        : f.kind === "auth"
+          ? `${ep.label} didn't accept the key. Check it and try again.`
+          : `We couldn't connect to ${ep.label}. Check the address and try again.`;
     }
     const { kind: _kind, ...record } = next;
     save({ ...readSavedProviders(), custom: record, active: "custom" });

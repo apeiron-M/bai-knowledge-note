@@ -61,7 +61,7 @@ describe("classifyFailure", () => {
   it("a network failure is 'unreachable', with a CORS hint when the endpoint is on this machine", () => {
     const plain = classifyFailure(new TypeError("Failed to fetch"));
     expect(plain.kind).toBe("unreachable");
-    expect(plain.message).toContain("Failed to fetch");
+    expect(plain.message).toContain("We couldn't reach the AI. Check your connection");
     expect(plain.message).not.toContain("OLLAMA_ORIGINS");
 
     const local = classifyFailure(new TypeError("Failed to fetch"), {
@@ -87,19 +87,19 @@ describe("classifyFailure", () => {
   it("outside OpenRouter a 429 is the server throttling, never the free-quota story", () => {
     const f = classifyFailure(new ProviderError(429, "slow down", "{}", "localhost:11434", false));
     expect(f.kind).toBe("model-unavailable");
-    expect(f.message).toBe("slow down");
+    expect(f.message).toBe("We couldn't get an answer.");
   });
 
-  it("anything else is reported verbatim", () => {
-    expect(classifyFailure(new Error("odd")).message).toBe("odd");
+  it("anything else says what to do now", () => {
+    expect(classifyFailure(new Error("odd")).message).toBe("We couldn't get an answer. Please try again.");
     expect(classifyFailure("weird").kind).toBe("other");
   });
 
-  it("keeps the provider's own wording in every message", () => {
+  it("keeps the provider's own sentence when it was written for people", () => {
     const f = classifyFailure(
       or(
         402,
-        "Insufficient credits. Add more at openrouter.ai/settings/credits",
+        "Insufficient credits. Add more at openrouter.ai/settings/credits.",
       ),
     );
     expect(f.message).toContain("Insufficient credits");
@@ -111,7 +111,7 @@ describe("a service that is busy for a moment", () => {
 
   it("is busy — not a missing model — on the desktop app's gateway or a server you named", () => {
     for (const status of [408, 502, 504, 524]) {
-      expect(classifyFailure(viaApp(status))).toEqual({ kind: "busy", message: "ChatGPT answered 504 (Gateway time-out)" });
+      expect(classifyFailure(viaApp(status))).toEqual({ kind: "busy", message: "We couldn't get an answer." });
     }
   });
 

@@ -535,7 +535,8 @@ describe("editing on the card", () => {
 
   it("puts a checker's message in the person's words", () => {
     expect(forThePerson('projects[0]: add_project has no title — the project\'s name. Write it like this: {"code":"X"}.')).toBe("The project has no title — the project's name.");
-    expect(forThePerson("operations[0]: UPDATE_PROJECT would be refused by document scope-1 — Project not found. Add the project first (projects), or use a project id from read_document.")).toMatch(/^UPDATE_PROJECT would be refused/);
+    expect(forThePerson("operations[0]: UPDATE_PROJECT would be refused by document scope-1 — Project not found. Add the project first (projects), or use a project id from read_document.")).toBe("This change can't be made: Project not found.");
+    expect(forThePerson("goals[0]: add_goal needs wbs — the work breakdown's documentId, or the new:<name> of one created earlier.")).toBe("This doesn't fit the other changes in the proposal. Ask the chat to propose it again.");
   });
 });
 

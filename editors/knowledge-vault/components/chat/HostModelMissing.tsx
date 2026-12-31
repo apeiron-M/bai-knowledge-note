@@ -18,7 +18,7 @@ export function HostModelMissing({
         No AI model is set up yet
       </h2>
       <p className="max-w-md text-sm" style={{ color: "var(--bai-text-secondary)" }}>
-        Chatting with {vaultName} and turning sources into notes both need an AI model: one on this computer, your ChatGPT plan, OpenRouter, or an API key.
+        Chatting with {vaultName} and turning sources into notes both need an AI model: one on this computer, your ChatGPT plan, OpenRouter, or a key from another AI provider.
       </p>
       {onOpenSettings ? (
         <button

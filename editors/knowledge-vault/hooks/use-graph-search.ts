@@ -214,7 +214,7 @@ export function useGraphSearch() {
         setResults(kw.knowledgeGraphFullSearch);
       } else {
         setResults([]);
-        setError("Search failed.");
+        setError("We couldn't search your vault. Please try again.");
       }
       setCompleted(request);
     };

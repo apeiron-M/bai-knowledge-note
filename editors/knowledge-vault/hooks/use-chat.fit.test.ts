@@ -50,7 +50,7 @@ describe("a service that fails for a moment", () => {
     expect(executeTool).toHaveBeenCalledTimes(1);
     expect(r.trail.map((e) => e.summary)).toEqual([
       'read "n1"',
-      "gpt-6.1-sol on your ChatGPT plan did not answer (HTTP 504) — asked again",
+      "gpt-6.1-sol on your ChatGPT plan did not answer — asked again",
     ]);
     // The retry sent the same conversation, tool result included.
     const retried = streamChat.mock.calls[2][0] as { messages: ChatMessage[] };
@@ -159,7 +159,7 @@ describe("a model whose context window is full", () => {
       .mockResolvedValueOnce(note("n2", "y".repeat(5000)));
     const r = await runAgentLoop({ ...base, messages: [{ role: "user", content: "q" }], deps: { streamChat, executeTool } });
     expect(r.text).toBe("Both notes agree [[n1]] [[n2]].");
-    expect(r.trail.at(-1)?.summary).toBe("the model's context window was full — shortened 1 earlier tool result and asked again");
+    expect(r.trail.at(-1)?.summary).toBe("the conversation is too long for this AI — shortened 1 earlier result and asked again");
     const sent = (streamChat.mock.calls[3][0] as { messages: ChatMessage[] }).messages.filter((m) => m.role === "tool");
     // The earlier result is shortened to what it found; the latest is whole.
     expect(JSON.parse(sent[0].content)).toEqual({
@@ -186,7 +186,7 @@ describe("a model whose context window is full", () => {
     expect((JSON.parse(sent.content) as { truncated: string }).truncated).toMatch(/^Only the first 24000 of \d+ characters of this result fit/);
     expect(r.trail.filter((e) => e.tool === "compat").map((e) => e.summary)).toEqual([
       // Straight to the level that makes the request smaller: no "shortened 0" step.
-      "the conversation passed the size any answer is allowed — shortened 1 earlier tool result and asked again",
+      "the conversation is too long for one answer — shortened 1 earlier result and asked again",
     ]);
   });
 });

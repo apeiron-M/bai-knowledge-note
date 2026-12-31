@@ -23,6 +23,7 @@
  * Nothing here retries. The only automation downstream is skipping an
  * unavailable OpenRouter model when choosing the *next* turn's default.
  */
+import { isPlain, plainError } from "../../../shared/plain-error.js";
 import { ProviderError } from "./completions-client.js";
 import { isLocalEndpoint } from "./provider.js";
 
@@ -39,9 +40,20 @@ export type FailureKind =
 
 export interface Failure {
   kind: FailureKind;
-  /** Provider wording first, ours second — theirs is what the user can act on. */
+  /** What the person reads first; what they can do follows from the kind. */
   message: string;
 }
+
+/**
+ * The first sentence of a failure. A provider's own sentence stays when it was
+ * written for people ("OpenRouter says the account is out of credit."): only
+ * they know the account. Everything else is said in ours, and the cause goes
+ * to the console.
+ */
+const said = (err: unknown, message: string, fallback = "We couldn't get an answer."): string => {
+  console.error("Couldn't get an answer:", err);
+  return isPlain(message) ? message : fallback;
+};
 
 function providerNamed(raw: string): boolean {
   try {
@@ -78,54 +90,63 @@ export function classifyFailure(err: unknown, endpoint: EndpointHint = null): Fa
   }
 
   if (err instanceof ProviderError) {
-    const said = err.providerMessage || `HTTP ${err.status}`;
+    const theirs = err.providerMessage;
+    const message = said(err, theirs);
 
     if (err.status === 401 || err.status === 403) {
-      return { kind: "auth", message: said };
+      return {
+        kind: "auth",
+        message: isPlain(theirs) ? theirs : `${endpoint?.label ?? "The AI"} didn't accept the key.`,
+      };
     }
 
     if (err.status === 402) {
-      return { kind: "credits", message: said };
+      return {
+        kind: "credits",
+        message: isPlain(theirs) ? theirs : "There isn't enough credit for this answer.",
+      };
     }
 
     if (err.status === 429) {
-      if (!err.openRouter) return { kind: "model-unavailable", message: said };
+      if (!err.openRouter) return { kind: "model-unavailable", message };
       // An upstream provider named in the body is that model's limit, not
       // the account's. Anything else at 429 is treated as the account quota:
       // the safe default, because retrying against a spent quota is the one
       // outcome that makes things worse.
       return providerNamed(err.raw)
-        ? { kind: "model-unavailable", message: said }
-        : { kind: "free-quota", message: said };
+        ? { kind: "model-unavailable", message }
+        : { kind: "free-quota", message };
     }
 
     // A gateway timeout or an overloaded server is the service's moment, not
     // the model's absence. On OpenRouter it stays "unavailable": there a 5xx
     // names one model's provider, and the next turn moves to another model.
     if (!err.openRouter && TRANSIENT.has(err.status)) {
-      return { kind: "busy", message: said };
+      return { kind: "busy", message };
     }
 
-    if (err.status >= 500 || err.status === 404 || /no endpoints/i.test(said)) {
-      return { kind: "model-unavailable", message: said };
+    if (err.status >= 500 || err.status === 404 || /no endpoints/i.test(theirs)) {
+      return { kind: "model-unavailable", message };
     }
 
-    return { kind: "other", message: said };
+    return {
+      kind: "other",
+      message: isPlain(theirs) ? theirs : "We couldn't get an answer. Please try again.",
+    };
   }
 
   if (isNetworkError(err)) {
-    const label = endpoint?.label ?? "the model endpoint";
-    const detail = err instanceof Error ? err.message : String(err);
+    console.error("Couldn't get an answer:", err);
+    const label = endpoint?.label ?? "the AI";
     const origin = typeof location === "undefined" ? "this app" : location.origin;
     const local = endpoint?.completionsUrl ? isLocalEndpoint(endpoint.completionsUrl) : false;
     return {
       kind: "unreachable",
       message: local
-        ? `Could not reach ${label} (${detail}). Is the server running, and does it allow browser requests from ${origin}? Ollama: start it with OLLAMA_ORIGINS="${origin}". LM Studio: enable CORS in the server settings.`
-        : `Could not reach ${label} (${detail}). Check the address and your connection; if the server is yours, it must allow requests from ${origin}.`,
+        ? `We couldn't reach your AI (${label}). Is it running, and does it let this page in? Ollama: start it with OLLAMA_ORIGINS="${origin}". LM Studio: turn on CORS in its settings.`
+        : `We couldn't reach ${label}. Check your connection and try again. If the AI is your own, check its address and that it lets ${origin} in.`,
     };
   }
 
-  if (err instanceof Error) return { kind: "other", message: err.message };
-  return { kind: "other", message: String(err) };
+  return { kind: "other", message: plainError(err, "get an answer") };
 }

@@ -97,7 +97,7 @@ describe("ChatView in a browser or Connect", () => {
     });
     const html = renderToStaticMarkup(<ChatView />);
     expect(html).toContain("Disconnect");
-    expect(html).toContain("Which model endpoint answers");
+    expect(html).toContain("Which AI answers");
     expect(html).toContain("Choose a model");
     expect(html).not.toContain("Change in Settings");
   });

@@ -57,7 +57,7 @@ describe("work_operations", () => {
     if (!r.ok) return;
     const data = r.data as { operations: { type: string }[]; changes: Record<string, string> };
     expect(data.operations).toHaveLength(WORK_OPERATIONS[SCOPE_TYPE].length + WORK_OPERATIONS[WBS_TYPE].length);
-    expect(r.summary).toBe(`listed ${data.operations.length} operations on scopes of work and work breakdowns`);
+    expect(r.summary).toBe(`listed ${data.operations.length} kinds of change to scopes of work and work breakdowns`);
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 

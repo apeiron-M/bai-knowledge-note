@@ -72,7 +72,7 @@ describe("a model that writes its tool call as broken markup", () => {
     expect(r.text).toBe("It is about AI research [[n1]].");
     expect(
       r.trail.some(
-        (e) => e.summary === "model wrote 1 tool call as text — parsed and run",
+        (e) => e.summary === "the AI wrote down what it wanted to look up — looked it up",
       ),
     ).toBe(true);
   });
