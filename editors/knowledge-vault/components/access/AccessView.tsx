@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSelectedDriveId } from "@powerhousedao/reactor-browser";
 import { useVaultIdentity } from "../../../shared/use-vault-identity.js";
+import { vaultError } from "../../../shared/vault-error.js";
 import { VaultLoader } from "../../../shared/vault-loader.js";
 import { AddressChip, Card, Hint, INHERIT_NOTE, Notice } from "./parts.js";
 import { describeAddress, seedEns } from "./use-ens.js";
@@ -47,7 +48,7 @@ const TABS: { key: Tab; label: string; hint: string }[] = [
   { key: "exposure", label: "Exposure", hint: "Is anything open?" },
   { key: "people", label: "People", hint: "Who can reach the vault" },
   { key: "map", label: "Who has what", hint: "Every grant, across every document" },
-  { key: "documents", label: "Documents", hint: "One document, and its operations" },
+  { key: "documents", label: "Documents", hint: "One document, and who may do what with it" },
 ];
 
 export function AccessView() {
@@ -146,7 +147,7 @@ export function AccessView() {
   }, [driveId, request]);
 
   if (!driveId) {
-    return <p className="p-6 text-sm opacity-70">No drive selected.</p>;
+    return <p className="p-6 text-sm opacity-70">No vault is open.</p>;
   }
 
   if (loading && isAdmin === null) {
@@ -182,8 +183,8 @@ export function AccessView() {
           <h2 className="text-base font-semibold">Access settings are admin-only</h2>
           <p className="mt-2 text-sm" style={{ color: "var(--bai-text-secondary)" }}>
             Managing who can read and write this vault requires <strong>ADMIN</strong>{" "}
-            on the drive, or membership of the server&apos;s <code>ADMINS</code>{" "}
-            list. You are signed in
+            on this vault, or being one of the workspace&apos;s administrators.
+            You are signed in
             {address ? (
               <>
                 {" "}
@@ -221,7 +222,11 @@ export function AccessView() {
       setBusy(true);
       const res = await grantDocument(documentId, addr, level);
       setBusy(false);
-      setNotice(res.error ?? `${await describeAddress(addr)} now has ${level} there.`);
+      setNotice(
+        res.error
+          ? vaultError(res.error, "change the access")
+          : `${await describeAddress(addr)} now has ${level} there.`,
+      );
       await reloadMap();
     })();
 
@@ -231,7 +236,9 @@ export function AccessView() {
       const res = await revokeDocument(documentId, addr);
       setBusy(false);
       setNotice(
-        res.error ?? `Removed ${await describeAddress(addr)} from that document.`,
+        res.error
+          ? vaultError(res.error, "remove the access")
+          : `Removed ${await describeAddress(addr)} from that document.`,
       );
       await reloadMap();
     })();
@@ -256,7 +263,7 @@ export function AccessView() {
     setBusy(true);
     const res = await fn();
     setBusy(false);
-    setNotice(res.error ?? success);
+    setNotice(res.error ? vaultError(res.error, "change the access") : success);
     refresh();
   }
 
@@ -354,7 +361,7 @@ export function AccessView() {
         <>
           <DocumentsTab
             driveId={driveId}
-            driveName="This vault (drive)"
+            driveName="This vault"
             nodes={liveNodes}
             operationTypesByModel={opsByModel}
             onChanged={() => {

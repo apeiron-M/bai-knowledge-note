@@ -97,7 +97,7 @@ export function AccessMap({
     <div>
       <SectionHeader
         title="Who has access to what"
-        subtitle="Drive-level grants reach every document by inheritance. Below them, grants set on individual documents."
+        subtitle="Grants on the whole vault cover every document in it. Below them, grants on single documents."
         right={
           <Select
             value={groupBy}
@@ -115,7 +115,7 @@ export function AccessMap({
       <div className="mb-3">
         <Hint>Whole vault — inherited by all documents</Hint>
         {driveGrants.length === 0 ? (
-          <Hint>No drive-level grants.</Hint>
+          <Hint>No grants on the whole vault.</Hint>
         ) : (
           [...driveGrants]
             .sort((a, b) => LEVEL_RANK[b.permission] - LEVEL_RANK[a.permission])
@@ -149,14 +149,13 @@ export function AccessMap({
           </div>
           <Hint>
             Checking documents for their own grants — {scan.scanned} of{" "}
-            {scan.total}. There is no bulk query, so each document is asked
-            individually; results appear as they arrive.
+            {scan.total}. Results appear as they arrive.
           </Hint>
         </div>
       ) : null}
 
       {scan === null ? (
-        <Hint>Waiting for the drive tree before scanning documents.</Hint>
+        <Hint>Loading the list of documents…</Hint>
       ) : (
         <>
           <div className="mb-2">
@@ -170,7 +169,7 @@ export function AccessMap({
           {scan.rows.length === 0 ? (
             <Callout tone="ok">
               {scan.done
-                ? "No document carries its own grants — all access comes from the drive-level rows above. That is the simplest arrangement to reason about."
+                ? "No document has grants of its own: all access comes from the rows above. That is the simplest to keep track of."
                 : "None found yet."}
             </Callout>
           ) : rows.length === 0 ? (
@@ -247,9 +246,10 @@ export function AccessMap({
 
           {scan.done && scan.refused > 0 ? (
             <Callout tone="warn">
-              {scan.refused} document{scan.refused === 1 ? "" : "s"} refused the
-              query and still exist, so you are not an administrator of them and
-              their own grants are not visible here.
+              You are not an administrator of {scan.refused} document
+              {scan.refused === 1 ? "" : "s"}, so{" "}
+              {scan.refused === 1 ? "its" : "their"} own grants are not shown
+              here.
             </Callout>
           ) : null}
         </>

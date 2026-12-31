@@ -16,6 +16,8 @@ type Finding = {
   title: string;
   detail: string;
   fix: string;
+  /** What whoever runs the workspace needs to do it: folded away */
+  technical?: string;
 };
 
 const SEVERITY_ORDER = { critical: 0, warning: 1, ok: 2 } as const;
@@ -33,18 +35,19 @@ export function buildFindings(
   if (protection && !protection.protected) {
     out.push({
       severity: "critical",
-      title: "This vault is open to anyone who can reach the Switchboard",
+      title: "This vault is open to anyone who can reach your workspace",
       detail:
-        `An unprotected document skips the permission check entirely, for reads and writes alike. ` +
-        `All ${documentCount || "?"} documents here are readable, editable and deletable without signing in.`,
-      fix: "Set DEFAULT_PROTECTION=true on the Switchboard — after granting the people below, or you will lock everyone out.",
+        `Nobody's access is checked here, neither for reading nor for changing. ` +
+        `All ${documentCount || "?"} documents can be read, edited and deleted without signing in.`,
+      fix: "First give the people below access, then ask whoever runs your workspace to turn protection on. The other way round locks everyone out.",
+      technical: "The setting is DEFAULT_PROTECTION=true.",
     });
   } else if (protection?.protected) {
     out.push({
       severity: "ok",
       title: "The vault is protected",
       detail:
-        "Only the addresses granted below, the owner, and any supreme admin in the server's ADMINS list can reach it.",
+        "Only the addresses granted below, the owner and the workspace's administrators can reach it.",
       fix: "",
     });
   }
@@ -54,7 +57,7 @@ export function buildFindings(
       severity: "warning",
       title: "No grants exist",
       detail:
-        "Nobody can read this vault except addresses in the server's ADMINS list. If that list is empty or its keys are lost, the vault is unreachable.",
+        "Nobody can read this vault except the workspace's administrators. If there are none, or their keys are lost, nobody can open it.",
       fix: "Grant at least one address READ under People.",
     });
   }
@@ -69,16 +72,16 @@ export function buildFindings(
       viewerIsSupremeAdmin
         ? {
             severity: "ok",
-            title: "Administered from the server's ADMINS list",
+            title: "Managed by the workspace's administrators",
             detail:
-              "You reach this vault as a supreme admin, which bypasses every check — no grant is needed, and granting yourself one changes nothing about your access.",
-            fix: "Optional: give a trusted address ADMIN so access can also be managed by someone without server access.",
+              "You are one of the workspace's administrators, who can always do everything here. You need no grant, and giving yourself one changes nothing about your access.",
+            fix: "Optional: give a trusted address ADMIN, so somebody else can manage access too.",
           }
         : {
             severity: "warning",
-            title: "No administrator grant on the drive",
+            title: "This vault has no administrator of its own",
             detail:
-              "Nothing in the vault names an administrator. Access is administrable only through the server's ADMINS environment variable, which cannot be changed from here.",
+              "Only the workspace's administrators can manage access, and who they are can't be changed from here.",
             fix: "Grant a trusted address ADMIN so access can be managed from this screen.",
           },
     );
@@ -86,11 +89,11 @@ export function buildFindings(
     out.push({
       severity: viewerIsSupremeAdmin ? "ok" : "warning",
       title: viewerIsSupremeAdmin
-        ? "One administrator grant, plus the server's ADMINS list"
+        ? "One administrator, plus the workspace's administrators"
         : "Only one administrator",
       detail: viewerIsSupremeAdmin
-        ? `${short(admins[0].userAddress)} holds the only ADMIN grant, and you also administer this vault through the server's ADMINS list — so a lost key is recoverable from the environment.`
-        : `${short(admins[0].userAddress)} is the sole ADMIN grant. Losing that key leaves nobody able to grant or revoke, and there is no recovery path through the API.`,
+        ? `${short(admins[0].userAddress)} holds the only ADMIN grant. You also manage this vault as one of the workspace's administrators, so a lost key locks nobody out.`
+        : `${short(admins[0].userAddress)} holds the only ADMIN grant. If that key is lost, nobody can grant or revoke access any more, and that can't be undone from here.`,
       fix: viewerIsSupremeAdmin
         ? ""
         : "Grant a second trusted address ADMIN.",
@@ -161,7 +164,7 @@ export function ExposureTab({
           {grants.length} grant{grants.length === 1 ? "" : "s"} ·{" "}
           {exposed
             ? "anonymous read, write and delete"
-            : "grants and the ADMINS list only"}
+            : "only the people listed here and the workspace's administrators"}
         </p>
         {protection?.ownerAddress ? (
           <Hint>
@@ -201,7 +204,7 @@ export function ExposureTab({
       <div>
         <SectionHeader
           title="Findings"
-          subtitle="Computed from live state and ordered by severity — nothing here is hardcoded."
+          subtitle="Checked when you opened this page, the most serious first."
         />
         <ul className="flex flex-col gap-2">
           {findings.map((f) => (
@@ -231,6 +234,17 @@ export function ExposureTab({
                   <span aria-hidden>→</span>
                   <span>{f.fix}</span>
                 </p>
+              ) : null}
+              {f.technical ? (
+                <details
+                  className="mt-2 text-xs"
+                  style={{ color: "var(--bai-text-muted)" }}
+                >
+                  <summary className="cursor-pointer">
+                    Technical details
+                  </summary>
+                  <p className="mt-1">{f.technical}</p>
+                </details>
               ) : null}
             </li>
           ))}

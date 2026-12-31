@@ -51,7 +51,7 @@ import {
   type OperationGrant,
   type Protection,
 } from "./use-auth-api.js";
-import { plainError } from "../../../shared/plain-error.js";
+import { vaultError } from "../../../shared/vault-error.js";
 
 type Selected = { id: string; name: string; documentType?: string | null };
 
@@ -122,7 +122,7 @@ export function DocumentsTab({
         >
           <TreeRow
             label={driveName}
-            hint="drive"
+            hint="vault"
             active={selected.id === driveId}
             onSelect={() =>
               setSelected({
@@ -227,7 +227,8 @@ function DocumentPanel({
       documentAccess(selected.id),
     ]);
     setProt(p.data?.documentProtection ?? null);
-    setError(a.error ?? p.error ?? null);
+    const failed = a.error ?? p.error;
+    setError(failed ? vaultError(failed, "load who has access") : null);
 
     // Effective access is the union over the inheritance chain, because
     // `#hasGrantInHierarchy` honours a grant sitting on the document OR any
@@ -281,7 +282,7 @@ function DocumentPanel({
     setBusy(true);
     const res = await fn();
     setBusy(false);
-    if (res.error) setError(res.error);
+    if (res.error) setError(vaultError(res.error, "change the access"));
     await load();
     onChanged();
   }
@@ -301,7 +302,7 @@ function DocumentPanel({
         <p className="mt-0.5 text-xs" style={{ color: "var(--bai-text-muted)" }}>
           {chain.length > 1
             ? chain.map((n) => n.name || n.id.slice(0, 8)).join(" / ")
-            : "at the drive root"}
+            : "at the top of the vault"}
         </p>
         {selected.documentType ? (
           <p className="text-[10px]" style={{ color: "var(--bai-text-faint)" }}>
@@ -312,7 +313,7 @@ function DocumentPanel({
 
       {error ? (
         <p className="text-xs" style={{ color: "var(--bai-status-archived)" }}>
-          {plainError(error)}
+          {error}
         </p>
       ) : null}
 
@@ -324,7 +325,7 @@ function DocumentPanel({
             ? "unknown"
             : protection.protected
               ? "Protected — grants decide who gets in"
-              : "Unprotected — anyone who can reach the Switchboard may read AND write it"}
+              : "Unprotected — anyone who can reach your workspace may read AND change it"}
         </p>
         <Hint>
           A document counts as protected if it or <em>any ancestor</em> is, so
@@ -388,7 +389,7 @@ function DocumentPanel({
       <Card>
         <SectionHeader
           title="Who has access here"
-          subtitle="Includes grants inherited from the drive and any parent folder — that is how access normally reaches a document."
+          subtitle="Includes grants on the whole vault and on any folder above it: that is how most people get access."
           right={
             effective ? (
               <span
@@ -408,8 +409,8 @@ function DocumentPanel({
         ) : effective.length === 0 ? (
           <EmptyState title="Nobody has an explicit grant">
             <Hint>
-              Only supreme admins from the server&apos;s ADMINS list can reach
-              it. Those cannot be listed by the API.
+              Only the workspace&apos;s administrators can reach it. They
+              can&apos;t be listed here.
             </Hint>
           </EmptyState>
         ) : (
@@ -543,12 +544,12 @@ function OperationsPanel({
   return (
     <Card>
       <SectionHeader
-        title="Who can run a specific operation"
+        title="Who can take one specific action"
         subtitle={OPERATION_FOOTGUN}
       />
 
       <div className="mt-2 flex flex-wrap items-end gap-2">
-        <Field label="Operation">
+        <Field label="Action">
           <input
             list={`ops-${documentId}`}
             value={op}
@@ -577,8 +578,8 @@ function OperationsPanel({
         <>
           <Callout tone={restricted ? "warn" : "ok"}>
             {restricted
-              ? `${op} is RESTRICTED — only these ${rows.length} address(es), document admins, and supreme admins may run it.`
-              : `${op} is unrestricted — anyone with WRITE here may run it.`}
+              ? `${op} is RESTRICTED — only these ${rows.length} address(es), document admins and the workspace's administrators may do it.`
+              : `${op} is unrestricted — anyone with WRITE here may do it.`}
           </Callout>
           {rows.length > 0 ? (
             <table className="mt-1 w-full text-left text-xs">
@@ -643,12 +644,12 @@ function OperationsPanel({
             <Callout tone="warn">
               This is the first grant for {op}. Applying it restricts {op} to{" "}
               {short(trimmed)} alone — everyone else with WRITE loses the ability
-              to run it on this document.
+              to do it on this document.
             </Callout>
           ) : null}
         </>
       ) : (
-        <Hint>Pick an operation to see who may run it.</Hint>
+        <Hint>Pick an action to see who may take it.</Hint>
       )}
     </Card>
   );

@@ -88,7 +88,7 @@ export function PeopleTab({
     <div className="flex flex-col gap-4">
       <SectionHeader
         title="People with access to the vault"
-        subtitle={`Granted on the drive, so each row applies to every document in it. ${NO_DENY_NOTE}`}
+        subtitle={`Each row covers every document in the vault. ${NO_DENY_NOTE}`}
         right={
           <span
             className="rounded-md px-2 py-1 text-xs font-mono"

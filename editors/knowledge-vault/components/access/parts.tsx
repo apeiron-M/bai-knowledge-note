@@ -30,7 +30,7 @@ export const INHERIT_NOTE =
   "Protection and grants inherit downward: a document counts as protected if it or any ancestor is, and a grant applies if it sits on the document or any ancestor.";
 
 export const OPERATION_FOOTGUN =
-  "Granting an operation for the first time restricts it: from then on only the addresses listed here may run it. This applies to this document alone — operation grants do not inherit.";
+  "Allowing somebody an action for the first time restricts it: from then on only the addresses listed here may take it. This applies to this document alone, not to anything beneath it.";
 
 export const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 

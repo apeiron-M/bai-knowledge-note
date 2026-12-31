@@ -79,15 +79,13 @@ async function call<T>(
     });
   } catch (err) {
     return {
-      error: `Could not reach the Switchboard: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      error: `No answer: ${err instanceof Error ? err.message : String(err)}`,
     };
   }
   if (res.status === 401) {
-    return { error: "Not signed in, or the session expired.", forbidden: true };
+    return { error: "You are signed out. Please sign in again.", forbidden: true };
   }
-  if (!res.ok) return { error: `Switchboard returned HTTP ${res.status}.` };
+  if (!res.ok) return { error: `HTTP ${res.status}` };
 
   const json = (await res.json()) as {
     data?: T;

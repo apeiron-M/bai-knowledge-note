@@ -64,7 +64,7 @@ export function lockoutReason(
   const isLastAdmin =
     LEVEL_RANK[g.permission] >= LEVEL_RANK.ADMIN && admins.length <= 1;
   if (isMine && isLastAdmin) {
-    return "This is the only administrator grant, and it is yours. Removing or lowering it would leave nobody able to manage access here, and there is no way back through the API. Grant a second administrator first.";
+    return "This is the only administrator grant, and it is yours. Removing or lowering it would leave nobody able to manage access here, and that can't be undone from this page. Grant a second administrator first.";
   }
   return undefined;
 }
@@ -100,8 +100,8 @@ export function AccessRoster({
       {total === 0 ? (
         <EmptyState title="Nobody is listed">
           <Hint>
-            No grants and no owner. Only addresses in the server&apos;s ADMINS
-            list can reach this vault, and those cannot be listed here.
+            No grants and no owner. Only the workspace&apos;s administrators can
+            reach this vault, and they can&apos;t be listed here.
           </Hint>
         </EmptyState>
       ) : (
@@ -117,12 +117,12 @@ export function AccessRoster({
                   color: "var(--bai-accent)",
                   backgroundColor: "var(--bai-accent-soft)",
                 }}
-                title="From the server's ADMINS environment variable. Bypasses every check."
+                title="Set by whoever runs your workspace. Can always do everything here."
               >
-                SERVER ADMIN
+                WORKSPACE ADMIN
               </span>
               <span className="w-40 text-right text-[10px]" style={{ color: "var(--bai-text-muted)" }}>
-                set in the environment
+                can&apos;t be changed here
               </span>
             </Row>
           ) : null}
@@ -167,9 +167,13 @@ export function AccessRoster({
       )}
 
       <Hint>
-        Supreme admins from the server&apos;s <code>ADMINS</code> variable bypass
-        every check and cannot be listed here — the API exposes no query for
-        them. Check the Switchboard&apos;s environment to see that list.
+        The workspace&apos;s administrators can always do everything here, and
+        they can&apos;t be listed on this page. Whoever runs your workspace knows
+        who they are.
+        <details className="mt-1">
+          <summary className="cursor-pointer">Technical details</summary>
+          They are in the setting <code>ADMINS</code>.
+        </details>
       </Hint>
     </div>
   );
