@@ -582,6 +582,28 @@ export type FitInsets = {
   left: number;
 };
 
+/** What the placed nodes take up, or null when none has a place. */
+export function graphBounds(
+  g: IndexedGraph,
+  pos: Float32Array,
+): { minX: number; minY: number; maxX: number; maxY: number } | null {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < g.radius.length; i++) {
+    const x = pos[i * 2];
+    const y = pos[i * 2 + 1];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const r = g.radius[i];
+    if (x - r < minX) minX = x - r;
+    if (x + r > maxX) maxX = x + r;
+    if (y - r < minY) minY = y - r;
+    if (y + r > maxY) maxY = y + r;
+  }
+  return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : null;
+}
+
 /**
  * The view that fits every placed node inside the canvas less `padding` (px on
  * every side, or per side), centred in what is left, at `room` of the tightest
@@ -597,21 +619,9 @@ export function fitView(
   maxScale = 2,
   room = 1,
 ): { scale: number; x: number; y: number } | null {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (let i = 0; i < g.radius.length; i++) {
-    const x = pos[i * 2];
-    const y = pos[i * 2 + 1];
-    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    const r = g.radius[i];
-    if (x - r < minX) minX = x - r;
-    if (x + r > maxX) maxX = x + r;
-    if (y - r < minY) minY = y - r;
-    if (y + r > maxY) maxY = y + r;
-  }
-  if (!Number.isFinite(minX)) return null;
+  const bounds = graphBounds(g, pos);
+  if (!bounds) return null;
+  const { minX, maxX, minY, maxY } = bounds;
   const inset =
     typeof padding === "number"
       ? { top: padding, right: padding, bottom: padding, left: padding }

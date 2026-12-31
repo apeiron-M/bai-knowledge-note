@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { GlRenderer } from "./gl-renderer.js";
+import { GlRenderer, shownEdges } from "./gl-renderer.js";
 
 /**
  * A canvas whose WebGL context answers every call, which is all the renderer
@@ -72,5 +72,21 @@ describe("GlRenderer and a context the browser takes away", () => {
     fire("webglcontextlost");
     fire("webglcontextrestored");
     expect(onStateChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("shownEdges", () => {
+  const colors = (...alphas: number[]) =>
+    Uint8Array.from(alphas.flatMap((a) => [1, 2, 3, a]));
+
+  it("leaves out the hidden ones and puts the highlighted ones first, each in their order", () => {
+    // 230: highlighted (0.9). 140: a main link (0.55). 10: dimmed (0.04).
+    const { edges, strong } = shownEdges(colors(140, 0, 230, 10, 0, 230));
+    expect([...edges]).toEqual([2, 5, 0, 3]);
+    expect(strong).toBe(2);
+  });
+
+  it("is empty where all are hidden", () => {
+    expect(shownEdges(colors(0, 0)).edges).toHaveLength(0);
   });
 });

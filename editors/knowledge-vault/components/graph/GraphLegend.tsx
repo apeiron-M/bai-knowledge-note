@@ -93,7 +93,7 @@ export function GraphLegend(props: {
     <div
       role="group"
       aria-label="Legend"
-      className="absolute bottom-4 left-4 z-10 flex flex-col gap-2 rounded-lg px-3 py-2.5 text-[10px] backdrop-blur-sm"
+      className="absolute bottom-4 left-4 z-10 flex max-w-[calc(100%-32px)] flex-col gap-2 rounded-lg px-3 py-2.5 text-[10px] backdrop-blur-sm"
       style={{
         backgroundColor:
           "color-mix(in srgb, var(--bai-bg, #11111b) 90%, transparent)",

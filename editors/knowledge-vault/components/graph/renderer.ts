@@ -11,6 +11,7 @@
  */
 import { CanvasRenderer } from "./canvas-renderer.js";
 import { GlRenderer } from "./gl-renderer.js";
+import type { Detail } from "./pace.js";
 
 /** screen (CSS px) = world × scale + (x, y) */
 export type RenderView = { scale: number; x: number; y: number };
@@ -45,6 +46,8 @@ export interface GraphRenderer {
   /** The positions changed. */
   markPositions(): void;
   resize(cssWidth: number, cssHeight: number, dpr: number): void;
+  /** How much of it to draw from now on (pace.ts). */
+  setDetail(detail: Detail): void;
   render(view: RenderView): void;
   destroy(): void;
   /**
