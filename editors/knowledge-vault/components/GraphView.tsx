@@ -2,6 +2,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,6 +27,7 @@ import {
   edgeAttributes,
   findNodes,
   fitView,
+  graphBounds,
   hitTest,
   indexGraph,
   mergePositions,
@@ -46,6 +48,8 @@ import { useSourceTimeline, type TimelineGraphData } from "../hooks/use-source-t
 import { additionMembers, arrivalArray, arrivalsOf, arrivedWithin, maskByTime } from "./graph/over-time.js";
 import { TimeDock } from "./graph/TimeDock.js";
 import { GraphLegend } from "./graph/GraphLegend.js";
+import { graphTouch, type GraphTouch } from "./graph/touch.js";
+import { useVaultLayout } from "./VaultShell.js";
 import {
   createRenderer,
   type GraphRenderer,
@@ -71,6 +75,9 @@ import {
  * layout cools down when you let go; hover or click a node to highlight its
  * neighbourhood; the click card opens the document. A data refresh is merged
  * into the layout on screen, and the layout is remembered per drive.
+ *
+ * Fingers use it as a map (graph/touch.ts): one moves it, two zoom it, a tap
+ * chooses a node, and a finger that rests on a node picks it up.
  */
 
 /* ------------------------------------------------------------------ */
@@ -244,6 +251,7 @@ type Scene = {
   hoverStale: boolean;
   drag: DragState | null;
   pan: PanState | null;
+  touch: GraphTouch | null;
   raf: number;
   lastTime: number;
 };
@@ -262,6 +270,11 @@ type Scene = {
 function hitPad(view: RenderView): number {
   return 5 / view.scale;
 }
+
+/** The same for a finger, which covers what it means: 18 pixels, and the nearest node wins. */
+const FINGER_PAD = 18;
+/** Room kept between a chosen node and the phone's card, in pixels. */
+const CARD_ROOM = 48;
 
 /** A pointer that moves less than this (squared, in px) is a click, not a drag. */
 const DRAG_THRESHOLD_SQ = 16;
@@ -321,6 +334,7 @@ export default function GraphView(props: GraphViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<Scene | null>(null);
   const { theme } = useTheme();
+  const { drawer: phone } = useVaultLayout();
   /**
    * 0 until the scene exists, then the number of the scene this mount built:
    * a rebuilt scene (the renderer was replaced) is a new number, so every
@@ -542,6 +556,7 @@ export default function GraphView(props: GraphViewProps) {
     if (Number.isFinite(x) && Number.isFinite(y)) {
       // The user chose where to look: no auto-fit takes the view back.
       userInteractedRef.current = true;
+      scene.touch?.halt();
       scene.view = centerOn(scene.view, x, y, scene.width, scene.height, 1);
       scene.dirty = true;
       at = { x: scene.width / 2, y: scene.height / 2 };
@@ -568,6 +583,10 @@ export default function GraphView(props: GraphViewProps) {
     canvas.style.display = "block";
     canvas.style.width = "100%";
     canvas.style.height = "100%";
+    // A finger that rests picks up a node: no text selection, no menu of the browser's.
+    canvas.style.userSelect = "none";
+    canvas.style.setProperty("-webkit-user-select", "none");
+    canvas.style.setProperty("-webkit-touch-callout", "none");
     host.insertBefore(canvas, host.firstChild);
     host.dataset.graphRenderer = renderer.kind;
 
@@ -646,6 +665,7 @@ export default function GraphView(props: GraphViewProps) {
       hoverStale: false,
       drag: null,
       pan: null,
+      touch: null,
       raf: 0,
       lastTime: 0,
     };
@@ -677,6 +697,7 @@ export default function GraphView(props: GraphViewProps) {
       if (!g || !scene.draw) return;
       const fit = fitFor(g, scene.draw.pos, scene.width, scene.height);
       if (!fit) return;
+      scene.touch?.halt();
       scene.view = fit;
       scene.dirty = true;
     };
@@ -732,6 +753,7 @@ export default function GraphView(props: GraphViewProps) {
       const dt = scene.lastTime ? Math.min(100, time - scene.lastTime) : 16;
       scene.lastTime = time;
       scene.engine.pump(); // steps the layout only when it runs inline
+      scene.touch?.step(time);
       const draw = scene.draw;
       const g = scene.graph;
       if (draw && g) {
@@ -886,7 +908,116 @@ export default function GraphView(props: GraphViewProps) {
       });
     };
 
+    /** The held node follows the pointer, and the layout swings its neighbours after it. */
+    const dragTo = (drag: DragState, at: Point) => {
+      const draw = scene.draw;
+      if (!draw) return;
+      const p = toWorld(at);
+      draw.pos[drag.index * 2] = p.x + drag.dx;
+      draw.pos[drag.index * 2 + 1] = p.y + drag.dy;
+      scene.positionsDirty = true;
+      scene.dragDirty = true;
+    };
+
+    /** Let go of the held node where it is. */
+    const dropHeld = () => {
+      const draw = scene.draw;
+      const h = scene.held;
+      if (draw && h >= 0) {
+        scene.engine.send({
+          type: "drag",
+          index: h,
+          x: draw.pos[h * 2],
+          y: draw.pos[h * 2 + 1],
+        });
+        // Until the layout's next frame, its target is where it was dropped.
+        scene.target[h * 2] = draw.pos[h * 2];
+        scene.target[h * 2 + 1] = draw.pos[h * 2 + 1];
+      }
+      scene.engine.send({ type: "drop" });
+      scene.held = -1;
+      scene.dragDirty = false;
+    };
+
+    /* ---- Fingers ---- */
+    const touch = graphTouch({
+      view: () => scene.view,
+      setView: (view) => {
+        userInteractedRef.current = true;
+        scene.view = view;
+        scene.dirty = true;
+      },
+      limits: () => ({ min: minZoom(), max: MAX_ZOOM }),
+      bounds: () =>
+        scene.graph && scene.draw
+          ? graphBounds(scene.graph, scene.draw.pos)
+          : null,
+      size: () => ({ width: scene.width, height: scene.height }),
+      nodeAt: (at) => {
+        const g = scene.graph;
+        if (!g || !scene.draw) return null;
+        const p = toWorld(at);
+        const i = hitTest(
+          g,
+          scene.draw.pos,
+          p.x,
+          p.y,
+          FINGER_PAD / scene.view.scale,
+          scene.visible?.node ?? null,
+        );
+        return i >= 0 ? g.nodes[i].id : null;
+      },
+      onTap: (id, at) => {
+        const i = id === null ? -1 : (scene.graph?.index.get(id) ?? -1);
+        if (i >= 0) select(i, at);
+        else if (selectedIdRef.current) select(-1, null);
+      },
+      onGrab: (id, at) => {
+        const i = scene.graph?.index.get(id);
+        const draw = scene.draw;
+        if (i === undefined || !draw) return false;
+        const p = toWorld(at);
+        scene.drag = {
+          index: i,
+          dx: draw.pos[i * 2] - p.x,
+          dy: draw.pos[i * 2 + 1] - p.y,
+          startX: at.x,
+          startY: at.y,
+          moved: true,
+        };
+        scene.held = i;
+        scene.userDragged = true;
+        userInteractedRef.current = true;
+        // Its neighbours light up; the tooltip would lie under the finger.
+        setHover(i, at);
+        setHoverInfo(null);
+        navigator.vibrate?.(10);
+        return true;
+      },
+      onDrag: (at) => {
+        if (scene.drag) dragTo(scene.drag, at);
+      },
+      onDrop: () => {
+        scene.drag = null;
+        dropHeld();
+        setHover(-1, { x: 0, y: 0 });
+      },
+      calm: () =>
+        globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
+        false,
+    });
+    scene.touch = touch;
+
     const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === "touch") {
+        // A mouse may have rested here before (a computer with a touch screen).
+        scene.pointer = null;
+        scene.pendingHover = null;
+        setHover(-1, { x: 0, y: 0 });
+        touch.down(e.pointerId, toScreen(e), e.timeStamp);
+        return;
+      }
+      touch.halt();
       if (e.button !== 0) return;
       const g = scene.graph;
       const draw = scene.draw;
@@ -929,6 +1060,10 @@ export default function GraphView(props: GraphViewProps) {
 
     const onPointerMove = (e: PointerEvent) => {
       const at = toScreen(e);
+      if (e.pointerType === "touch") {
+        touch.move(e.pointerId, at, e.timeStamp);
+        return;
+      }
       scene.pointer = at;
       const drag = scene.drag;
       const draw = scene.draw;
@@ -943,13 +1078,8 @@ export default function GraphView(props: GraphViewProps) {
           scene.userDragged = true;
           setHoverInfo(null); // the tooltip would stay behind; the highlight stays on
         }
-        // The grabbed node follows the pointer in this very frame; the layout
-        // hears of it once per frame and swings its neighbours after it.
-        const p = toWorld(at);
-        draw.pos[drag.index * 2] = p.x + drag.dx;
-        draw.pos[drag.index * 2 + 1] = p.y + drag.dy;
-        scene.positionsDirty = true;
-        scene.dragDirty = true;
+        // In this very frame; the layout hears of it once per frame.
+        dragTo(drag, at);
         return;
       }
       const pan = scene.pan;
@@ -968,6 +1098,11 @@ export default function GraphView(props: GraphViewProps) {
     };
 
     const endPointer = (e: PointerEvent, cancelled: boolean) => {
+      if (e.pointerType === "touch") {
+        if (cancelled) touch.cancel(e.pointerId);
+        else touch.up(e.pointerId, toScreen(e), e.timeStamp);
+        return;
+      }
       try {
         if (canvas.hasPointerCapture(e.pointerId))
           canvas.releasePointerCapture(e.pointerId);
@@ -982,22 +1117,7 @@ export default function GraphView(props: GraphViewProps) {
       if (drag) {
         scene.drag = null;
         if (drag.moved) {
-          const draw = scene.draw;
-          const h = scene.held;
-          if (draw && h >= 0) {
-            scene.engine.send({
-              type: "drag",
-              index: h,
-              x: draw.pos[h * 2],
-              y: draw.pos[h * 2 + 1],
-            });
-            // Until the layout's next frame, its target is where it was dropped.
-            scene.target[h * 2] = draw.pos[h * 2];
-            scene.target[h * 2 + 1] = draw.pos[h * 2 + 1];
-          }
-          scene.engine.send({ type: "drop" });
-          scene.held = -1;
-          scene.dragDirty = false;
+          dropHeld();
         } else if (!cancelled) {
           const id = scene.graph?.nodes[drag.index]?.id;
           if (id && selectedIdRef.current === id) select(-1, null);
@@ -1014,24 +1134,27 @@ export default function GraphView(props: GraphViewProps) {
     };
     const onPointerUp = (e: PointerEvent) => endPointer(e, false);
     const onPointerCancel = (e: PointerEvent) => endPointer(e, true);
-    const onPointerLeave = () => {
-      if (!scene.drag) {
+    const onPointerLeave = (e: PointerEvent) => {
+      if (e.pointerType !== "touch" && !scene.drag) {
         scene.pointer = null;
         scene.pendingHover = null;
         setHover(-1, { x: 0, y: 0 });
       }
     };
 
-    const zoomAround = (factor: number, cx: number, cy: number) => {
-      userInteractedRef.current = true;
+    const minZoom = () => {
       const g = scene.graph;
       const fit =
         g && scene.draw
           ? fitFor(g, scene.draw.pos, scene.width, scene.height)
           : null;
-      const min = Math.min(MIN_ZOOM, fit ? fit.scale / 2 : MIN_ZOOM);
+      return Math.min(MIN_ZOOM, fit ? fit.scale / 2 : MIN_ZOOM);
+    };
+    const zoomAround = (factor: number, cx: number, cy: number) => {
+      userInteractedRef.current = true;
+      touch.halt();
       const { scale, x, y } = scene.view;
-      const next = Math.max(min, Math.min(MAX_ZOOM, scale * factor));
+      const next = Math.max(minZoom(), Math.min(MAX_ZOOM, scale * factor));
       const wx = (cx - x) / scale;
       const wy = (cy - y) / scale;
       scene.view = { scale: next, x: cx - wx * next, y: cy - wy * next };
@@ -1041,6 +1164,9 @@ export default function GraphView(props: GraphViewProps) {
       ev.preventDefault();
       const at = toScreen(ev);
       zoomAround(ev.deltaY < 0 ? 1.1 : 0.9, at.x, at.y);
+    };
+    const onContextMenu = (e: Event) => {
+      if (touch.isDown()) e.preventDefault();
     };
     zoomByRef.current = (factor: number) =>
       zoomAround(factor, scene.width / 2, scene.height / 2);
@@ -1057,6 +1183,7 @@ export default function GraphView(props: GraphViewProps) {
     canvas.addEventListener("pointerup", onPointerUp);
     canvas.addEventListener("pointercancel", onPointerCancel);
     canvas.addEventListener("pointerleave", onPointerLeave);
+    canvas.addEventListener("contextmenu", onContextMenu);
     host.addEventListener("wheel", onWheel, { passive: false });
 
     setReady(++sceneCount.current);
@@ -1072,6 +1199,7 @@ export default function GraphView(props: GraphViewProps) {
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointercancel", onPointerCancel);
       canvas.removeEventListener("pointerleave", onPointerLeave);
+      canvas.removeEventListener("contextmenu", onContextMenu);
       host.removeEventListener("wheel", onWheel);
       recenterRef.current = null;
       zoomByRef.current = null;
@@ -1310,6 +1438,20 @@ export default function GraphView(props: GraphViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, layoutToken, props.notes, props.mocs]);
 
+  // On a phone the card comes from below. The node it is about stays in sight above it.
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const selectedId = selectedDetail?.id ?? null;
+  useLayoutEffect(() => {
+    const scene = sceneRef.current;
+    const card = cardRef.current;
+    if (!phone || !selectedId || !card || !scene?.draw) return;
+    const i = scene.graph?.index.get(selectedId);
+    if (i === undefined) return;
+    const y = scene.draw.pos[i * 2 + 1] * scene.view.scale + scene.view.y;
+    const lowest = card.offsetTop - CARD_ROOM;
+    if (y > lowest) scene.touch?.shift(0, lowest - y);
+  }, [phone, selectedId]);
+
   return (
     <div
       ref={containerRef}
@@ -1411,7 +1553,9 @@ export default function GraphView(props: GraphViewProps) {
 
       {/* Over time's dock takes the bottom edge; the legend sits above it. */}
       <div style={overTimeOn ? { position: "absolute", left: 0, right: 0, bottom: dockSpace, height: 0 } : undefined}>
-        <GraphLegend filter={props.filter} onChange={props.onFilterChange} />
+        {!(phone && selectedDetail) && (
+          <GraphLegend filter={props.filter} onChange={props.onFilterChange} />
+        )}
       </div>
 
       {overTimeOn &&
@@ -1471,33 +1615,55 @@ export default function GraphView(props: GraphViewProps) {
           drag-then-release doesn't open the doc by accident. */}
       {selectedDetail && (
         <div
-          className="absolute z-30 w-72 rounded-lg border p-3 shadow-xl"
+          ref={cardRef}
+          role="group"
+          aria-label={selectedDetail.label}
+          className={
+            phone
+              ? "absolute bottom-3 left-3 right-3 z-30 rounded-xl border p-4 shadow-xl"
+              : "absolute z-30 w-72 rounded-lg border p-3 shadow-xl"
+          }
           style={{
-            left: Math.min(
-              selectedDetail.x + 14,
-              (containerRef.current?.offsetWidth ?? 800) - 300,
-            ),
-            top: Math.max(8, selectedDetail.y - 20),
+            ...(phone
+              ? null
+              : {
+                  left: Math.min(
+                    selectedDetail.x + 14,
+                    (containerRef.current?.offsetWidth ?? 800) - 300,
+                  ),
+                  top: Math.max(8, selectedDetail.y - 20),
+                }),
             backgroundColor: "var(--bai-surface, #181825)",
             color: "var(--bai-text, #e4e4e7)",
             borderColor: "var(--bai-border, rgba(255,255,255,0.1))",
           }}
         >
           <div className="mb-1 flex items-start justify-between gap-2">
-            <div className="text-sm font-medium leading-tight">
+            <div
+              className={
+                phone
+                  ? "line-clamp-3 text-base font-medium leading-snug"
+                  : "text-sm font-medium leading-tight"
+              }
+            >
               {selectedDetail.label}
             </div>
             <button
               type="button"
               onClick={clearGraphSelection}
-              className="shrink-0 text-xs opacity-60 hover:opacity-100"
+              className={
+                phone
+                  ? "-mr-3 -mt-3 flex h-11 w-11 shrink-0 items-center justify-center text-base opacity-70"
+                  : "shrink-0 text-xs opacity-60 hover:opacity-100"
+              }
               title="Close"
+              aria-label="Close"
             >
               ✕
             </button>
           </div>
           <div
-            className="mb-3 text-[11px]"
+            className={phone ? "mb-3 text-[13px]" : "mb-3 text-[11px]"}
             style={{ color: "var(--bai-text-muted, #9ca3af)" }}
           >
             {selectedDetail.type}
@@ -1509,7 +1675,11 @@ export default function GraphView(props: GraphViewProps) {
             onClick={() => {
               setSelectedNode(selectedDetail.id);
             }}
-            className="w-full rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+            className={
+              phone
+                ? "h-11 w-full rounded-lg px-3 text-sm font-medium"
+                : "w-full rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+            }
             style={{
               backgroundColor: "var(--bai-accent, #cba6f7)",
               color: "var(--bai-accent-text, #1e1e2e)",
