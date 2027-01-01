@@ -209,7 +209,7 @@ it("asks a visitor who is not signed in to sign in", async () => {
   expect((await openVault()).page()).toContain("Sign in to open this vault");
 });
 
-it("asks for a new sign-in when it has run out, and believes only the second refusal", async () => {
+it("asks for a new sign-in when it has run out, believes only the second refusal, and opens once it counts", async () => {
   const { fetch } = globalThis;
   let refusals = 1;
   const ended = () =>
@@ -217,7 +217,18 @@ it("asks for a new sign-in when it has run out, and believes only the second ref
   vi.stubGlobal("fetch", (...call: Parameters<typeof fetch>) =>
     refusals-- > 0 ? Promise.resolve(ended()) : fetch(...call),
   );
-  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const reload = vi.fn();
+  const kept = new Map<string, string>();
+  vi.stubGlobal(
+    "document",
+    Object.assign(new EventTarget(), { hidden: false }),
+  );
+  vi.stubGlobal("location", { reload });
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => kept.set(key, value),
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
   const open = async () => {
     const opened = openVault();
     await vi.advanceTimersByTimeAsync(5_000);
@@ -226,9 +237,14 @@ it("asks for a new sign-in when it has run out, and believes only the second ref
   expect(await open()).toBe("THE VAULT");
   refusals = Infinity;
   const page = await open();
-  vi.useRealTimers();
   expect(page).toContain("Your sign-in has run out");
   expect(page).not.toContain("administrator");
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(reload).not.toHaveBeenCalled();
+  refusals = 0;
+  await vi.advanceTimersByTimeAsync(5_000);
+  vi.useRealTimers();
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
 });
 
 it("asks the server again on Check again, both when access was given and when it was taken", async () => {
