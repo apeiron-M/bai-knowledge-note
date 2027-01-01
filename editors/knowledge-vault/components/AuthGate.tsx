@@ -2,11 +2,14 @@
  * Says why the vault is not readable, instead of leaving a console full of
  * FORBIDDEN to speak for it.
  *
- * There are three distinct failures behind one server message, and conflating
+ * There are four distinct failures behind one server message, and conflating
  * them is what makes an authorization error feel like a broken app:
  *
  *   - **Anonymous.** No Renown session at all. The fix is to sign in, so the
  *     gate offers that and nothing else.
+ *   - **Signed in, but not any more for the server.** A sign-in lasts a week.
+ *     Connect goes on showing the person, and the server answers 401. Only
+ *     signing in again helps, so the gate offers that.
  *   - **Authenticated but unauthorized.** A real identity holding no grant.
  *     Signing in again cannot help; the fix is for an administrator to grant
  *     the address, so the gate shows the address, ready to copy, and says who
@@ -35,6 +38,11 @@ import {
   useSelectedDriveSafe,
 } from "@powerhousedao/reactor-browser";
 import { VaultLoader } from "../../shared/vault-loader.js";
+import {
+  askTwice,
+  useOpenWhenAccepted,
+  useSignInAgain,
+} from "../../shared/sign-in-again.js";
 import { authHeaders } from "../../shared/authed-fetch.js";
 import { useVaultIdentity } from "../../shared/use-vault-identity.js";
 import { notifyUnauthorized } from "../../shared/notify.js";
@@ -46,6 +54,7 @@ type Verdict =
   | { kind: "checking" }
   | { kind: "allowed" }
   | { kind: "anonymous" }
+  | { kind: "ended" }
   | { kind: "unauthorized"; address: string }
   | { kind: "unreachable"; detail: string };
 
@@ -54,7 +63,10 @@ const CHECKING: Verdict = { kind: "checking" };
 /** What the card says under its heading, which is the first sentence already. */
 const unreachable = (error: unknown): Verdict => ({
   kind: "unreachable",
-  detail: vaultError(error, "open this vault").replace(/^We couldn't open this vault\. /, ""),
+  detail: vaultError(error, "open this vault").replace(
+    /^We couldn't open this vault\. /,
+    "",
+  ),
 });
 
 const DRIVE_PROBE = `query Probe($id: String!) {
@@ -109,7 +121,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const driveId = useSelectedDriveId();
   const [drive] = useSelectedDriveSafe();
   // The vault's own name, as the desktop app's loader said it a moment ago.
-  const driveName = (drive?.state as { global?: { name?: string } } | undefined)?.global?.name || drive?.header.name;
+  const driveName =
+    (drive?.state as { global?: { name?: string } } | undefined)?.global
+      ?.name || drive?.header.name;
   // The identity exposes the address directly; there is no `isAuthenticated`,
   // and the presence of an address is the same question. Under a desktop host
   // the address is the host's (signed in from the app's Settings).
@@ -120,29 +134,43 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const isAuthenticated = renownAddress !== undefined;
   const address = renownAddress ?? "";
 
-  const request = useMemo(() => ({ driveId, address, isAuthenticated, attempt }), [driveId, address, isAuthenticated, attempt]);
-  const [answer, setAnswer] = useState<{ request: typeof request; verdict: Verdict }>();
-  const verdict: Verdict = answer?.request === request ? answer.verdict : CHECKING;
+  const request = useMemo(
+    () => ({ driveId, address, isAuthenticated, attempt }),
+    [driveId, address, isAuthenticated, attempt],
+  );
+  const [answer, setAnswer] = useState<{
+    request: typeof request;
+    verdict: Verdict;
+  }>();
+  const verdict: Verdict =
+    answer?.request === request ? answer.verdict : CHECKING;
   const check = () => setAttempt((n) => n + 1);
 
   useEffect(() => {
     if (!driveId) return;
     let live = true;
-    void probeDrive(driveId).then((result) => {
+    void askTwice(() => probeDrive(driveId), isAuthenticated).then((result) => {
       if (!live) return;
-      // A signed-in caller can get a 401 or a 403. Both need the
+      // A signed-in caller can get a 401 or a 403. Only the second needs the
       // administrator card with the address that earned the refusal.
       let next: Verdict = result;
-      if (!isAuthenticated && result.kind === "unauthorized") next = { kind: "anonymous" };
-      if (isAuthenticated && (result.kind === "anonymous" || result.kind === "unauthorized")) {
+      if (!isAuthenticated && result.kind === "unauthorized")
+        next = { kind: "anonymous" };
+      if (isAuthenticated && result.kind === "anonymous")
+        next = { kind: "ended" };
+      if (isAuthenticated && result.kind === "unauthorized")
         next = { kind: "unauthorized", address };
-      }
       setAnswer({ request, verdict: next });
     });
     return () => {
       live = false;
     };
   }, [request, driveId, address, isAuthenticated]);
+
+  const signInAgain = useSignInAgain();
+  useOpenWhenAccepted(verdict.kind === "ended", () =>
+    driveId ? probeDrive(driveId) : Promise.resolve(CHECKING),
+  );
 
   // Keep any `#...` fragment across the Renown sign-in redirect and its
   // post-return `?user=` cleanup, both of which drop the hash.
@@ -161,7 +189,10 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (verdict.kind === "checking") {
     return (
       <div className="flex h-full">
-        <VaultLoader label={driveName ? `Opening ${driveName}…` : "Opening the vault…"} slow="Still checking that you can open this vault." />
+        <VaultLoader
+          label={driveName ? `Opening ${driveName}…` : "Opening the vault…"}
+          slow="Still checking that you can open this vault."
+        />
       </div>
     );
   }
@@ -177,7 +208,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       >
         {verdict.kind === "anonymous" ? (
           <>
-            <h1 className="text-base font-semibold">Sign in to open this vault</h1>
+            <h1 className="text-base font-semibold">
+              Sign in to open this vault
+            </h1>
             <p className="mt-2 text-sm opacity-80">
               This vault is protected, so it needs to know who you are before it
               will serve any note. Signing in uses your Renown identity — no
@@ -187,12 +220,41 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
             <div className="mt-4">
               {hosted ? (
                 <p className="text-sm opacity-80">
-                  Sign in from the app's Settings › Identity, then come back to this vault.
+                  Sign in from the app's Settings › Identity, then come back to
+                  this vault.
                 </p>
               ) : (
                 <RenownAuthButton />
               )}
             </div>
+          </>
+        ) : verdict.kind === "ended" ? (
+          <>
+            <h1 className="text-base font-semibold">
+              Your sign-in has run out
+            </h1>
+            <p className="mt-2 text-sm opacity-80">
+              Sign in again to go on. Nothing is lost: the vault is as you left
+              it.
+            </p>
+            {hosted ? (
+              <p className="mt-2 text-sm opacity-80">
+                Sign in from the app's Settings › Identity, then come back to
+                this vault.
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={signInAgain}
+                className="mt-4 rounded-md px-3 py-1.5 text-sm font-medium"
+                style={{
+                  backgroundColor: "var(--bai-accent)",
+                  color: "var(--bai-accent-text)",
+                }}
+              >
+                Sign in again
+              </button>
+            )}
           </>
         ) : verdict.kind === "unauthorized" ? (
           <>
@@ -200,8 +262,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
               You don't have access to this vault
             </h1>
             <p className="mt-2 text-sm opacity-80">
-              You are signed in, but your address has no access here. Signing
-              in again will not change that: please ask an administrator for
+              You are signed in, but your address has no access here. Signing in
+              again will not change that: please ask an administrator for
               access.
             </p>
             {verdict.address ? (

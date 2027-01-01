@@ -209,6 +209,28 @@ it("asks a visitor who is not signed in to sign in", async () => {
   expect((await openVault()).page()).toContain("Sign in to open this vault");
 });
 
+it("asks for a new sign-in when it has run out, and believes only the second refusal", async () => {
+  const { fetch } = globalThis;
+  let refusals = 1;
+  const ended = () =>
+    new Response('{"error":"Credentials no longer valid"}', { status: 401 });
+  vi.stubGlobal("fetch", (...call: Parameters<typeof fetch>) =>
+    refusals-- > 0 ? Promise.resolve(ended()) : fetch(...call),
+  );
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const open = async () => {
+    const opened = openVault();
+    await vi.advanceTimersByTimeAsync(5_000);
+    return (await opened).page();
+  };
+  expect(await open()).toBe("THE VAULT");
+  refusals = Infinity;
+  const page = await open();
+  vi.useRealTimers();
+  expect(page).toContain("Your sign-in has run out");
+  expect(page).not.toContain("administrator");
+});
+
 it("asks the server again on Check again, both when access was given and when it was taken", async () => {
   readers.clear();
   const { page, current } = await openVault();
@@ -217,9 +239,7 @@ it("asks the server again on Check again, both when access was given and when it
   await update(() => press(current(), "Check again"));
   await vi.waitFor(() => expect(page()).toBe("THE VAULT"));
   readers.clear();
-  expect((await openVault()).page()).toContain(
-    "have access to this vault",
-  );
+  expect((await openVault()).page()).toContain("have access to this vault");
 });
 
 it("does not open a drive that is not on the server", async () => {
