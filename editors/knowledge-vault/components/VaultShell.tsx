@@ -89,6 +89,13 @@ export const VAULT_SHELL_CSS = `
 @media (width < 40rem) {
   .vault-frame[data-drawer] { box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom); }
 }
+/* iOS blurs what lies at the upper edge of a page, unless something fixed or
+   sticky with a colour is there. The vault has no heading, so this strip is it.
+   Only iPhones and iPads know -webkit-touch-callout. */
+.vault-edge { display: none; }
+@supports (-webkit-touch-callout: none) {
+  .vault-frame[data-drawer] > .vault-edge { display: block; position: fixed; top: 0; left: 0; right: 0; height: 12px; background: var(--bai-bg); pointer-events: none; }
+}
 .vault-menu-fab {
   position: absolute; z-index: 40; top: max(6px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
   display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px;
@@ -207,6 +214,7 @@ export function VaultShell({
       >
         <style aria-hidden="true">{VAULT_CONTROLS_CSS}</style>
         <style aria-hidden="true">{VAULT_SHELL_CSS}</style>
+        <div aria-hidden="true" className="vault-edge" />
         {fileDrop?.overlay}
         {column && (
           <div className="vault-sidebar-col" style={columnStyle}>
