@@ -66,7 +66,7 @@ export function TypeToConfirmPanel({ title, children, name, nameLabel, confirmLa
   const ready = namesIt(typed, name) && !busy;
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: 100 }} role="dialog" aria-modal="true" aria-labelledby={headingId} aria-describedby={bodyId}>
+    <div className="vault-confirm fixed inset-0 flex items-center justify-center p-4" style={{ zIndex: 100 }} role="dialog" aria-modal="true" aria-labelledby={headingId} aria-describedby={bodyId}>
       <div className="absolute inset-0 bg-black/60" onClick={busy ? undefined : onCancel} />
       <form
         onSubmit={(e) => {

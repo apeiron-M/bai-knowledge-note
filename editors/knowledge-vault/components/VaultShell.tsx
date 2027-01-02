@@ -89,6 +89,14 @@ export const VAULT_SHELL_CSS = `
 @media (width < 40rem) {
   .vault-frame[data-drawer] { box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom); }
 }
+/* iOS enlarges the page for a field whose letters are smaller than 16px, and
+   doesn't go back by itself. Only iPhones and iPads know
+   -webkit-touch-callout. */
+@supports (-webkit-touch-callout: none) {
+  :is(.vault-frame, .vault-confirm, .bai-intake) :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, select):not(.text-xl) {
+    font-size: 16px !important;
+  }
+}
 /* iOS blurs what lies at the upper edge of a page, unless something fixed or
    sticky with a colour is there. The vault has no heading, so this strip is it.
    Only iPhones and iPads know -webkit-touch-callout. */
