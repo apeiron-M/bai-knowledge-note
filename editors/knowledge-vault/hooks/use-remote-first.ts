@@ -85,6 +85,7 @@ import {
   type VaultRemoteChangeType,
 } from "../../shared/vault-live.js";
 import { channelIds, signedInAddress } from "../lib/channel-ids.js";
+import { quietDrive } from "../lib/boot.js";
 
 /**
  * Re-exported from `shared/vault-pull.ts`, where the registration slot
@@ -310,6 +311,9 @@ export function useRemoteFirst(): boolean {
 
     void (async () => {
       try {
+        // Plain channels first, all of them (lib/boot.ts). What is left here
+        // is a quiet channel that came back from the browser's storage.
+        await quietDrive(driveId);
         for (const remote of sync.list()) {
           const meta = remote.meta;
           // Over the worker RPC boundary `collectionId` arrives as a
