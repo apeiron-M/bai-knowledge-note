@@ -180,6 +180,24 @@ function useStyles(): void {
   }, []);
 }
 
+/**
+ * iOS takes the colour behind the clock from what is fixed or sticky at the
+ * upper edge, as the app's heading is, and keeps it on a page that has nothing
+ * there, as Connect's first page. So that page's own colour lies there for a
+ * moment as the app goes. Only iPhones and iPads know -webkit-touch-callout.
+ */
+function clearEdge(): void {
+  if (!globalThis.CSS?.supports?.("-webkit-touch-callout", "none")) return;
+  const strip = document.createElement("div");
+  strip.style.cssText =
+    "position:fixed;top:0;left:0;right:0;height:12px;pointer-events:none";
+  strip.style.backgroundColor = getComputedStyle(
+    document.documentElement,
+  ).backgroundColor;
+  document.body.append(strip);
+  requestAnimationFrame(() => setTimeout(() => strip.remove(), 100));
+}
+
 /** Tells Connect's page around the app how it is shown, for the styles above. */
 function useMark(name: string, value: string | null): void {
   useLayoutEffect(() => {
@@ -299,6 +317,7 @@ export function usePhoneSidebar({
   const stage = useStage(on && open);
   useStyles();
   useMark("data-app-full", on ? "" : null);
+  useEffect(() => clearEdge, []);
   useMark("data-app-nav", on ? stage : null);
   useBarRoom(on && stage !== null);
   const page = useSwipe(on && !open, "right", onOpen);
