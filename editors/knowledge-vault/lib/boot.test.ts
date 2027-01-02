@@ -93,11 +93,36 @@ function makeRemote(documentId: string[]): FakeRemote {
   };
 }
 
-function makeSync(remote: FakeRemote) {
+/** Connect's sync manager: one channel per name, kept until it is removed. */
+function makeSync(...remotes: FakeRemote[]) {
+  const held = new Map(remotes.map((r) => [r.meta.name, r]));
+  const put = (remote: FakeRemote) => void held.set(remote.meta.name, remote);
   return {
-    list: vi.fn(() => [remote]),
-    remove: vi.fn((..._args: unknown[]) => Promise.resolve()),
-    add: vi.fn((..._args: unknown[]) => Promise.resolve()),
+    /** What Connect itself does, unseen by the counts below. */
+    put,
+    drop: (name: string) => held.delete(name),
+    list: vi.fn(() => [...held.values()]),
+    remove: vi.fn((...args: unknown[]) => {
+      if (!held.delete(args[0] as string)) {
+        return Promise.reject(new Error(`no remote ${String(args[0])}`));
+      }
+      return Promise.resolve();
+    }),
+    add: vi.fn((...args: unknown[]) => {
+      const [name, collectionId, channelConfig, filter, options, id] = args as [
+        string,
+        { driveId: string },
+        unknown,
+        never,
+        unknown,
+        string,
+      ];
+      if (held.has(name)) return Promise.reject(new Error(`has ${name}`));
+      put({
+        meta: { id, name, collectionId, channelConfig, filter, options },
+      });
+      return Promise.resolve();
+    }),
   };
 }
 
@@ -117,6 +142,10 @@ function stubServer(answer: () => Response) {
 function stubVaultLookup(preferredEditor?: string) {
   return stubServer(() => driveInfo(preferredEditor));
 }
+
+/** How often a drive's own address was asked for what it is. */
+const driveQuestions = (server: ReturnType<typeof stubServer>) =>
+  server.mock.calls.filter(([url]) => url.includes("/d/")).length;
 
 /**
  * The real setTimeout, captured before any test installs fake timers. The
@@ -851,6 +880,304 @@ describe("startRemoteFirstBoot / adopt", () => {
       renownUpdated();
       await vi.advanceTimersByTimeAsync(1_000);
       expect(refreshDriveMembershipMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("a plain channel, which copies the whole drive", () => {
+    /** How often a seen page looks again once its start is over. */
+    const LOOK = 30_000;
+    const MINUTE = 60_000;
+
+    let listeners: Map<string, () => void>;
+    let page: { visibilityState: string };
+
+    beforeEach(() => {
+      listeners = new Map();
+      page = { visibilityState: "visible" };
+      vi.stubGlobal("document", page);
+      vi.stubGlobal(
+        "addEventListener",
+        (type: string, listener: () => void) => {
+          const earlier = listeners.get(type);
+          listeners.set(type, () => {
+            earlier?.();
+            listener();
+          });
+        },
+      );
+      setDrivesMock.mockImplementation((drives: unknown) => {
+        phSlot().drives = drives;
+      });
+    });
+
+    afterEach(() => {
+      setDrivesMock.mockReset();
+    });
+
+    const phSlot = () =>
+      (globalThis as unknown as { ph: Record<string, unknown> }).ph;
+
+    const named = (name: string, documentId: string[] = []) => {
+      const remote = makeRemote(documentId);
+      remote.meta.name = name;
+      return remote;
+    };
+
+    /** Time passes; the channel id is hashed in real time. */
+    async function pass(ms: number) {
+      for (const part of [ms, 5, 5, 5]) {
+        await vi.advanceTimersByTimeAsync(part);
+        await realTick(5);
+      }
+    }
+
+    /** Whether each channel of the vault delivers nothing. */
+    const quiet = (sync: ReturnType<typeof makeSync>) =>
+      sync.list().map((r) => r.meta.filter.documentId[0] === SENTINEL);
+
+    it("LISTED LATE: is replaced when the drive comes after the first two minutes", async () => {
+      stubVaultLookup(VAULT_APP);
+      const sync = makeSync();
+      await bootWith(sync);
+      await pass(5 * MINUTE);
+      sync.put(named("late"));
+      await pass(LOOK);
+      expect(quiet(sync)).toEqual([true]);
+    });
+
+    it("ASLEEP: is replaced when the page slept through the first two minutes", async () => {
+      stubVaultLookup(VAULT_APP);
+      const sync = makeSync();
+      await bootWith(sync);
+      sync.put(named("remote-1"));
+      vi.setSystemTime(Date.now() + 10 * MINUTE);
+      await pass(1_000);
+      expect(quiet(sync)).toEqual([true]);
+    });
+
+    it("SERVER AWAY: is replaced when the server comes back after minutes", async () => {
+      let up = false;
+      stubServer(() =>
+        up ? driveInfo(VAULT_APP) : new Response("", { status: 503 }),
+      );
+      const sync = makeSync(named("remote-1"));
+      await bootWith(sync);
+      await pass(5 * MINUTE);
+      expect(quiet(sync)).toEqual([false]);
+      up = true;
+      await pass(2 * LOOK);
+      expect(quiet(sync)).toEqual([true]);
+    });
+
+    it.each([
+      ["at once", 1_000],
+      ["minutes later", 5 * MINUTE],
+    ])(
+      "SIGNED OUT: a drive that was refused is asked for again after a sign-in %s",
+      async (_, wait) => {
+        let signedIn = false;
+        const server = stubServer(() =>
+          signedIn
+            ? driveInfo(VAULT_APP)
+            : Response.json({ error: "Drive not found" }, { status: 404 }),
+        );
+        const sync = makeSync(named("remote-1"));
+        await bootWith(sync, null);
+        await pass(wait);
+        expect(server).toHaveBeenCalledTimes(1);
+        expect(quiet(sync)).toEqual([false]);
+
+        signedIn = true;
+        phSlot().renown = {
+          user: { address: "0xabc" },
+          getBearerToken: () => Promise.resolve("token"),
+        };
+        listeners.get("ph:renownUpdated")?.();
+        await pass(1_000);
+        expect(quiet(sync)).toEqual([true]);
+      },
+    );
+
+    it("SECOND ONE, AT THE START: only the quiet channel stays, whichever is listed first", async () => {
+      for (const [first, second] of [
+        [named("a", [SENTINEL]), named("b")],
+        [named("b"), named("a", [SENTINEL])],
+      ]) {
+        vi.resetModules();
+        stubVaultLookup(VAULT_APP);
+        const sync = makeSync(first, second);
+        await bootWith(sync);
+        expect(sync.list().map((r) => r.meta.name)).toEqual(["a"]);
+        expect(sync.add).not.toHaveBeenCalled();
+      }
+    });
+
+    it("SECOND ONE, LATER: goes without a question about a vault that is known", async () => {
+      const server = stubVaultLookup(VAULT_APP);
+      const sync = makeSync(named("a", [SENTINEL]));
+      await bootWith(sync);
+      await pass(5 * MINUTE);
+      const asked = driveQuestions(server);
+      sync.put(named("b"));
+      await pass(LOOK);
+      expect(sync.list().map((r) => r.meta.name)).toEqual(["a"]);
+      expect(driveQuestions(server)).toBe(asked);
+    });
+
+    it("REMOVED AND ADDED AGAIN: is replaced, and the drive is shown", async () => {
+      stubVaultLookup(VAULT_APP);
+      const sync = makeSync(named("remote-1"));
+      await bootWith(sync);
+      for (const r of sync.list()) sync.drop(r.meta.name);
+      phSlot().drives = [];
+      await pass(5 * MINUTE);
+      sync.put(named("again"));
+      await pass(LOOK);
+      expect(quiet(sync)).toEqual([true]);
+      expect(phSlot().drives).toHaveLength(1);
+    });
+
+    it("LISTED WRONGLY: is replaced when Connect learns minutes later that it is a vault", async () => {
+      stubVaultLookup(VAULT_APP);
+      const listedAs = (preferredEditor: string) => [
+        { header: { id: DRIVE_ID, meta: { preferredEditor } } },
+      ];
+      const sync = makeSync(named("remote-1"));
+      await bootWith(sync, "0xabc", { drives: listedAs("power-bd") });
+      await pass(5 * MINUTE);
+      expect(quiet(sync)).toEqual([false]);
+      phSlot().drives = listedAs(VAULT_APP);
+      await pass(LOOK);
+      expect(quiet(sync)).toEqual([true]);
+    });
+
+    it("FAILING: the drive keeps its channel, is tried again, and is named once in a warning", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      stubVaultLookup(VAULT_APP);
+      const sync = makeSync(named("remote-1"));
+      const works = sync.add.getMockImplementation();
+      sync.add.mockImplementation(() => Promise.reject(new Error("offline")));
+      await bootWith(sync);
+      await pass(5 * MINUTE);
+      expect(sync.list().map((r) => r.meta.name)).toEqual(["remote-1"]);
+      const aboutTheDrive = warn.mock.calls.filter((call) =>
+        String(call[0]).includes(DRIVE_ID.slice(0, 8)),
+      );
+      expect(aboutTheDrive).toHaveLength(1);
+
+      sync.add.mockImplementation(works!);
+      await pass(2 * LOOK);
+      expect(quiet(sync)).toEqual([true]);
+      warn.mockRestore();
+    });
+
+    it("FAILING: a vault's plain channel stops asking even so", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      stubVaultLookup(VAULT_APP);
+      const plain = named("remote-1");
+      const pause = vi.fn();
+      plain.channel = { poller: { pause } };
+      const sync = makeSync(plain);
+      sync.add.mockImplementation(() => Promise.reject(new Error("offline")));
+      await bootWith(sync);
+      expect(quiet(sync)).toEqual([false]);
+      expect(pause).toHaveBeenCalled();
+    });
+
+    it("HALF DONE: a late vault whose content didn't come at first is shown once it does", async () => {
+      stubVaultLookup(VAULT_APP);
+      const get = vi.fn(() => Promise.reject(new Error("offline")));
+      enableRemoteFirstMock.mockReturnValue({ remoteClient: { get } });
+      const sync = makeSync();
+      await bootWith(sync);
+      await pass(3 * MINUTE);
+      sync.put(named("late"));
+      await pass(LOOK);
+      expect(quiet(sync)).toEqual([true]);
+      expect(phSlot().drives ?? []).toHaveLength(0);
+      get.mockImplementation((() =>
+        Promise.resolve({ header: { id: DRIVE_ID } })) as never);
+      await pass(2 * LOOK);
+      expect(phSlot().drives).toHaveLength(1);
+      await pass(5 * LOOK);
+      expect(get).toHaveBeenCalledTimes(2);
+    });
+
+    it("STILL STARTING: a plain channel whose own start fails afterwards takes nothing with it", async () => {
+      stubVaultLookup(VAULT_APP);
+      const sync = makeSync(named("remote-1"));
+      await bootWith(sync);
+      // The manager then drops the channel by its name (dropRemoteAfterFailedInit).
+      sync.drop("remote-1");
+      expect(quiet(sync)).toEqual([true]);
+    });
+
+    it("AT REST: asks the server nothing more, and never touches another app's drive", async () => {
+      const OTHER = "11111111-0000-4000-8000-000000000000";
+      const NO_APP = "22222222-0000-4000-8000-000000000000";
+      const server = vi.fn((url: string, _init?: RequestInit) =>
+        Promise.resolve(
+          url.endsWith(DRIVE_ID)
+            ? driveInfo(VAULT_APP)
+            : Response.json({ id: NO_APP, slug: "x", meta: {} }),
+        ),
+      );
+      vi.stubGlobal("fetch", server);
+      const of = (driveId: string, name: string) => {
+        const remote = named(name);
+        remote.meta.collectionId = { driveId };
+        return remote;
+      };
+      const sync = makeSync(
+        named("a", [SENTINEL]),
+        of(OTHER, "b"),
+        of(NO_APP, "c"),
+      );
+      await bootWith(sync, "0xabc", {
+        drives: [
+          { header: { id: OTHER, meta: { preferredEditor: "power-bd" } } },
+        ],
+      });
+      await pass(3 * MINUTE);
+      const asked = driveQuestions(server);
+      const looks = sync.list.mock.calls.length;
+      await pass(10 * MINUTE);
+      expect(asked).toBe(2);
+      expect(driveQuestions(server)).toBe(2);
+      expect(sync.list.mock.calls.length - looks).toBeLessThanOrEqual(25);
+      expect(sync.list().map((r) => r.meta.name)).toEqual(["a", "b", "c"]);
+      expect(sync.add).not.toHaveBeenCalled();
+      expect(sync.remove).not.toHaveBeenCalled();
+    });
+
+    it("HIDDEN: an unseen page does not look, and looks at once when it is seen again", async () => {
+      stubVaultLookup(VAULT_APP);
+      const sync = makeSync();
+      await bootWith(sync);
+      await pass(3 * MINUTE);
+      page.visibilityState = "hidden";
+      sync.put(named("late"));
+      const looks = sync.list.mock.calls.length;
+      await pass(5 * MINUTE);
+      expect(sync.list.mock.calls.length).toBe(looks);
+      page.visibilityState = "visible";
+      listeners.get("visibilitychange")?.();
+      await pass(10);
+      expect(quiet(sync)).toEqual([true]);
+    });
+
+    it("DESKTOP HOST: a host declared later ends the looks too", async () => {
+      stubVaultLookup(VAULT_APP);
+      const sync = makeSync();
+      await bootWith(sync);
+      await pass(3 * MINUTE);
+      const looks = sync.list.mock.calls.length;
+      vi.stubGlobal("__knowledgeVaultHost", {
+        kind: "desktop",
+        switchboardOrigin: "http://127.0.0.1:4201",
+      });
+      await pass(5 * MINUTE);
+      expect(sync.list.mock.calls.length).toBe(looks);
     });
   });
 

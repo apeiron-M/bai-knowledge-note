@@ -35,6 +35,7 @@ const feed = vi.hoisted(() => ({
   next: undefined as ((result: unknown) => void) | undefined,
 }));
 const shownDrives = vi.hoisted(() => vi.fn());
+const connect = vi.hoisted(() => ({ sync: undefined as unknown }));
 const hookState = vi.hoisted(() => {
   const drive = {
     header: { id: "vault-drive", slug: "powerhouse-knowledge" },
@@ -141,7 +142,7 @@ vi.mock("@powerhousedao/reactor-browser", async (importOriginal) => {
     useSelectedDrive: () => hookState.selected,
     useSelectedNode: () => undefined,
     useDrives: () => hookState.drives,
-    useSync: () => undefined,
+    useSync: () => connect.sync,
     useRenownAuth: () => ({}),
     setDrives: shownDrives,
   };
@@ -347,5 +348,48 @@ describe("reads of the whole drive after a write", () => {
     });
     await pass(3_000);
     expect(driveReads()).toBe(1);
+  });
+});
+
+describe("the drive's sync channels when the vault is opened", () => {
+  afterEach(() => {
+    connect.sync = undefined;
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("only the quiet one stays, also when it is listed first", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval"] });
+    const channel = (name: string, documentId: string[]) => ({
+      meta: {
+        name,
+        collectionId: { driveId: VAULT },
+        filter: { documentId, scope: [], branch: "main" },
+        channelConfig: {},
+        options: { pollBehavior: browser.PollBehavior.Manual },
+      },
+    });
+    let channels = [
+      channel("quiet", ["remote-first-sync-nothing"]),
+      channel("plain", []),
+    ];
+    const add = vi.fn();
+    connect.sync = {
+      list: () => channels,
+      add,
+      remove: (name: string) => {
+        channels = channels.filter((c) => c.meta.name !== name);
+        return Promise.resolve();
+      },
+    };
+    // In a page `window` is the global object; here it isn't.
+    vi.stubGlobal("ph", {
+      reactorClientModule: {
+        reactorModule: { syncModule: { syncManager: connect.sync } },
+      },
+    });
+    await openVault();
+    expect(channels.map((c) => c.meta.name)).toEqual(["quiet"]);
+    expect(add).not.toHaveBeenCalled();
   });
 });

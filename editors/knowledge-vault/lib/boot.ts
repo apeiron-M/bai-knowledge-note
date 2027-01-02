@@ -101,11 +101,17 @@ const failures = new Map<string, number>();
  * drive now costs a few hundred bytes instead of 300 kB.
  */
 const HYDRATE_MS = 180_000;
-/** Stop looking after this long; Connect either has a sync manager by now or never will. */
+/** The start is over after this long: from then on the page only looks now and then. */
 const MAX_WAIT_MS = 120_000;
+/** How often a seen page looks for plain channels after its start: in memory, no question. */
+const LATE_LOOK_MS = 30_000;
+/** A drive is named in the console after this many failures in a row, once. */
+const WARN_AFTER = 5;
 
 let started = false;
 const claimed = new Set<string>();
+/** Claimed drives the Switchboard did not show this session: asked for again after a sign-in. */
+const unseen = new Set<string>();
 /**
  * Remote clients for the drives adopted on this page, keyed by driveId. Kept so
  * a Renown session change can re-read each drive without building a fresh
@@ -232,12 +238,6 @@ async function readDriveInfo(ref: string): Promise<DriveInfo | null> {
   return info as DriveInfo;
 }
 
-/** Whether this drive wants the vault app. */
-async function isVaultDrive(driveId: string): Promise<boolean> {
-  const info = await readDriveInfo(driveId);
-  return info !== null && isVaultDriveInfo(info);
-}
-
 function deliversNothing(filter: { documentId: string[] }): boolean {
   return (
     filter.documentId.length === 1 && filter.documentId[0] === SYNC_NOTHING
@@ -255,10 +255,89 @@ function listedWithOtherApp(driveId: string, remote: Remote): boolean {
   return Boolean(app) && app !== VAULT_APP_ID;
 }
 
-async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
+/** Vaults whose snapshot is being refreshed by a timer: one is enough. */
+const refreshed = new Set<string>();
+const quieting = new Map<string, Promise<string | undefined>>();
+
+/**
+ * Leave a vault's drive with one channel, which delivers nothing. Resolves to
+ * that channel's name. Connect adds every drive with a plain channel, which
+ * copies all of it, and may add a second one later. The editor calls this too:
+ * both then wait for the same run.
+ */
+export function quietDrive(driveId: string): Promise<string | undefined> {
+  const running = quieting.get(driveId);
+  if (running) return running;
+  const run = replaceChannels(driveId).finally(() => quieting.delete(driveId));
+  quieting.set(driveId, run);
+  return run;
+}
+
+async function replaceChannels(driveId: string): Promise<string | undefined> {
+  const sync = syncManager();
+  const own = (sync?.list() ?? []).flatMap(({ meta, channel }) =>
+    meta?.collectionId?.driveId === driveId ? [{ meta, channel }] : [],
+  );
+  if (!sync || own.length === 0) return undefined;
+  // None of them may ask any more, also when what follows fails. The quiet one
+  // neither: Connect keeps its filter in the browser but not its cadence, so
+  // after each load of the page it asks every two seconds again, for nothing.
+  for (const { channel } of own) channel?.poller?.pause?.();
+  const kept = own.find(({ meta }) => deliversNothing(meta.filter));
+  let name = kept?.meta.name;
+  if (kept) {
+    // A working neutralised channel: remember its id, so a later re-add (a
+    // tokenless boot that drops it, see recover()) reuses this server remote
+    // rather than creating another. See channel-ids.ts.
+    channelIds().adopt(driveId, signedInAddress(), kept.meta.id);
+  } else {
+    // The quiet channel comes first, under a name of its own: a drive without
+    // any channel is a local one to Connect, which then may add a plain one
+    // again. And a plain channel that is still starting takes whatever has its
+    // name with it when that start fails.
+    const { meta } = own[0];
+    const branch = meta.filter.branch || "main";
+    const { DriveCollectionId } =
+      await import("@powerhousedao/reactor-browser");
+    name = `remote-first:${driveId}`;
+    await sync.add(
+      name,
+      DriveCollectionId.forDrive(driveId, branch),
+      meta.channelConfig,
+      { documentId: [SYNC_NOTHING], scope: meta.filter.scope, branch },
+      // A channel scoped to SYNC_NOTHING has nothing to fetch, so leaving the
+      // cadence at its default (PollBehavior.Auto) spends a request a second
+      // on an empty outbox — measured at 136 requests and 3.2 MB in one
+      // session, all of it `outboxAck: 0, outboxLatest: 0`. Manual stops the
+      // timer; `ISyncManager.triggerPull(name)` remains available.
+      {
+        ...((meta.options ?? {}) as Record<string, unknown>),
+        pollBehavior: PollBehavior.Manual,
+      },
+      // A stable id, so each re-add lands on the same server-side remote
+      // instead of leaking a new one per session (channel-ids.ts).
+      await channelIds().idFor(driveId, signedInAddress()),
+    );
+    console.info(
+      `[RemoteFirst] Sync neutralised for drive ${driveId.slice(0, 8)} — ` +
+        `replication skipped, reads and writes go to the Switchboard.`,
+    );
+  }
+  for (const { meta } of own) {
+    if (meta.name !== name) await sync.remove(meta.name);
+  }
+  return name;
+}
+
+async function adopt(driveId: string, remote: Remote) {
   const meta = remote.meta;
   if (!meta) return;
-  if (!(await isVaultDrive(driveId))) return;
+  // A vault this page has taken over already is not asked about again.
+  if (!adoptedClients.has(driveId)) {
+    const info = await readDriveInfo(driveId);
+    if (!info) unseen.add(driveId);
+    if (!info || !isVaultDriveInfo(info)) return;
+  }
 
   // Install the GraphQL-backed client and cache first, so anything that reads
   // a document from this point on is served from the Switchboard rather than
@@ -269,62 +348,16 @@ async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
   });
   adoptedClients.set(driveId, handle.remoteClient);
 
+  const name = await quietDrive(driveId);
+  if (!name) return; // removed meanwhile
   const filter = meta.filter;
-  const alreadyScoped = deliversNothing(filter);
-  if (alreadyScoped) {
-    // A working neutralised channel: remember its id, so a later re-add (a
-    // tokenless boot that drops it, see recover()) reuses this server remote
-    // rather than creating another. See channel-ids.ts.
-    channelIds().adopt(driveId, signedInAddress(), meta.id);
-    // Connect keeps the filter in the browser but not the cadence: after each
-    // load of the page the channel asks every two seconds again, for nothing.
-    remote.channel?.poller?.pause?.();
-  } else {
-    // Re-add under a sentinel filter rather than removing: a removed channel
-    // makes Connect present the drive as local. See use-remote-first.ts.
-    const { DriveCollectionId } =
-      await import("@powerhousedao/reactor-browser");
-    await sync.remove(meta.name);
-    await sync.add(
-      meta.name,
-      DriveCollectionId.forDrive(driveId, filter.branch || "main"),
-      meta.channelConfig,
-      {
-        documentId: [SYNC_NOTHING],
-        scope: filter.scope,
-        branch: filter.branch || "main",
-      },
-      // A channel scoped to SYNC_NOTHING has nothing to fetch, so leaving the
-      // cadence at its default (PollBehavior.Auto) spends a request a second
-      // on an empty outbox — measured at 136 requests and 3.2 MB in one
-      // session, all of it `outboxAck: 0, outboxLatest: 0`.
-      //
-      // Manual keeps the channel registered, which is the point of re-adding
-      // rather than removing (a removed channel makes Connect present the
-      // drive as local), while stopping the timer. Nothing is lost: the
-      // filter already guarantees there is nothing to replicate, and
-      // `ISyncManager.triggerPull(name)` remains available if a pull is ever
-      // wanted.
-      {
-        ...((meta.options ?? {}) as Record<string, unknown>),
-        pollBehavior: PollBehavior.Manual,
-      },
-      // A stable id, so each re-add lands on the same server-side remote
-      // instead of leaking a new one per session (channel-ids.ts).
-      await channelIds().idFor(driveId, signedInAddress()),
-    );
-    console.info(
-      `[RemoteFirst] Sync neutralised at package load for drive ${driveId.slice(0, 8)} — ` +
-        `replication skipped, reads and writes go to the Switchboard.`,
-    );
-  }
 
   // Remember the registration, so a boot that drops this remote — a tokenless
   // `channel.init()` at startup, see remote-memory.ts — can put it back once a
   // session exists, without a refresh and without the user re-adding it.
   remoteMemory().remember({
     driveId,
-    name: meta.name,
+    name,
     branch: filter.branch || "main",
     scope: filter.scope ?? [],
     channelConfig: meta.channelConfig,
@@ -338,17 +371,19 @@ async function adopt(driveId: string, remote: Remote, sync: SyncManager) {
   // neutralise above before the first envelope lands), and the snapshot
   // written by `hydrateDriveSnapshot` lives in in-memory `ph.drives` state
   // that dies with the tab. The sync manager persists remote registrations
-  // and recreates them at startup, so on a warm start `alreadyScoped` is
-  // true — and an early return from that branch, as this code originally
-  // did, skips the ONLY code path that can put the drive back on screen.
-  // Connect then boots to an empty sidebar until the user clears site data
-  // and re-adds the drive. `useRemoteFirst` takes over freshness once the
-  // editor mounts.
+  // and recreates them at startup, so on a warm start the channel is quiet
+  // already — and an early return then, as this code originally did, skips
+  // the ONLY code path that can put the drive back on screen. Connect then
+  // boots to an empty sidebar until the user clears site data and re-adds
+  // the drive. `useRemoteFirst` takes over freshness once the editor mounts.
   await hydrateDriveSnapshot(driveId, handle.remoteClient);
   void openDroppedDocument(driveId).catch(() => {});
+  if (refreshed.has(driveId)) return;
+  refreshed.add(driveId);
   const hydrateTimer = setInterval(() => {
     if (!stillRegistered(driveId)) {
       clearInterval(hydrateTimer);
+      refreshed.delete(driveId);
       lastHydratedAt.delete(driveId);
       return;
     }
@@ -732,7 +767,7 @@ async function recover(sync: SyncManager): Promise<void> {
         console.info(
           `[RemoteFirst] Drive ${r.driveId.slice(0, 8)} was dropped at boot (no session yet); re-registered now that one exists.`,
         );
-        await adopt(r.driveId, remote, sync);
+        await adopt(r.driveId, remote);
       } catch (error) {
         claimed.delete(r.driveId);
         console.warn(
@@ -764,6 +799,10 @@ async function recoverSession(): Promise<void> {
   // A new identity: the previous user's refusals say nothing about this one.
   refused.clear();
   unreachableBackoff.clear();
+  for (const driveId of unseen) claimed.delete(driveId);
+  unseen.clear();
+  retryAt.clear();
+  lookAgain();
 
   const remembered = remoteMemory().recall();
   if (remembered.length === 0 && adoptedClients.size === 0) return;
@@ -800,20 +839,26 @@ function scheduleSessionRecovery(): void {
   }, SESSION_RECOVERY_DEBOUNCE_MS);
 }
 
+/**
+ * A declared desktop host has no sync manager and owns the client itself; so
+ * does Connect's remote client mode, which has no replica to keep empty.
+ */
+function hostOwnsClient(): boolean {
+  return isDesktopHost() || isBrowserHost() || connectRunsRemoteClient();
+}
+
 function sweep(startedAt: number, timer: ReturnType<typeof setInterval>): void {
-  // A declared desktop host has no sync manager and owns the client itself;
-  // so does Connect's remote client mode, which has no replica to keep empty.
-  if (isDesktopHost() || isBrowserHost() || connectRunsRemoteClient()) {
+  if (hostOwnsClient()) {
     clearInterval(timer);
     return;
   }
-  // Boot-time adoption is a bounded job: `useRemoteFirst` neutralises the
-  // channel for any drive the user selects later. The deadline used to apply
-  // only to the "no sync manager yet" branch, so as soon as a manager
-  // existed this 400 ms timer ran for the life of the page, re-listing
-  // remotes forever with nothing left to adopt.
+  // The start is a bounded job. What comes after it (a drive listed late, a
+  // second channel, a server that was away, a page that slept) is rare, and a
+  // look in memory now and then is enough for it.
   if (Date.now() - startedAt > MAX_WAIT_MS) {
     clearInterval(timer);
+    setInterval(lookAgain, LATE_LOOK_MS);
+    lookAgain();
     return;
   }
   const sync = syncManager();
@@ -822,6 +867,17 @@ function sweep(startedAt: number, timer: ReturnType<typeof setInterval>): void {
   // anything it dropped for want of a session.
   syncSeenAt ??= Date.now();
   if (Date.now() - syncSeenAt >= RECOVERY_GRACE_MS) void recover(sync);
+  adoptListed(sync, false);
+}
+
+/** One look for plain channels, while the page is seen. */
+function lookAgain(): void {
+  if (document.visibilityState !== "visible" || hostOwnsClient()) return;
+  const sync = syncManager();
+  if (sync) adoptListed(sync, true);
+}
+
+function adoptListed(sync: SyncManager, onlyPlain: boolean): void {
   let remotes: Remote[];
   try {
     remotes = sync.list();
@@ -830,13 +886,19 @@ function sweep(startedAt: number, timer: ReturnType<typeof setInterval>): void {
   }
   for (const remote of remotes) {
     const driveId = remote?.meta?.collectionId?.driveId;
-    if (!driveId || claimed.has(driveId)) continue;
+    if (!remote.meta || !driveId || quieting.has(driveId)) continue;
+    const plain = !deliversNothing(remote.meta.filter);
+    const vault = adoptedClients.has(driveId);
+    // Done with, unless a vault has got a plain channel since.
+    if (claimed.has(driveId) && !(vault && plain)) continue;
+    // A vault that isn't claimed was left half done: it isn't shown yet.
+    if (onlyPlain && !plain && !vault) continue;
     if ((retryAt.get(driveId) ?? 0) > Date.now()) continue;
     // Not claimed: sync may still bring a switch to the vault app.
     if (listedWithOtherApp(driveId, remote)) continue;
     // Claim before awaiting so a slow header lookup cannot be started twice.
     claimed.add(driveId);
-    void adopt(driveId, remote, sync)
+    void adopt(driveId, remote)
       .then(() => {
         failures.delete(driveId);
         retryAt.delete(driveId);
@@ -849,8 +911,9 @@ function sweep(startedAt: number, timer: ReturnType<typeof setInterval>): void {
           driveId,
           Date.now() + Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (n - 1)),
         );
+        if (n !== WARN_AFTER) return;
         console.warn(
-          `[RemoteFirst] Could not neutralise drive ${driveId.slice(0, 8)} at boot (attempt ${n}):`,
+          `[RemoteFirst] Could not neutralise drive ${driveId.slice(0, 8)} after ${n} tries; it goes on trying:`,
           error,
         );
       });
@@ -1158,6 +1221,7 @@ export function startRemoteFirstBoot(): void {
     window.addEventListener("ph:renownUpdated", scheduleSessionRecovery);
     window.addEventListener("ph:renownUpdated", scheduleRouteRetry);
     window.addEventListener("ph:renownUpdated", refreshDriveListOnSignIn);
+    window.addEventListener("visibilitychange", lookAgain);
   }
   // A share link's `driveUrl` survives the Renown redirect since 6.2.3-dev.4
   // (the return URL keeps the query string), but the `addRemoteDrive` Connect
